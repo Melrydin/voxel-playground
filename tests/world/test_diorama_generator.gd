@@ -95,4 +95,26 @@ func test_cache_key_covers_builder_code() -> void:
 	assert_ne(key, params.cache_key())
 	assert_string_starts_with(key, params.cache_key())
 	assert_eq(key, DioramaGenerator.cache_key_for(params))
-	assert_true(DioramaGenerator.CODE_SOURCES.has("res://world/tree_shapes.gd"))
+	assert_true(DioramaGenerator.code_sources().has("res://world/tree_shapes.gd"))
+
+
+## Every script that can change a mesh must be in the key; a hand-kept list missed some.
+func test_code_sources_cover_all_voxel_and_world_scripts() -> void:
+	var sources := DioramaGenerator.code_sources()
+	for folder in ["res://voxel", "res://world", "res://world/hall"]:
+		for file in DirAccess.get_files_at(folder):
+			var path: String = folder.path_join(file)
+			if file.ends_with(".gd") and file != "mesh_cache.gd":
+				assert_has(sources, path)
+
+
+## A cache folder with a chunk missing must rebuild, not show a hole forever.
+func test_incomplete_cache_rebuilds() -> void:
+	var params := _small()
+	add_child_autofree(_generator(params, true))
+	var folder := MeshCache.root.path_join(DioramaGenerator.cache_key_for(params))
+	DirAccess.remove_absolute(folder.path_join(MeshCache.chunk_name(Vector3i.ZERO) + ".res"))
+	var second := _generator(params, true)
+	watch_signals(second)
+	add_child_autofree(second)
+	assert_false(get_signal_parameters(second, "generated")[0].from_cache)

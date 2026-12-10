@@ -9,20 +9,9 @@ signal generated(stats: Dictionary)
 const SHADER := preload("res://voxel/voxel.gdshader")
 const WINDOW_EMISSION := 3.0
 const LANTERN_COLOR := Color("ffb35c")
-## Scripts whose code shapes the meshes; their source is part of the cache key.
-const CODE_SOURCES: Array[String] = [
-	"res://voxel/voxel_grid.gd",
-	"res://voxel/voxel_mesher.gd",
-	"res://voxel/default_palette.gd",
-	"res://world/terrain_builder.gd",
-	"res://world/hall_builder.gd",
-	"res://world/hall/hall_walls.gd",
-	"res://world/hall/hall_roofs.gd",
-	"res://world/hall/hall_details.gd",
-	"res://world/hall/hall_context.gd",
-	"res://world/tree_builder.gd",
-	"res://world/tree_shapes.gd",
-]
+## Folders whose scripts shape the meshes; their source is part of the cache key.
+const CODE_FOLDERS: Array[String] = ["res://voxel", "res://world", "res://world/hall"]
+const CODE_EXCLUDED: Array[String] = ["mesh_cache.gd"]
 
 @export var params: DioramaParams
 @export var use_cache: bool = true
@@ -45,14 +34,8 @@ func generate(force: bool = false) -> void:
 		params = DioramaParams.new()
 	_ensure_materials()
 	var start := Time.get_ticks_msec()
-	var cache := MeshCache.new(cache_key_for(params))
-	var from_cache := use_cache and not force and cache.has_all()
-	var stats := {"voxels": 0, "from_cache": from_cache}
-	var meshes: Dictionary[Vector3i, ArrayMesh] = (
-		cache.load_all() if from_cache else _build_meshes(stats)
-	)
-	if use_cache and not from_cache:
-		cache.save_all(meshes)
+	var stats := {"voxels": 0, "from_cache": false}
+	var meshes := _load_or_build(force, stats)
 	_spawn_chunks(meshes)
 	_spawn_lights(HallBuilder.layout(params).lanterns)
 	stats.chunks = meshes.size()
@@ -62,11 +45,33 @@ func generate(force: bool = false) -> void:
 	generated.emit(stats)
 
 
+static func code_sources() -> PackedStringArray:
+	var paths := PackedStringArray()
+	for folder in CODE_FOLDERS:
+		for file in DirAccess.get_files_at(folder):
+			if file.ends_with(".gd") and not CODE_EXCLUDED.has(file):
+				paths.append(folder.path_join(file))
+	return paths
+
+
 static func cache_key_for(diorama: DioramaParams) -> String:
 	var sources := ""
-	for path in CODE_SOURCES:
+	for path in code_sources():
 		sources += (load(path) as GDScript).source_code
 	return "%s_%x" % [diorama.cache_key(), hash(sources)]
+
+
+func _load_or_build(force: bool, stats: Dictionary) -> Dictionary[Vector3i, ArrayMesh]:
+	var cache := MeshCache.new(cache_key_for(params))
+	if use_cache and not force and cache.has_all():
+		var cached := cache.load_all()
+		if not cached.is_empty():
+			stats.from_cache = true
+			return cached
+	var meshes := _build_meshes(stats)
+	if use_cache:
+		cache.save_all(meshes)
+	return meshes
 
 
 func _ensure_materials() -> void:
