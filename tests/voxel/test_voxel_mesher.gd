@@ -104,6 +104,8 @@ func test_build_mesh_has_both_surfaces() -> void:
 	grid.set_voxel(Vector3i(5, 5, 5), palette.id_of(&"brick"))
 	var mesh := VoxelMesher.build_mesh(_mesh(grid), null, null)
 	assert_eq(mesh.get_surface_count(), 2)
+	assert_eq(mesh.surface_get_name(0), "opaque")
+	assert_eq(mesh.surface_get_name(1), "emissive")
 
 
 ## Worst case for the mesher: every voxel exposes all six faces.

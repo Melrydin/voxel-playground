@@ -5,12 +5,13 @@ extends RefCounted
 ## build_chunk_arrays only reads, so it is safe to run on worker threads.
 
 const AO_CURVE: Array[float] = [0.45, 0.65, 0.83, 1.0]
-const PADDED := VoxelGrid.CHUNK_SIZE + 2
+const SIZE := VoxelGrid.CHUNK_SIZE
+const PADDED := SIZE + 2
 const STRIDE_Y := PADDED
 const STRIDE_Z := PADDED * PADDED
 
-# normal, u, v per face; u × v = −normal, so the corner order below winds clockwise
-# seen from outside, which is Godot's front face.
+# normal, u, v, shade per face; u × v = −normal, so the corner order below winds
+# clockwise seen from outside, which is Godot's front face.
 const FACES: Array[Array] = [
 	[Vector3i(1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 1, 0), 0.82],
 	[Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, 0, 1), 0.82],
@@ -23,6 +24,50 @@ const CORNER_SIGNS: Array[Vector2i] = [
 	Vector2i(-1, -1), Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1)
 ]
 
+# Built once at class load, before any worker thread reads it. Each chunk works on its
+# own duplicate: shared RefCounted objects or shared array buffers make every worker
+# thread fight over the same reference counters and run several times slower.
+static var _face_table: FaceTable = _make_face_table()
+
+
+## Everything the hot loop needs about the six face directions, as packed numbers.
+class FaceTable:
+	var normals := PackedVector3Array()
+	var normal_offsets := PackedInt32Array()
+	var shades := PackedFloat32Array()
+	## 4 corner positions per face, relative to the voxel's minimum corner, in voxels.
+	var corners := PackedVector3Array()
+	## 12 per face: padded-index offsets of side u, side v and the diagonal for each
+	## corner, measured from the voxel in front of the face.
+	var ao_offsets := PackedInt32Array()
+	var ao_curve := PackedFloat32Array(AO_CURVE)
+
+	func duplicate_for_thread() -> FaceTable:
+		var copy := FaceTable.new()
+		copy.normals = normals.duplicate()
+		copy.normal_offsets = normal_offsets.duplicate()
+		copy.shades = shades.duplicate()
+		copy.corners = corners.duplicate()
+		copy.ao_offsets = ao_offsets.duplicate()
+		copy.ao_curve = ao_curve.duplicate()
+		return copy
+
+
+## Palette as packed arrays indexed by voxel id.
+class PaletteTable:
+	var hsv := PackedVector3Array()
+	var variations := PackedFloat32Array()
+	var emissive := PackedByteArray()
+
+	func _init(palette: VoxelPalette) -> void:
+		hsv.append(Vector3.ZERO)
+		variations.append(0.0)
+		emissive.append(0)
+		for definition in palette.materials:
+			hsv.append(Vector3(definition.color.h, definition.color.s, definition.color.v))
+			variations.append(definition.variation)
+			emissive.append(int(definition.emissive))
+
 
 class SurfaceBuilder:
 	var vertices := PackedVector3Array()
@@ -31,17 +76,22 @@ class SurfaceBuilder:
 	var indices := PackedInt32Array()
 
 	func add_quad(
-		corners: Array[Vector3], normal: Vector3, quad_colors: Array[Color], flip: bool
+		base: Vector3,
+		corners: PackedVector3Array,
+		face: int,
+		normal: Vector3,
+		quad_colors: PackedColorArray,
+		flip: bool
 	) -> void:
-		var base := vertices.size()
+		var first := vertices.size()
 		for i in 4:
-			vertices.append(corners[i])
+			vertices.append(base + corners[face * 4 + i])
 			normals.append(normal)
-			colors.append(quad_colors[i])
+		colors.append_array(quad_colors)
 		if flip:
-			indices.append_array([base + 1, base + 2, base + 3, base + 1, base + 3, base])
+			indices.append_array([first + 1, first + 2, first + 3, first + 1, first + 3, first])
 		else:
-			indices.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
+			indices.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
 
 	func to_arrays() -> Array:
 		if vertices.is_empty():
@@ -58,7 +108,8 @@ class SurfaceBuilder:
 class ChunkContext:
 	var padded: PackedByteArray
 	var origin: Vector3i
-	var palette: VoxelPalette
+	var faces: FaceTable
+	var palette: PaletteTable
 	var noise_seed: int
 	var voxel_size: float
 	var opaque := SurfaceBuilder.new()
@@ -69,23 +120,27 @@ static func build_chunk_arrays(
 	grid: VoxelGrid, palette: VoxelPalette, key: Vector3i, noise_seed: int, voxel_size: float
 ) -> Dictionary:
 	var context := ChunkContext.new()
-	context.origin = key * VoxelGrid.CHUNK_SIZE
-	context.padded = _build_padded(grid, key)
-	context.palette = palette
+	context.origin = key * SIZE
+	context.palette = PaletteTable.new(palette)
+	context.faces = _face_table.duplicate_for_thread()
 	context.noise_seed = noise_seed
 	context.voxel_size = voxel_size
 	var chunk := grid.get_chunk(key)
 	if not chunk.is_empty():
+		context.padded = _build_padded(grid, key)
 		_mesh_chunk(context, chunk)
-	return {"opaque": context.opaque.to_arrays(), "emissive": context.emissive.to_arrays()}
+	return {
+		"opaque": _scaled(context.opaque, voxel_size),
+		"emissive": _scaled(context.emissive, voxel_size)
+	}
 
 
 static func build_mesh(
 	arrays: Dictionary, opaque_material: Material, emissive_material: Material
 ) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
-	_add_surface(mesh, arrays.opaque, opaque_material)
-	_add_surface(mesh, arrays.emissive, emissive_material)
+	_add_surface(mesh, arrays.opaque, opaque_material, &"opaque")
+	_add_surface(mesh, arrays.emissive, emissive_material, &"emissive")
 	if mesh.get_surface_count() == 0:
 		return null
 	return mesh
@@ -101,14 +156,15 @@ static func voxel_color(
 	palette: VoxelPalette, id: int, position: Vector3i, noise_seed: int
 ) -> Color:
 	var definition := palette.get_def(id)
-	var bits := _hash_position(position, noise_seed)
-	var brightness := 1.0 + definition.variation * ((bits & 0xFFFF) / 32767.5 - 1.0)
-	var hue_shift := (((bits >> 16) & 0xFF) / 127.5 - 1.0) * 0.01
 	var color := definition.color
-	color = Color.from_hsv(
-		fposmod(color.h + hue_shift, 1.0), color.s, clampf(color.v * brightness, 0.0, 1.0)
-	)
-	return color.srgb_to_linear()
+	var hsv := Vector3(color.h, color.s, color.v)
+	return _jittered(hsv, definition.variation, _hash_position(position, noise_seed))
+
+
+static func _jittered(hsv: Vector3, variation: float, bits: int) -> Color:
+	var brightness := 1.0 + variation * ((bits & 0xFFFF) / 32767.5 - 1.0)
+	var hue := fposmod(hsv.x + (((bits >> 16) & 0xFF) / 127.5 - 1.0) * 0.01, 1.0)
+	return Color.from_hsv(hue, hsv.y, clampf(hsv.z * brightness, 0.0, 1.0)).srgb_to_linear()
 
 
 static func _hash_position(position: Vector3i, noise_seed: int) -> int:
@@ -122,126 +178,139 @@ static func _hash_position(position: Vector3i, noise_seed: int) -> int:
 	return (bits ^ (bits >> 16)) & 0x7FFFFFFF
 
 
-static func _add_surface(mesh: ArrayMesh, arrays: Array, material: Material) -> void:
+static func _make_face_table() -> FaceTable:
+	var table := FaceTable.new()
+	for face in FACES:
+		var normal: Vector3i = face[0]
+		table.normals.append(Vector3(normal))
+		table.normal_offsets.append(_offset_of(normal))
+		table.shades.append(face[3])
+		_fill_corners(table, normal, face[1], face[2])
+	return table
+
+
+static func _fill_corners(
+	table: FaceTable, normal: Vector3i, u_axis: Vector3i, v_axis: Vector3i
+) -> void:
+	var center := Vector3(0.5, 0.5, 0.5) + Vector3(normal) * 0.5
+	for signs in CORNER_SIGNS:
+		var u_step := u_axis * signs.x
+		var v_step := v_axis * signs.y
+		table.corners.append(center + (Vector3(u_step) + Vector3(v_step)) * 0.5)
+		table.ao_offsets.append(_offset_of(u_step))
+		table.ao_offsets.append(_offset_of(v_step))
+		table.ao_offsets.append(_offset_of(u_step + v_step))
+
+
+static func _offset_of(step: Vector3i) -> int:
+	return step.x + step.y * STRIDE_Y + step.z * STRIDE_Z
+
+
+static func _scaled(surface: SurfaceBuilder, voxel_size: float) -> Array:
+	for i in surface.vertices.size():
+		surface.vertices[i] *= voxel_size
+	return surface.to_arrays()
+
+
+static func _add_surface(
+	mesh: ArrayMesh, arrays: Array, material: Material, surface_name: StringName
+) -> void:
 	if arrays.is_empty():
 		return
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_name(mesh.get_surface_count() - 1, surface_name)
 	if material != null:
 		mesh.surface_set_material(mesh.get_surface_count() - 1, material)
 
 
-static func _padded_index(x: int, y: int, z: int) -> int:
-	return (x + 1) + (y + 1) * STRIDE_Y + (z + 1) * STRIDE_Z
-
-
-## Copies the chunk plus a one-voxel border from its neighbours, so every neighbour
-## and AO lookup in the hot loop is a plain array read.
+## Copies the chunk plus a one-voxel border from its 26 neighbours, row by row, so every
+## neighbour and AO lookup in the hot loop is a plain array read.
 static func _build_padded(grid: VoxelGrid, key: Vector3i) -> PackedByteArray:
+	var neighbours: Dictionary[Vector3i, PackedByteArray] = {}
+	for dz in range(-1, 2):
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				neighbours[Vector3i(dx, dy, dz)] = grid.get_chunk(key + Vector3i(dx, dy, dz))
 	var padded := PackedByteArray()
-	padded.resize(PADDED * PADDED * PADDED)
-	var origin := key * VoxelGrid.CHUNK_SIZE
-	var chunk := grid.get_chunk(key)
-	if not chunk.is_empty():
-		_copy_interior(padded, chunk)
-	for z in range(-1, PADDED - 1):
-		for y in range(-1, PADDED - 1):
-			for x in range(-1, PADDED - 1):
-				if _is_border(x) or _is_border(y) or _is_border(z):
-					padded[_padded_index(x, y, z)] = grid.get_voxel(origin + Vector3i(x, y, z))
+	for z in range(-1, SIZE + 1):
+		for y in range(-1, SIZE + 1):
+			padded.append_array(_padded_row(neighbours, y, z))
 	return padded
 
 
-static func _is_border(coordinate: int) -> bool:
-	return coordinate < 0 or coordinate >= VoxelGrid.CHUNK_SIZE
-
-
-static func _copy_interior(padded: PackedByteArray, chunk: PackedByteArray) -> void:
-	var size := VoxelGrid.CHUNK_SIZE
-	for z in size:
-		for y in size:
-			var source := y * size + z * size * size
-			var target := _padded_index(0, y, z)
-			for x in size:
-				padded[target + x] = chunk[source + x]
+static func _padded_row(
+	neighbours: Dictionary[Vector3i, PackedByteArray], y: int, z: int
+) -> PackedByteArray:
+	var offset_y := floori(y / float(SIZE))
+	var offset_z := floori(z / float(SIZE))
+	var start := posmod(y, SIZE) * SIZE + posmod(z, SIZE) * SIZE * SIZE
+	var left := neighbours[Vector3i(-1, offset_y, offset_z)]
+	var middle := neighbours[Vector3i(0, offset_y, offset_z)]
+	var right := neighbours[Vector3i(1, offset_y, offset_z)]
+	var row := PackedByteArray([0 if left.is_empty() else left[start + SIZE - 1]])
+	if middle.is_empty():
+		row.resize(SIZE + 1)
+	else:
+		row.append_array(middle.slice(start, start + SIZE))
+	row.append(0 if right.is_empty() else right[start])
+	return row
 
 
 static func _mesh_chunk(context: ChunkContext, chunk: PackedByteArray) -> void:
-	var size := VoxelGrid.CHUNK_SIZE
 	var index := 0
-	for z in size:
-		for y in size:
-			for x in size:
+	for z in SIZE:
+		for y in SIZE:
+			var center := 1 + (y + 1) * STRIDE_Y + (z + 1) * STRIDE_Z
+			for x in SIZE:
 				var id := chunk[index]
 				index += 1
 				if id != 0:
-					_emit_voxel(context, Vector3i(x, y, z), id)
+					_emit_voxel(context, Vector3i(x, y, z), center + x, id)
 
 
-static func _emit_voxel(context: ChunkContext, local: Vector3i, id: int) -> void:
-	var center := _padded_index(local.x, local.y, local.z)
+static func _emit_voxel(context: ChunkContext, local: Vector3i, center: int, id: int) -> void:
+	var padded := context.padded
+	var offsets := context.faces.normal_offsets
 	var color := Color.BLACK
 	var has_color := false
-	var definition := context.palette.get_def(id)
-	for face: Array in FACES:
-		var normal: Vector3i = face[0]
-		if context.padded[center + normal.x + normal.y * STRIDE_Y + normal.z * STRIDE_Z] != 0:
+	for face in 6:
+		if padded[center + offsets[face]] != 0:
 			continue
 		if not has_color:
-			color = voxel_color(context.palette, id, context.origin + local, context.noise_seed)
+			var bits := _hash_position(context.origin + local, context.noise_seed)
+			color = _jittered(context.palette.hsv[id], context.palette.variations[id], bits)
 			has_color = true
-		if definition.emissive:
-			_emit_glow_face(context, local, face, color)
+		if context.palette.emissive[id] != 0:
+			var glow := PackedColorArray([color, color, color, color])
+			var faces := context.faces
+			context.emissive.add_quad(
+				Vector3(local), faces.corners, face, faces.normals[face], glow, false
+			)
 		else:
-			_emit_shaded_face(context, local, face, color)
+			_emit_shaded_face(context, local, center, face, color)
 
 
 static func _emit_shaded_face(
-	context: ChunkContext, local: Vector3i, face: Array, color: Color
+	context: ChunkContext, local: Vector3i, center: int, face: int, color: Color
 ) -> void:
-	var levels := _corner_ao_levels(context.padded, local, face)
-	var shade: float = face[3]
-	var quad_colors: Array[Color] = []
-	for level in levels:
-		var factor := shade * AO_CURVE[level]
+	var padded := context.padded
+	var faces := context.faces
+	var front := center + faces.normal_offsets[face]
+	var offsets := faces.ao_offsets
+	var shade := faces.shades[face]
+	var curve := faces.ao_curve
+	var levels := PackedInt32Array()
+	var quad_colors := PackedColorArray()
+	for corner in 4:
+		var base := face * 12 + corner * 3
+		var side_u := padded[front + offsets[base]] != 0
+		var side_v := padded[front + offsets[base + 1]] != 0
+		var diagonal := padded[front + offsets[base + 2]] != 0
+		var level := 0 if side_u and side_v else 3 - int(side_u) - int(side_v) - int(diagonal)
+		levels.append(level)
+		var factor := shade * curve[level]
 		quad_colors.append(Color(color.r * factor, color.g * factor, color.b * factor))
 	var flip := levels[0] + levels[2] < levels[1] + levels[3]
 	context.opaque.add_quad(
-		_face_corners(context, local, face), Vector3(face[0]), quad_colors, flip
+		Vector3(local), faces.corners, face, faces.normals[face], quad_colors, flip
 	)
-
-
-static func _emit_glow_face(
-	context: ChunkContext, local: Vector3i, face: Array, color: Color
-) -> void:
-	var quad_colors: Array[Color] = [color, color, color, color]
-	context.emissive.add_quad(
-		_face_corners(context, local, face), Vector3(face[0]), quad_colors, false
-	)
-
-
-static func _corner_ao_levels(padded: PackedByteArray, local: Vector3i, face: Array) -> Array[int]:
-	var normal: Vector3i = face[0]
-	var u_axis: Vector3i = face[1]
-	var v_axis: Vector3i = face[2]
-	var front := local + normal
-	var levels: Array[int] = []
-	for signs in CORNER_SIGNS:
-		var side_u := _is_solid(padded, front + u_axis * signs.x)
-		var side_v := _is_solid(padded, front + v_axis * signs.y)
-		var corner := _is_solid(padded, front + u_axis * signs.x + v_axis * signs.y)
-		levels.append(ao_level(side_u, side_v, corner))
-	return levels
-
-
-static func _is_solid(padded: PackedByteArray, local: Vector3i) -> bool:
-	return padded[_padded_index(local.x, local.y, local.z)] != 0
-
-
-static func _face_corners(context: ChunkContext, local: Vector3i, face: Array) -> Array[Vector3]:
-	var center := Vector3(local) + Vector3(0.5, 0.5, 0.5) + Vector3(face[0]) * 0.5
-	var u_half := Vector3(face[1]) * 0.5
-	var v_half := Vector3(face[2]) * 0.5
-	var corners: Array[Vector3] = []
-	for signs in CORNER_SIGNS:
-		corners.append((center + u_half * signs.x + v_half * signs.y) * context.voxel_size)
-	return corners
