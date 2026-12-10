@@ -1,0 +1,24 @@
+class_name DioramaParams
+extends Resource
+## Every knob of the diorama. All sizes are in voxels; voxel_size only scales the display.
+
+@export var world_seed: int = 1
+@export var voxel_size: float = 0.05
+@export var island_size: int = 960
+@export var ground_y: int = 40
+@export var edge_thickness: int = 2
+@export_range(0.0, 1.0) var grass_tuft_density: float = 0.04
+@export_range(0.0, 1.0) var flower_density: float = 0.004
+@export_range(0.0, 1.0) var moss_density: float = 0.35
+@export_range(0.0, 1.0) var ivy_density: float = 0.4
+@export var deciduous_count: int = 14
+@export var pine_count: int = 40
+@export var bush_count: int = 40
+
+
+func cache_key() -> String:
+	var values := {}
+	for property in get_property_list():
+		if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			values[property.name] = get(property.name)
+	return "%x" % hash(var_to_str(values))
