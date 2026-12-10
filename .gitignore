@@ -1,0 +1,16 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# Third-party addons (copied from Dungeon-Factory, not tracked there either)
+addons/gut/
+
+# Agent working documents, as in Dungeon-Factory
+docs/superpowers/
+.claude/
+
+__pycache__/
+*.tmp
+*.bak
+*~
+.superpowers/
