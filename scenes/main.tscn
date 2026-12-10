@@ -1,0 +1,68 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scenes/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://world/diorama_generator.gd" id="2_gen"]
+[ext_resource type="Script" path="res://scenes/orbit_camera.gd" id="3_cam"]
+
+[sub_resource type="Environment" id="Environment_main"]
+background_mode = 1
+background_color = Color(0.0470588, 0.054902, 0.0705882, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.560784, 0.639216, 0.768627, 1)
+ambient_light_energy = 0.55
+tonemap_mode = 4
+tonemap_exposure = 1.0
+ssao_enabled = true
+ssao_radius = 1.2
+ssao_intensity = 2.0
+ssil_enabled = true
+ssil_radius = 3.0
+ssil_intensity = 0.6
+glow_enabled = true
+glow_intensity = 0.6
+glow_bloom = 0.05
+fog_enabled = true
+fog_mode = 0
+fog_light_color = Color(0.623529, 0.690196, 0.752941, 1)
+fog_density = 0.006
+fog_sky_affect = 0.0
+adjustment_enabled = true
+adjustment_contrast = 1.05
+adjustment_saturation = 1.1
+
+[sub_resource type="LabelSettings" id="LabelSettings_fps"]
+font_size = 18
+outline_size = 4
+outline_color = Color(0, 0, 0, 1)
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_main")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-42, -30, 0)
+light_color = Color(1, 0.909804, 0.768627, 1)
+light_energy = 1.6
+light_angular_distance = 1.2
+shadow_enabled = true
+shadow_blur = 1.5
+directional_shadow_mode = 2
+directional_shadow_max_distance = 90.0
+
+[node name="DioramaGenerator" type="Node3D" parent="."]
+script = ExtResource("2_gen")
+
+[node name="Camera" type="Camera3D" parent="."]
+script = ExtResource("3_cam")
+target = Vector3(24, 2, 24)
+
+[node name="Hud" type="CanvasLayer" parent="."]
+
+[node name="FpsLabel" type="Label" parent="Hud"]
+offset_left = 12.0
+offset_top = 8.0
+offset_right = 400.0
+offset_bottom = 40.0
+label_settings = SubResource("LabelSettings_fps")

@@ -1,0 +1,70 @@
+class_name OrbitCamera
+extends Camera3D
+## Orbits around `target`: left drag rotates, wheel zooms, middle or right drag pans.
+
+const MIN_PITCH := -85.0
+const MAX_PITCH := -15.0
+const MIN_DIST := 4.0
+const MAX_DIST := 120.0
+const ZOOM_FACTOR := 1.1
+const ROTATE_SPEED := 0.3
+const PAN_SPEED := 0.0015
+
+@export var target: Vector3
+@export var distance: float = 45.0
+@export var yaw_deg: float = 35.0
+@export var pitch_deg: float = -40.0
+
+
+static func compute_transform(
+	focus: Vector3, yaw: float, pitch: float, range_m: float
+) -> Transform3D:
+	var basis := Basis.from_euler(Vector3(deg_to_rad(pitch), deg_to_rad(yaw), 0.0))
+	var origin := focus + basis.z * range_m
+	return Transform3D(basis, origin)
+
+
+func _ready() -> void:
+	fov = 35.0
+	_apply()
+
+
+func set_pitch(degrees: float) -> void:
+	pitch_deg = clampf(degrees, MIN_PITCH, MAX_PITCH)
+	_apply()
+
+
+func set_distance(meters: float) -> void:
+	distance = clampf(meters, MIN_DIST, MAX_DIST)
+	_apply()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		_handle_wheel(event as InputEventMouseButton)
+	elif event is InputEventMouseMotion:
+		_handle_drag(event as InputEventMouseMotion)
+
+
+func _handle_wheel(event: InputEventMouseButton) -> void:
+	if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+		set_distance(distance / ZOOM_FACTOR)
+	elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		set_distance(distance * ZOOM_FACTOR)
+
+
+func _handle_drag(event: InputEventMouseMotion) -> void:
+	if event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		yaw_deg -= event.relative.x * ROTATE_SPEED
+		set_pitch(pitch_deg - event.relative.y * ROTATE_SPEED)
+	elif event.button_mask & (MOUSE_BUTTON_MASK_MIDDLE | MOUSE_BUTTON_MASK_RIGHT):
+		var flat_right := Vector3(global_basis.x.x, 0.0, global_basis.x.z).normalized()
+		var flat_forward := Vector3(global_basis.z.x, 0.0, global_basis.z.z).normalized()
+		var step := distance * PAN_SPEED
+		target += (-flat_right * event.relative.x - flat_forward * event.relative.y) * step
+		_apply()
+
+
+func _apply() -> void:
+	if is_inside_tree():
+		global_transform = compute_transform(target, yaw_deg, pitch_deg, distance)
