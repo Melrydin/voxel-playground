@@ -9,11 +9,15 @@ const CROWN_HOLE_CHANCE := 0.08
 var grid: VoxelGrid
 var ids: Dictionary[StringName, int] = {}
 var rng := RandomNumberGenerator.new()
+## Lumps on crowns and pine tiers, so they read as foliage clumps instead of smooth domes.
+var bumps := FastNoiseLite.new()
 
 
 func _init(target: VoxelGrid, palette: VoxelPalette, noise_seed: int) -> void:
 	grid = target
 	rng.seed = noise_seed * 31337 + 5
+	bumps.seed = noise_seed + 101
+	bumps.frequency = 0.12
 	for material in palette.materials:
 		ids[material.name] = palette.id_of(material.name)
 
@@ -95,22 +99,23 @@ func _crown_ellipsoid(center: Vector3, radii: Vector3, shades: Array) -> void:
 				continue
 			var reach := _neighbour_min_half(center, radii, x, z)
 			var top := floori(center.y + half)
-			var lower_top := floori(center.y + reach) - 1
-			_fill_crown_column(
-				Vector2i(x, z), mini(lower_top, top - 1), top, center.y, radii.y, shades
-			)
+			var top_from := mini(floori(center.y + reach) - 1, top - 1)
+			_fill_crown_column(Vector2i(x, z), top_from, top, center.y, radii.y, shades, true)
 			var bottom := ceili(center.y - half)
-			var upper_bottom := ceili(center.y - reach) + 1
-			_fill_crown_column(
-				Vector2i(x, z), bottom, maxi(upper_bottom, bottom + 1), center.y, radii.y, shades
-			)
+			var bottom_to := maxi(ceili(center.y - reach) + 1, bottom + 1)
+			_fill_crown_column(Vector2i(x, z), bottom, bottom_to, center.y, radii.y, shades, false)
+			_seal_gap(Vector2i(x, z), bottom_to + 1, top_from - 1)
 
 
 func _half_height(center: Vector3, radii: Vector3, x: int, z: int) -> float:
 	var dx := (x + 0.5 - center.x) / radii.x
 	var dz := (z + 0.5 - center.z) / radii.z
 	var rest := 1.0 - dx * dx - dz * dz
-	return -1.0 if rest < 0.0 else radii.y * sqrt(rest)
+	if rest < 0.0:
+		return -1.0
+	# The lump fades out towards the rim, so neighbouring columns still close the silhouette.
+	var lump := bumps.get_noise_2d(x, z) * radii.y * 0.22 * sqrt(rest)
+	return radii.y * sqrt(rest) + lump
 
 
 func _neighbour_min_half(center: Vector3, radii: Vector3, x: int, z: int) -> float:
@@ -120,11 +125,19 @@ func _neighbour_min_half(center: Vector3, radii: Vector3, x: int, z: int) -> flo
 	return lowest
 
 
+## Holes only ever open the outermost voxel of an upper shell, so the shell behind them
+## stays closed and the sealed hollow never shows.
 func _fill_crown_column(
-	column: Vector2i, from: int, to: int, center_y: float, radius_y: float, shades: Array
+	column: Vector2i,
+	from: int,
+	to: int,
+	center_y: float,
+	radius_y: float,
+	shades: Array,
+	upper: bool
 ) -> void:
 	for y in range(from, to + 1):
-		if rng.randf() < CROWN_HOLE_CHANCE:
+		if upper and y == to and from < to and rng.randf() < CROWN_HOLE_CHANCE:
 			continue
 		var position := Vector3i(column.x, y, column.y)
 		var current := grid.get_voxel(position)
@@ -137,6 +150,27 @@ func _fill_crown_column(
 		grid.set_voxel(position, ids[shade])
 
 
+## Fills the two ends of a column's hollow with the hidden filler, so the shell faces
+## around it are culled. Occupied voxels are left alone.
+func _seal_gap(column: Vector2i, low: int, high: int) -> void:
+	if high < low:
+		return
+	for y in [low, high]:
+		var position := Vector3i(column.x, y, column.y)
+		if grid.get_voxel(position) == 0:
+			grid.set_voxel(position, ids[&"hidden"])
+
+
+## A visible underside at the tier bottom, then the hollow above it sealed at both ends.
+func _close_cone_column(column: Vector2i, bottom: int, low: int) -> void:
+	if low <= bottom + 2:
+		return
+	var floor_position := Vector3i(column.x, bottom, column.y)
+	if grid.get_voxel(floor_position) == 0:
+		grid.set_voxel(floor_position, ids[&"pine_dark"])
+	_seal_gap(column, bottom + 1, low - 1)
+
+
 ## Cone shell for one pine tier; the rim is filled down to the tier bottom.
 func _cone(axis: Vector3, bottom: int, top: int, radius: float) -> void:
 	var height := float(top - bottom)
@@ -145,9 +179,11 @@ func _cone(axis: Vector3, bottom: int, top: int, radius: float) -> void:
 			var distance := Vector2(x + 0.5 - axis.x, z + 0.5 - axis.z).length()
 			if distance > radius:
 				continue
-			var surface := bottom + floori(height * (1.0 - distance / radius))
-			var depth := ceili(height / radius) + 2
+			var lump := roundi(bumps.get_noise_2d(x * 2, z * 2) * 3.0)
+			var surface := bottom + floori(height * (1.0 - distance / radius)) + lump
+			var depth := ceili(height / radius) + 6
 			var low := bottom if distance > radius - 3.0 else maxi(bottom, surface - depth)
+			_close_cone_column(Vector2i(x, z), bottom, low)
 			for y in range(low, surface + 1):
 				var shade := (
 					&"pine_dark" if rng.randf() < 0.3 + 0.3 * float(y - bottom < 3) else &"pine"

@@ -62,9 +62,8 @@ static func _place_kind(placement: Placement, type: StringName, count: int) -> v
 static func _candidate(placement: Placement, type: StringName, scale: float) -> Vector2:
 	var size := float(placement.params.island_size)
 	var rng := placement.rng
-	if type == &"pine" and rng.randf() < 0.75:
-		var back := rng.randf() < 0.6
-		if back:
+	if type == &"pine":
+		if rng.randf() < 0.6:
 			return Vector2(rng.randf() * size, rng.randf() * size / 3.0)
 		var side := rng.randf() * size * 0.15
 		return Vector2(side if rng.randf() < 0.5 else size - side, rng.randf() * size)
