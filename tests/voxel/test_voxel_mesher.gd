@@ -138,3 +138,15 @@ func test_triangles_wind_clockwise_seen_from_outside() -> void:
 		var a := vertices[indices[t]]
 		var winding := (vertices[indices[t + 1]] - a).cross(vertices[indices[t + 2]] - a)
 		assert_lt(winding.dot(normals[indices[t]]), 0.0, "triangle %d" % (t / 3))
+
+
+## Interior filler: counts as solid for its neighbours but never draws a face itself.
+func test_hidden_voxels_cull_neighbours_and_draw_nothing() -> void:
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i(1, 1, 1), palette.id_of(&"brick"))
+	grid.set_voxel(Vector3i(1, 0, 1), palette.id_of(&"hidden"))
+	var arrays := _mesh(grid)
+	assert_eq(_count_faces(arrays.opaque), 5, "the face towards the filler is culled")
+	var only_filler := VoxelGrid.new()
+	only_filler.set_voxel(Vector3i(1, 1, 1), palette.id_of(&"hidden"))
+	assert_true(_mesh(only_filler).opaque.is_empty())

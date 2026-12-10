@@ -59,15 +59,18 @@ class PaletteTable:
 	var hsv := PackedVector3Array()
 	var variations := PackedFloat32Array()
 	var emissive := PackedByteArray()
+	var hidden := PackedByteArray()
 
 	func _init(palette: VoxelPalette) -> void:
 		hsv.append(Vector3.ZERO)
 		variations.append(0.0)
 		emissive.append(0)
+		hidden.append(0)
 		for definition in palette.materials:
 			hsv.append(Vector3(definition.color.h, definition.color.s, definition.color.v))
 			variations.append(definition.variation)
 			emissive.append(int(definition.emissive))
+			hidden.append(int(definition.hidden))
 
 
 class SurfaceBuilder:
@@ -257,16 +260,32 @@ static func _padded_row(
 	return row
 
 
+## The exposure test is inlined on purpose: GDScript calls are what limits threaded
+## meshing, and most solid voxels are buried and need no call at all.
 static func _mesh_chunk(context: ChunkContext, chunk: PackedByteArray) -> void:
+	var padded := context.padded
+	var hidden := context.palette.hidden
 	var index := 0
 	for z in SIZE:
 		for y in SIZE:
-			var center := 1 + (y + 1) * STRIDE_Y + (z + 1) * STRIDE_Z
+			var row := 1 + (y + 1) * STRIDE_Y + (z + 1) * STRIDE_Z
 			for x in SIZE:
 				var id := chunk[index]
 				index += 1
-				if id != 0:
-					_emit_voxel(context, Vector3i(x, y, z), center + x, id)
+				var c := row + x
+				if (
+					id != 0
+					and hidden[id] == 0
+					and (
+						padded[c + 1] == 0
+						or padded[c - 1] == 0
+						or padded[c + STRIDE_Y] == 0
+						or padded[c - STRIDE_Y] == 0
+						or padded[c + STRIDE_Z] == 0
+						or padded[c - STRIDE_Z] == 0
+					)
+				):
+					_emit_voxel(context, Vector3i(x, y, z), c, id)
 
 
 static func _emit_voxel(context: ChunkContext, local: Vector3i, center: int, id: int) -> void:

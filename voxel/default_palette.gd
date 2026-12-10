@@ -2,7 +2,7 @@
 class_name DefaultPalette
 ## The diorama's colours, picked from the factory hall sprite and the style references.
 
-# [name, sRGB hex, variation, emission energy (0 = not emissive)]
+# [name, sRGB hex, variation, emission energy (0 = not emissive), optional: hidden]
 const ENTRIES: Array = [
 	[&"brick", "a04a35", 0.10, 0.0],
 	[&"brick_dark", "7c3527", 0.10, 0.0],
@@ -40,6 +40,7 @@ const ENTRIES: Array = [
 	[&"flower_red", "c23a2e", 0.06, 0.0],
 	[&"flower_purple", "8a5ab0", 0.06, 0.0],
 	[&"stone_step", "7a766d", 0.08, 0.0],
+	[&"hidden", "000000", 0.0, 0.0, true],
 ]
 
 
@@ -57,4 +58,5 @@ static func _make_definition(entry: Array) -> VoxelMaterialDef:
 	definition.variation = entry[2]
 	definition.emission_energy = entry[3]
 	definition.emissive = entry[3] > 0.0
+	definition.hidden = entry.size() > 4 and entry[4]
 	return definition
