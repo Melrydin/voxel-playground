@@ -1,0 +1,11 @@
+class_name VoxelMaterialDef
+extends Resource
+## One voxel material: a flat colour with per-voxel brightness jitter, optionally glowing.
+
+@export var name: StringName
+## sRGB base colour.
+@export var color: Color = Color.WHITE
+## Maximum relative brightness deviation per voxel (0..1).
+@export_range(0.0, 1.0) var variation: float = 0.08
+@export var emissive: bool = false
+@export var emission_energy: float = 0.0

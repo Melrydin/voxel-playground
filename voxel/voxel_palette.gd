@@ -1,0 +1,37 @@
+class_name VoxelPalette
+extends Resource
+## Ordered material list. A voxel stores its material as id = index + 1; id 0 is empty space.
+
+const MAX_MATERIALS := 255
+
+@export var materials: Array[VoxelMaterialDef] = []
+
+var _ids_by_name: Dictionary[StringName, int] = {}
+
+
+func add(definition: VoxelMaterialDef) -> int:
+	if materials.size() >= MAX_MATERIALS:
+		push_error("VoxelPalette is full")
+		return 0
+	materials.append(definition)
+	_ids_by_name[definition.name] = materials.size()
+	return materials.size()
+
+
+func id_of(material_name: StringName) -> int:
+	if _ids_by_name.size() != materials.size():
+		_rebuild_index()
+	if not _ids_by_name.has(material_name):
+		push_error("Unknown voxel material: %s" % material_name)
+		return 0
+	return _ids_by_name[material_name]
+
+
+func get_def(id: int) -> VoxelMaterialDef:
+	return materials[id - 1]
+
+
+func _rebuild_index() -> void:
+	_ids_by_name.clear()
+	for index in materials.size():
+		_ids_by_name[materials[index].name] = index + 1
