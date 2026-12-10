@@ -86,3 +86,13 @@ func test_cache_ignored_after_param_change() -> void:
 	add_child_autofree(second)
 	assert_false(get_signal_parameters(second, "generated")[0].from_cache)
 	MeshCache.clear_all()
+
+
+## Editing a builder must invalidate cached meshes, not only changing parameters.
+func test_cache_key_covers_builder_code() -> void:
+	var params := _small()
+	var key := DioramaGenerator.cache_key_for(params)
+	assert_ne(key, params.cache_key())
+	assert_string_starts_with(key, params.cache_key())
+	assert_eq(key, DioramaGenerator.cache_key_for(params))
+	assert_true(DioramaGenerator.CODE_SOURCES.has("res://world/tree_shapes.gd"))

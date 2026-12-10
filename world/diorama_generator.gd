@@ -9,6 +9,20 @@ signal generated(stats: Dictionary)
 const SHADER := preload("res://voxel/voxel.gdshader")
 const WINDOW_EMISSION := 3.0
 const LANTERN_COLOR := Color("ffb35c")
+## Scripts whose code shapes the meshes; their source is part of the cache key.
+const CODE_SOURCES: Array[String] = [
+	"res://voxel/voxel_grid.gd",
+	"res://voxel/voxel_mesher.gd",
+	"res://voxel/default_palette.gd",
+	"res://world/terrain_builder.gd",
+	"res://world/hall_builder.gd",
+	"res://world/hall/hall_walls.gd",
+	"res://world/hall/hall_roofs.gd",
+	"res://world/hall/hall_details.gd",
+	"res://world/hall/hall_context.gd",
+	"res://world/tree_builder.gd",
+	"res://world/tree_shapes.gd",
+]
 
 @export var params: DioramaParams
 @export var use_cache: bool = true
@@ -31,7 +45,7 @@ func generate(force: bool = false) -> void:
 		params = DioramaParams.new()
 	_ensure_materials()
 	var start := Time.get_ticks_msec()
-	var cache := MeshCache.new(params.cache_key())
+	var cache := MeshCache.new(cache_key_for(params))
 	var from_cache := use_cache and not force and cache.has_all()
 	var stats := {"voxels": 0, "from_cache": from_cache}
 	var meshes: Dictionary[Vector3i, ArrayMesh] = (
@@ -46,6 +60,13 @@ func generate(force: bool = false) -> void:
 	stats.seconds = (Time.get_ticks_msec() - start) / 1000.0
 	Log.info("diorama ready: %s" % stats, "Generator")
 	generated.emit(stats)
+
+
+static func cache_key_for(diorama: DioramaParams) -> String:
+	var sources := ""
+	for path in CODE_SOURCES:
+		sources += (load(path) as GDScript).source_code
+	return "%s_%x" % [diorama.cache_key(), hash(sources)]
 
 
 func _ensure_materials() -> void:
