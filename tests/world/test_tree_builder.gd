@@ -112,3 +112,73 @@ func test_pine_tier_underside_stays_visible() -> void:
 			if lowest != 0:
 				break
 		assert_ne(lowest, hidden, "column %d shows the filler from below" % x)
+
+
+## Crowns reach well past the trunk (blob offsets plus radius); on seeds 2, 3 and 9 they
+## used to hang over the island edge. Chunk keys outside the island prove a stray voxel.
+func test_built_trees_stay_on_island_for_several_seeds() -> void:
+	var palette := DefaultPalette.build()
+	for seed_value in [2, 3, 9]:
+		var params := DioramaParams.new()
+		params.world_seed = seed_value
+		var grid := VoxelGrid.new()
+		TreeBuilder.build(grid, palette, TreeBuilder.place(params, [] as Array[Rect2i]), seed_value)
+		var last := params.island_size / VoxelGrid.CHUNK_SIZE - 1
+		for key in grid.chunk_keys():
+			assert_true(
+				key.x >= 0 and key.x <= last and key.z >= 0 and key.z <= last,
+				"seed %d: %s" % [seed_value, key]
+			)
+
+
+## No filler voxel may be reachable from the open air around a pine.
+func test_pine_filler_is_sealed_from_outside() -> void:
+	var grid := VoxelGrid.new()
+	var palette := DefaultPalette.build()
+	var trees: Array[Dictionary] = [{"type": &"pine", "pos": Vector3i(40, 0, 40), "scale": 0.8}]
+	TreeBuilder.build(grid, palette, trees, 1)
+	assert_eq(
+		_reachable_filler(
+			grid, palette.id_of(&"hidden"), Vector3i(0, -1, 0), Vector3i(80, 230, 80)
+		),
+		0
+	)
+
+
+func _reachable_filler(grid: VoxelGrid, hidden: int, low: Vector3i, high: Vector3i) -> int:
+	var size := high - low + Vector3i.ONE
+	var seen := PackedByteArray()
+	seen.resize(size.x * size.y * size.z)
+	var queue: Array[Vector3i] = [low]
+	var found := 0
+	while not queue.is_empty():
+		var cell: Vector3i = queue.pop_back()
+		var local := cell - low
+		if (
+			local.x < 0
+			or local.y < 0
+			or local.z < 0
+			or local.x >= size.x
+			or local.y >= size.y
+			or local.z >= size.z
+		):
+			continue
+		var index := local.x + local.y * size.x + local.z * size.x * size.y
+		if seen[index] != 0:
+			continue
+		seen[index] = 1
+		var id := grid.get_voxel(cell)
+		if id == hidden:
+			found += 1
+		if id != 0:
+			continue
+		for step in [
+			Vector3i.LEFT,
+			Vector3i.RIGHT,
+			Vector3i.UP,
+			Vector3i.DOWN,
+			Vector3i.FORWARD,
+			Vector3i.BACK
+		]:
+			queue.append(cell + step)
+	return found

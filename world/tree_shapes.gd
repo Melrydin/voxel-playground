@@ -162,8 +162,13 @@ func _seal_gap(column: Vector2i, low: int, high: int) -> void:
 
 
 ## A visible underside at the tier bottom, then the hollow above it sealed at both ends.
+## Too short a gap to seal is filled solid, or the neighbours' filler shows through it.
 func _close_cone_column(column: Vector2i, bottom: int, low: int) -> void:
+	if low <= bottom:
+		return
 	if low <= bottom + 2:
+		for y in range(bottom, low):
+			grid.set_voxel(Vector3i(column.x, y, column.y), ids[&"pine_dark"])
 		return
 	var floor_position := Vector3i(column.x, bottom, column.y)
 	if grid.get_voxel(floor_position) == 0:

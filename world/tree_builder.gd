@@ -4,7 +4,10 @@ class_name TreeBuilder
 ## sides like ref1_insel.png; deciduous trees spread out; bushes keep close to them.
 
 const SPACING: Dictionary[StringName, int] = {&"deciduous": 90, &"pine": 45, &"bush": 25}
-const RADIUS: Dictionary[StringName, float] = {&"deciduous": 62.0, &"pine": 42.0, &"bush": 22.0}
+# Horizontal reach of the built shape at scale 1, not of the trunk: deciduous crown blobs
+# sit up to ±30 off the trunk in x and z (42.5 diagonal) with radius up to 45; bush blobs
+# up to ±10 (14.2) with radius 20; pine tiers have radius 40.
+const RADIUS: Dictionary[StringName, float] = {&"deciduous": 88.0, &"pine": 42.0, &"bush": 35.0}
 const MAX_ATTEMPTS := 200
 
 
@@ -50,7 +53,7 @@ static func _place_kind(placement: Placement, type: StringName, count: int) -> v
 		if placed == count:
 			return
 		var scale := placement.rng.randf_range(0.8, 1.3)
-		var spot := _candidate(placement, type, scale)
+		var spot := _candidate(placement, type, scale).round()
 		if _fits(placement, type, spot, scale):
 			var position := Vector3i(roundi(spot.x), placement.params.ground_y, roundi(spot.y))
 			placement.trees.append({"type": type, "pos": position, "scale": scale})
