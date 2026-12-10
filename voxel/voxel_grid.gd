@@ -1,0 +1,84 @@
+class_name VoxelGrid
+extends RefCounted
+## Sparse voxel storage: only chunks that ever received a solid voxel exist.
+
+const CHUNK_SIZE := 32
+const CHUNK_SHIFT := 5
+const CHUNK_MASK := 31
+const CHUNK_VOLUME := CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE
+
+var _chunks: Dictionary[Vector3i, PackedByteArray] = {}
+
+
+static func chunk_key_of(position: Vector3i) -> Vector3i:
+	# Arithmetic shift floors negative values, unlike integer division.
+	return Vector3i(position.x >> CHUNK_SHIFT, position.y >> CHUNK_SHIFT, position.z >> CHUNK_SHIFT)
+
+
+static func local_index_of(position: Vector3i) -> int:
+	return (
+		(position.x & CHUNK_MASK)
+		+ ((position.y & CHUNK_MASK) << CHUNK_SHIFT)
+		+ ((position.z & CHUNK_MASK) << (CHUNK_SHIFT * 2))
+	)
+
+
+func set_voxel(position: Vector3i, id: int) -> void:
+	var key := chunk_key_of(position)
+	if not _chunks.has(key):
+		if id == 0:
+			return
+		var fresh := PackedByteArray()
+		fresh.resize(CHUNK_VOLUME)
+		_chunks[key] = fresh
+	_chunks[key][local_index_of(position)] = id
+
+
+func get_voxel(position: Vector3i) -> int:
+	var key := chunk_key_of(position)
+	if not _chunks.has(key):
+		return 0
+	return _chunks[key][local_index_of(position)]
+
+
+func fill_box(corner_a: Vector3i, corner_b: Vector3i, id: int) -> void:
+	var low := corner_a.min(corner_b)
+	var high := corner_a.max(corner_b)
+	for z in range(low.z, high.z + 1):
+		for y in range(low.y, high.y + 1):
+			for x in range(low.x, high.x + 1):
+				set_voxel(Vector3i(x, y, z), id)
+
+
+func fill_sphere(center: Vector3, radius: float, id: int, only_empty: bool = false) -> void:
+	fill_ellipsoid(center, Vector3(radius, radius, radius), id, only_empty)
+
+
+func fill_ellipsoid(center: Vector3, radii: Vector3, id: int, only_empty: bool = false) -> void:
+	var low := Vector3i((center - radii).floor())
+	var high := Vector3i((center + radii).ceil())
+	for z in range(low.z, high.z + 1):
+		for y in range(low.y, high.y + 1):
+			for x in range(low.x, high.x + 1):
+				var offset := (Vector3(x, y, z) - center) / radii
+				if offset.length_squared() > 1.0:
+					continue
+				var position := Vector3i(x, y, z)
+				if only_empty and get_voxel(position) != 0:
+					continue
+				set_voxel(position, id)
+
+
+func chunk_keys() -> Array[Vector3i]:
+	return _chunks.keys()
+
+
+func get_chunk(key: Vector3i) -> PackedByteArray:
+	return _chunks.get(key, PackedByteArray())
+
+
+func voxel_count() -> int:
+	var total := 0
+	for data: PackedByteArray in _chunks.values():
+		total += CHUNK_VOLUME - data.count(0)
+	return total
