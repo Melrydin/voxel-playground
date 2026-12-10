@@ -41,6 +41,22 @@ Format and lint:
 tools/quality/gate.sh   # gdformat + gdlint + check_gdscript (uses the gdtoolkit pipx venv)
 ```
 
+Look and performance checks without a person at the mouse (not headless):
+
+```bash
+<GODOT> --path <PROJ> -- --screenshot=/abs/path.png [--yaw=20] [--pitch=-32] [--distance=30]
+<GODOT> --path <PROJ> -- --fps-report=8 [camera options]   # vsync off, logs min/avg FPS
+```
+
+Generated meshes are cached under `user://voxel_cache/<params-hash>_<builder-code-hash>/`
+(`~/.local/share/godot/app_userdata/voxel-playground/`). The key changes with every
+parameter and every edit to a builder listed in `DioramaGenerator.CODE_SOURCES`; add new
+builder scripts there. Without cache a full build takes 21–31 s, so the first start after a
+builder change is slow. Opening the project in the editor also builds (the generator is
+`@tool`); every script it calls must be `@tool` too, or it silently builds nothing.
+
+`docs/screenshots/` holds the accepted look; compare against it and `docs/references/`.
+
 ## Rules
 
 - **`RefCounted` / `Resource` for logic and data**, `Node` only when the scene tree,
