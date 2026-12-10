@@ -1,0 +1,138 @@
+extends GutTest
+
+var palette: VoxelPalette
+
+
+func before_each() -> void:
+	palette = DefaultPalette.build()
+
+
+func _count_faces(surface: Array) -> int:
+	if surface.is_empty():
+		return 0
+	return (surface[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 6
+
+
+func _mesh(grid: VoxelGrid, key: Vector3i = Vector3i.ZERO) -> Dictionary:
+	return VoxelMesher.build_chunk_arrays(grid, palette, key, 1, 0.05)
+
+
+func test_single_voxel_has_six_faces() -> void:
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i(1, 1, 1), palette.id_of(&"brick"))
+	var arrays := _mesh(grid)
+	assert_eq(_count_faces(arrays.opaque), 6)
+	assert_true(arrays.emissive.is_empty())
+
+
+func test_two_adjacent_voxels_share_no_face() -> void:
+	var grid := VoxelGrid.new()
+	grid.fill_box(Vector3i(1, 1, 1), Vector3i(2, 1, 1), palette.id_of(&"brick"))
+	assert_eq(_count_faces(_mesh(grid).opaque), 10)
+
+
+## The shared face sits on a chunk border; culling must look into the neighbour chunk.
+func test_no_face_between_chunks() -> void:
+	var grid := VoxelGrid.new()
+	grid.fill_box(Vector3i(31, 0, 0), Vector3i(32, 0, 0), palette.id_of(&"brick"))
+	assert_eq(_count_faces(_mesh(grid).opaque), 5)
+	assert_eq(_count_faces(_mesh(grid, Vector3i(1, 0, 0)).opaque), 5)
+
+
+func test_ao_levels() -> void:
+	assert_eq(VoxelMesher.ao_level(false, false, false), 3)
+	assert_eq(VoxelMesher.ao_level(true, false, false), 2)
+	assert_eq(VoxelMesher.ao_level(true, false, true), 1)
+	assert_eq(VoxelMesher.ao_level(true, true, false), 0)
+
+
+## A wall standing in the next chunk must darken the floor's top face at the border.
+func test_ao_reads_neighbor_chunk() -> void:
+	var flat := VoxelPalette.new()
+	var definition := VoxelMaterialDef.new()
+	definition.name = &"flat"
+	definition.variation = 0.0
+	var id := flat.add(definition)
+	var grid := VoxelGrid.new()
+	grid.fill_box(Vector3i(28, 0, 0), Vector3i(31, 0, 3), id)
+	grid.fill_box(Vector3i(32, 1, 0), Vector3i(32, 1, 3), id)
+	var arrays := VoxelMesher.build_chunk_arrays(grid, flat, Vector3i.ZERO, 1, 0.05)
+	var vertices: PackedVector3Array = arrays.opaque[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays.opaque[Mesh.ARRAY_NORMAL]
+	var colors: PackedColorArray = arrays.opaque[Mesh.ARRAY_COLOR]
+	var edge := -1.0
+	var free := -1.0
+	for i in vertices.size():
+		if normals[i] != Vector3.UP or not is_equal_approx(vertices[i].y, 0.05):
+			continue
+		if is_equal_approx(vertices[i].x, 32 * 0.05):
+			edge = colors[i].g
+		if is_equal_approx(vertices[i].x, 28 * 0.05):
+			free = colors[i].g
+	assert_gt(free, 0.0)
+	assert_gt(edge, 0.0)
+	assert_lt(edge, free)
+
+
+func test_color_variation_is_deterministic_and_varies() -> void:
+	var id := palette.id_of(&"brick")
+	var first := VoxelMesher.voxel_color(palette, id, Vector3i(1, 2, 3), 7)
+	assert_eq(first, VoxelMesher.voxel_color(palette, id, Vector3i(1, 2, 3), 7))
+	var differs := false
+	for x in 10:
+		if VoxelMesher.voxel_color(palette, id, Vector3i(x, 0, 0), 7) != first:
+			differs = true
+	assert_true(differs)
+
+
+func test_emissive_goes_to_emissive_surface() -> void:
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i.ONE, palette.id_of(&"window_glow"))
+	var arrays := _mesh(grid)
+	assert_true(arrays.opaque.is_empty())
+	assert_eq(_count_faces(arrays.emissive), 6)
+
+
+func test_build_mesh_null_when_empty() -> void:
+	var arrays := _mesh(VoxelGrid.new())
+	assert_null(VoxelMesher.build_mesh(arrays, null, null))
+
+
+func test_build_mesh_has_both_surfaces() -> void:
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i.ONE, palette.id_of(&"window_glow"))
+	grid.set_voxel(Vector3i(5, 5, 5), palette.id_of(&"brick"))
+	var mesh := VoxelMesher.build_mesh(_mesh(grid), null, null)
+	assert_eq(mesh.get_surface_count(), 2)
+
+
+## Worst case for the mesher: every voxel exposes all six faces.
+func test_full_chunk_meshes_fast() -> void:
+	var grid := VoxelGrid.new()
+	var id := palette.id_of(&"brick")
+	for z in 32:
+		for y in 32:
+			for x in 32:
+				if (x + y + z) % 2 == 0:
+					grid.set_voxel(Vector3i(x, y, z), id)
+	var start := Time.get_ticks_msec()
+	var arrays := _mesh(grid)
+	var elapsed := Time.get_ticks_msec() - start
+	Log.info("checkerboard chunk meshed in %d ms" % elapsed, "Perf")
+	assert_eq(_count_faces(arrays.opaque), 16384 * 6)
+	assert_lt(elapsed, 2000)
+
+
+## Godot treats clockwise triangles as front faces; the wrong winding makes every face
+## invisible from outside, which no face count would notice.
+func test_triangles_wind_clockwise_seen_from_outside() -> void:
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i(1, 1, 1), palette.id_of(&"brick"))
+	var arrays := _mesh(grid)
+	var vertices: PackedVector3Array = arrays.opaque[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays.opaque[Mesh.ARRAY_NORMAL]
+	var indices: PackedInt32Array = arrays.opaque[Mesh.ARRAY_INDEX]
+	for t in range(0, indices.size(), 3):
+		var a := vertices[indices[t]]
+		var winding := (vertices[indices[t + 1]] - a).cross(vertices[indices[t + 2]] - a)
+		assert_lt(winding.dot(normals[indices[t]]), 0.0, "triangle %d" % (t / 3))
