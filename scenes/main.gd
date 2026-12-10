@@ -1,7 +1,7 @@
 extends Node3D
 ## FPS/triangle overlay plus two command-line modes for checking the look without a person:
 ##   -- --screenshot=<png> [--yaw=<deg>] [--pitch=<deg>] [--distance=<m>]
-##   -- --fps-report=<seconds>   logs min/average FPS after a warm-up, then quits
+##   -- --fps-report=<seconds>   logs min/average FPS (vsync off) after a warm-up, then quits
 
 const SCREENSHOT_DELAY_FRAMES := 30
 const FPS_WARMUP_SECONDS := 3.0
@@ -20,6 +20,9 @@ func _ready() -> void:
 	_apply_camera_options()
 	if _options.has("screenshot"):
 		_take_screenshot.call_deferred(_options.screenshot)
+	if _options.has("fps-report"):
+		# Uncapped, so the report shows the headroom above 60 instead of the vsync limit.
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 
 
 func _process(delta: float) -> void:
