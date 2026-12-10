@@ -1,3 +1,4 @@
+@tool
 class_name TerrainBuilder
 ## The island: a hollow square of meadow with dirt side walls, a frayed path, grass tufts
 ## and flowers. Colour patches follow ref3_draufsicht.png.

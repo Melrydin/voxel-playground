@@ -1,3 +1,4 @@
+@tool
 class_name HallDetails
 ## Small things around the hall: woodshed, ivy, lanterns, steps, flower boxes, bushes.
 

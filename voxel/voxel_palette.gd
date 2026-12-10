@@ -1,3 +1,4 @@
+@tool
 class_name VoxelPalette
 extends Resource
 ## Ordered material list. A voxel stores its material as id = index + 1; id 0 is empty space.

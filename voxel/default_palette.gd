@@ -1,3 +1,4 @@
+@tool
 class_name DefaultPalette
 ## The diorama's colours, picked from the factory hall sprite and the style references.
 

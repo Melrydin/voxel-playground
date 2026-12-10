@@ -1,3 +1,4 @@
+@tool
 class_name VoxelMaterialDef
 extends Resource
 ## One voxel material: a flat colour with per-voxel brightness jitter, optionally glowing.

@@ -1,3 +1,4 @@
+@tool
 class_name TreeShapes
 extends RefCounted
 ## Voxel shapes for trees. Crowns are closed shells, not solid volumes: the inside is never

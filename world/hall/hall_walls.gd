@@ -1,3 +1,4 @@
+@tool
 class_name HallWalls
 ## Wall shells with brick or half-timber patterns, gable triangles and the openings in them.
 

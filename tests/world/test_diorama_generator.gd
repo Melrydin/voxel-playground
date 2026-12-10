@@ -1,6 +1,15 @@
 extends GutTest
 
 
+func before_all() -> void:
+	MeshCache.root = "user://voxel_cache_test"
+
+
+func after_all() -> void:
+	MeshCache.clear_all()
+	MeshCache.root = MeshCache.DEFAULT_ROOT
+
+
 func _small() -> DioramaParams:
 	var params := DioramaParams.new()
 	params.island_size = 700

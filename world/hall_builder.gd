@@ -1,3 +1,4 @@
+@tool
 class_name HallBuilder
 ## The Dungeon-Factory factory hall (docs/references/factory_hall_sprite.png) as voxels.
 ## Local origin = rear-left-bottom corner of the main building on the ground line; the

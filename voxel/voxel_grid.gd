@@ -1,3 +1,4 @@
+@tool
 class_name VoxelGrid
 extends RefCounted
 ## Sparse voxel storage: only chunks that ever received a solid voxel exist.

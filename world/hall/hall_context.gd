@@ -1,3 +1,4 @@
+@tool
 class_name HallContext
 extends RefCounted
 ## Shared state of one hall build: target grid, material ids, parameters, randomness.

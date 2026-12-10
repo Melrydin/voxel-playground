@@ -1,3 +1,4 @@
+@tool
 class_name VoxelMesher
 extends RefCounted
 ## Turns one chunk of a VoxelGrid into surface arrays: only faces next to empty space,

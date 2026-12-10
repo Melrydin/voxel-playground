@@ -1,3 +1,4 @@
+@tool
 class_name WallFrame
 extends RefCounted
 ## Local coordinates on one wall: `along` runs across its face, `depth` goes inward from

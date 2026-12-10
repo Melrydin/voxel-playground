@@ -1,3 +1,4 @@
+@tool
 class_name DioramaParams
 extends Resource
 ## Every knob of the diorama. All sizes are in voxels; voxel_size only scales the display.

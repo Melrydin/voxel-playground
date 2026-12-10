@@ -1,3 +1,4 @@
+@tool
 class_name HallRoofs
 ## Slate gable roofs with moss, the chimney and the dormer.
 

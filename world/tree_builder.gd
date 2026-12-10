@@ -1,3 +1,4 @@
+@tool
 class_name TreeBuilder
 ## Places and builds deciduous trees, pines and bushes. Pines gather at the back and the
 ## sides like ref1_insel.png; deciduous trees spread out; bushes keep close to them.
