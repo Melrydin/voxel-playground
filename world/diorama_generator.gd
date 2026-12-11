@@ -26,6 +26,8 @@ const SHADOW_ON := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 ## One voxel thin details (window frames) vanish from a half-resolution shadow copy; placed
 ## once, these assets cast their own shadow for little cost.
 const OWN_SHADOW_ASSETS: Array[StringName] = [&"cabin"]
+## Assets that keep still in the wind.
+const STILL_ASSETS: Array[StringName] = [&"cabin"]
 ## Metres of hysteresis at lod_distance, so a tile on the line does not flip every frame.
 const LOD_RANGE_MARGIN := 1.0
 
@@ -41,6 +43,8 @@ var _opaque_material: ShaderMaterial
 var _emissive_material: ShaderMaterial
 var _lod_opaque_material: ShaderMaterial
 var _lod_emissive_material: ShaderMaterial
+var _sway_opaque_material: ShaderMaterial
+var _sway_emissive_material: ShaderMaterial
 var _water_material: ShaderMaterial
 
 
@@ -160,14 +164,21 @@ static func _by_chunk_name(
 func _ensure_materials() -> void:
 	_opaque_material = make_material(0.0, params.voxel_size)
 	_emissive_material = make_material(WINDOW_EMISSION, params.voxel_size)
-	_lod_opaque_material = make_material(0.0, params.voxel_size * 2.0)
-	_lod_emissive_material = make_material(WINDOW_EMISSION, params.voxel_size * 2.0)
+	_sway_opaque_material = make_material(0.0, params.voxel_size, params.wind_sway)
+	_sway_emissive_material = make_material(WINDOW_EMISSION, params.voxel_size, params.wind_sway)
+	_lod_opaque_material = make_material(0.0, params.voxel_size * 2.0, params.wind_sway)
+	_lod_emissive_material = make_material(
+		WINDOW_EMISSION, params.voxel_size * 2.0, params.wind_sway
+	)
 
 
-static func make_material(emission_energy: float, voxel_size: float) -> ShaderMaterial:
+static func make_material(
+	emission_energy: float, voxel_size: float, wind_sway: float = 0.0
+) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = SHADER
 	material.set_shader_parameter(&"voxel_size", voxel_size)
+	material.set_shader_parameter(&"wind_sway", wind_sway)
 	if emission_energy > 0.0:
 		material.set_shader_parameter(&"emission_energy", emission_energy)
 	return material
@@ -262,17 +273,16 @@ func _spawn_assets(plan: WorldPlan) -> int:
 	var tiles := _transforms_by_tile(plan.placements)
 	var placed := _only_placed(plan.assets, tiles)
 	var lod_folder := asset_folder.path_join(AssetLibrary.LOD_SUBFOLDER)
-	var lod_assets := _only_placed(AssetLibrary.load_folder(lod_folder, plan.palette), tiles)
-	for asset_name in OWN_SHADOW_ASSETS:
-		lod_assets.erase(asset_name)
+	var lod_assets := _lod_assets(plan, tiles, lod_folder)
 	var meshes := AssetLibrary.load_meshes(
 		placed,
 		params.voxel_size,
-		_opaque_material,
-		_emissive_material,
+		_sway_opaque_material,
+		_sway_emissive_material,
 		asset_folder,
 		asset_cache_root
 	)
+	_keep_still(meshes)
 	var lod_meshes := AssetLibrary.load_meshes(
 		lod_assets,
 		params.voxel_size * 2.0,
@@ -293,6 +303,22 @@ func _spawn_assets(plan: WorldPlan) -> int:
 			_add_lod(layers, near, lod_meshes.get(asset_name), placed_here)
 			triangles += _count_triangles({Vector3i.ZERO: meshes[asset_name]}) * placed_here.size()
 	return triangles
+
+
+## The half-resolution copies of the placed assets, without those that cast their own shadow.
+static func _lod_assets(
+	plan: WorldPlan, tiles: Dictionary[StringName, Dictionary], lod_folder: String
+) -> Dictionary[StringName, VoxelAsset]:
+	var lod_assets := _only_placed(AssetLibrary.load_folder(lod_folder, plan.palette), tiles)
+	for asset_name in OWN_SHADOW_ASSETS:
+		lod_assets.erase(asset_name)
+	return lod_assets
+
+
+func _keep_still(meshes: Dictionary[StringName, ArrayMesh]) -> void:
+	for asset_name in STILL_ASSETS:
+		if meshes.has(asset_name):
+			AssetLibrary.apply_materials(meshes[asset_name], _opaque_material, _emissive_material)
 
 
 func _asset_layers() -> AssetLayers:

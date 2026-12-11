@@ -46,3 +46,31 @@ func test_water_surface_gets_the_water_material() -> void:
 			material.get_shader_parameter(&"flow_map"), "the current reaches the shader"
 		)
 		assert_almost_eq(material.get_shader_parameter(&"map_size_m"), 320 * 0.05, 0.0001)
+
+
+static func _sway_of(instance: GeometryInstance3D) -> float:
+	var mesh: Mesh = (
+		(instance as MultiMeshInstance3D).multimesh.mesh
+		if instance is MultiMeshInstance3D
+		else (instance as MeshInstance3D).mesh
+	)
+	var material: Material = mesh.surface_get_material(0)
+	if instance is MeshInstance3D:
+		material = (instance as MeshInstance3D).get_surface_override_material(0)
+	return (material as ShaderMaterial).get_shader_parameter(&"wind_sway")
+
+
+## Trees sway, but a swaying cabin or ground would look like an earthquake.
+func test_trees_sway_but_cabin_and_terrain_do_not() -> void:
+	var swaying := 0
+	for layer in ["Assets", "AssetShadows", "AssetsFar"]:
+		for child: GeometryInstance3D in generator.get_node(layer).get_children():
+			var sway := _sway_of(child)
+			if String(child.name).begins_with("cabin"):
+				assert_eq(sway, 0.0, "the cabin stands still")
+			else:
+				assert_gt(sway, 0.0, "%s/%s" % [layer, child.name])
+				swaying += 1
+	assert_gt(swaying, 0)
+	var chunk: MeshInstance3D = generator.get_node("Chunks").get_child(0)
+	assert_eq(_sway_of(chunk), 0.0, "the ground stands still")

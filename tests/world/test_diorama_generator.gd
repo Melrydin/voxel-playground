@@ -276,3 +276,13 @@ func test_fine_and_lod_ranges_meet_at_lod_distance() -> void:
 		assert_eq(far.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
 		far_count += far.multimesh.instance_count
 	assert_eq(far_count, _instance_count(generator) - 1, "every asset but the cabin")
+
+
+## The diorama keeps its still look; only the overworld has wind.
+func test_diorama_has_no_wind() -> void:
+	var generator := _generator(_small(), false)
+	add_child_autofree(generator)
+	for child: MultiMeshInstance3D in generator.get_node("Assets").get_children():
+		var material := child.multimesh.mesh.surface_get_material(0) as ShaderMaterial
+		var sway: Variant = material.get_shader_parameter(&"wind_sway")
+		assert_true(sway == null or is_zero_approx(float(sway)), child.name)

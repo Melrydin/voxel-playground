@@ -44,7 +44,7 @@ static func load_meshes(
 	var meshes: Dictionary[StringName, ArrayMesh] = {}
 	for asset_name in named:
 		if assets.has(StringName(asset_name)):
-			_apply_materials(named[asset_name], opaque, emissive)
+			apply_materials(named[asset_name], opaque, emissive)
 			meshes[StringName(asset_name)] = named[asset_name]
 	return meshes
 
@@ -138,7 +138,7 @@ static func _join_by_asset(
 	return named
 
 
-static func _apply_materials(mesh: ArrayMesh, opaque: Material, emissive: Material) -> void:
+static func apply_materials(mesh: ArrayMesh, opaque: Material, emissive: Material) -> void:
 	for surface in mesh.get_surface_count():
 		var is_glow := mesh.surface_get_name(surface) == "emissive"
 		mesh.surface_set_material(surface, emissive if is_glow else opaque)

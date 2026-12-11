@@ -5,6 +5,11 @@ shader_type spatial;
 
 uniform float emission_energy = 0.0;
 uniform float voxel_size = 0.05;
+// Metres the crown of a 5 m tree sways; 0 for the ground and the cabin.
+uniform float wind_sway = 0.0;
+
+const float WIND_REFERENCE_HEIGHT = 5.0;
+const vec2 WIND_DIRECTION = vec2(0.8, 0.6);
 
 varying vec3 world_position;
 varying vec3 world_normal;
@@ -20,9 +25,20 @@ uint hash_cell(ivec3 cell) {
 }
 
 void vertex() {
+	// The cell hash in fragment() reads these unswayed values, so a swaying crown keeps every
+	// cube's brightness instead of flickering.
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	instance_origin = MODEL_MATRIX[3].xyz;
+	if (wind_sway > 0.0) {
+		// Only metres and the instance position go in, so the half-resolution copy and its
+		// shadow sway exactly like the full mesh.
+		float height = max(VERTEX.y, 0.0) / WIND_REFERENCE_HEIGHT;
+		float phase = dot(instance_origin.xz, vec2(0.37, 0.23));
+		float gust = sin(TIME * 1.3 + phase) * 0.7 + sin(TIME * 2.9 + phase * 1.7) * 0.3;
+		vec3 offset = vec3(WIND_DIRECTION.x, 0.0, WIND_DIRECTION.y) * wind_sway * height * height * gust;
+		VERTEX += transpose(mat3(MODEL_MATRIX)) * offset;
+	}
 }
 
 void fragment() {
