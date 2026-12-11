@@ -5,6 +5,9 @@ statically typed). The world's layout follows `docs/references/ref1_insel.png`; 
 models follow the summer references `ref4_huette.png` to `ref8_nah.png`: a procedural terrain
 with placed voxel assets (log cabin with hipped roof, pines, birches, round oaks, bushes). The factory hall from
 Dungeon-Factory exists as an asset but is not placed.
+A second scene, the overworld (`scenes/overworld/`), shows the game view after
+`ref3_draufsicht.png`: a 100 × 100 m meadow with oaks, bushes and the cabin, a river with current
+and boulders, a path with puddles, trees swaying in the wind and ground mist, under a WASD camera.
 Whether and how any of this flows into Dungeon-Factory is decided later. Solo project.
 
 Conventions and workflow are taken over from Dungeon-Factory
@@ -24,10 +27,11 @@ Only what applies here is repeated below; Dungeon-Factory's architecture rules (
 
 Top-level folders are domains: `voxel/` (grid, palette, mesher with greedy face merging,
 shader, hollower, downsampler, `.vxa` reader and writer, `.gox` writer), `world/` (terrain,
-layout, placement, asset library, generator, cache), `assets/` (`recipes/` that build the voxel
+layout, placement, asset library, generator, cache; `world/overworld/` for the overworld's
+layout, placer, terrain and flow map), `assets/` (`recipes/` that build the voxel
 assets, the built `voxel/*.vxa`, their half-resolution copies `voxel/lod/*.vxa` and
-`gox/*.gox`, all committed), `scenes/` (one folder per scene: `main/`, `asset_preview/`, and `shared/` for lighting,
-camera and command-line options), `core/` (`Log`),
+`gox/*.gox`, all committed), `scenes/` (one folder per scene: `main/` (the diorama), `overworld/`, `asset_preview/`, and `shared/`
+for lighting, camera, command-line options and `world_view.gd`, the script both world scenes share), `core/` (`Log`),
 `tests/` (mirrors the structure), `tools/`, `addons/` (GUT, git-ignored).
 
 ## Commands
@@ -53,7 +57,12 @@ Look and performance checks without a person at the mouse (not headless):
 ```bash
 <GODOT> --path <PROJ> -- --screenshot=/abs/path.png [--yaw=20] [--pitch=-32] [--distance=30]
 <GODOT> --path <PROJ> -- --fps-report=8 [camera options]   # vsync off, logs min/avg FPS
+<GODOT> --path <PROJ> res://scenes/overworld/overworld.tscn -- [--target=22,45] [--screenshot=...|--fps-report=8]
 ```
+
+`--target=<x>,<z>` puts the camera's target at that ground spot in metres; in the overworld the
+cabin is at 50,50 and the river runs near x = 22. There W/A/S/D drive the camera in screen
+directions and the wheel zooms between 18 and 50 m; the target stays inside 20–80 m.
 
 Voxel assets (cabin, pines, birches, oaks, bushes, factory hall) are not built at runtime. Their recipes in
 `assets/recipes/` run once through the build tool, which writes `assets/voxel/<name>.vxa`
@@ -72,20 +81,34 @@ rebuild and commit the files:
 `.vxa` stores materials by name, so palette edits never break the files; adding or renaming a
 material a recipe uses does need a rebuild.
 
+Each world is a `WorldParams` resource (`DioramaParams`, `OverworldParams`) whose
+`create_blueprint()` returns a `WorldBlueprint` that places the assets, builds the terrain and
+hands over the water's flow map; `DioramaGenerator` builds any of them.
+
 Placed assets are MultiMeshes per asset and 240-voxel tile (`asset_tile_size`). Near the camera
 the full mesh shows and the half-resolution copy casts its shadow; beyond `lod_distance` (70 m,
-in `DioramaParams`) the copy replaces both. The cabin keeps its own full shadow
+in `WorldParams`) the copy replaces both. The cabin keeps its own full shadow
 (`DioramaGenerator.OWN_SHADOW_ASSETS`), because its one-voxel window frames vanish in the copy.
 Vertex colours carry the material colour with face shade and AO, `UV.x` the material's
 variation; `voxel.gdshader` gives each cube its brightness from a hash of its cell. Only then
 can the mesher merge equal faces (same material, same AO at all four corners) into rectangles.
+Materials marked `liquid` (`water`, `water_deep`) still cull their neighbours, as the water is
+drawn opaque, but go into a third surface `water`, drawn by `voxel/water.gdshader` with the
+flow map (RG direction, B speed, A foam). Wind is `wind_sway` in `voxel.gdshader` (metres at a
+5 m crown, from `WorldParams.wind_sway`, 0 in the diorama); the cell hash reads the unswayed
+position, and `DioramaGenerator.STILL_ASSETS` (the cabin) never sway. The overworld's map edge
+hides behind dense `FogVolume` walls over a wide ground plane (`overworld_lighting.tscn`): mist
+shows only on geometry, never on the plain background colour.
 
-Terrain meshes are cached under `user://voxel_cache/<params-hash>_<code-hash>/`, asset meshes
+Terrain meshes are cached under `user://voxel_cache<suffix>/<params-hash>_<code-hash>/`, one root
+per world type (no suffix for the diorama, `_overworld` for the overworld), because each root
+keeps only its newest key; asset meshes
 under `user://voxel_cache_assets/<hash>/`, their half-resolution copies under
 `user://voxel_cache_assets_lod/<hash>/` (`~/.local/share/godot/app_userdata/voxel-playground/`).
 The terrain key covers every parameter, every script in `DioramaGenerator.CODE_FOLDERS`
-(`voxel/`, `world/`) and the asset key; the asset key covers the `.vxa` files, every script in `voxel/`, the
-voxel size and the palette colours. An uncached build takes about 10 s. Opening the project in
+(`voxel/`, `world/`, `world/overworld/`) and the asset key; the asset key covers the `.vxa` files, every script in `voxel/`, the
+voxel size and the palette colours. An uncached build takes about 10 s for the diorama and
+about 25 s for the overworld. Opening the project in
 the editor also builds (the generator is `@tool`); every script it calls must be `@tool` too,
 or it silently builds nothing.
 
