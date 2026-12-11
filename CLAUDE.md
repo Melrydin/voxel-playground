@@ -1,8 +1,9 @@
 # voxel-playground
 
 Experiment project: a voxel diorama in a Ghibli-like look, in Godot 4.7 (Forward+, GDScript,
-statically typed). The current world follows `docs/references/ref1_insel.png`: a procedural
-terrain with placed voxel assets (log cabin, pines, birches, bushes). The factory hall from
+statically typed). The world's layout follows `docs/references/ref1_insel.png`; its light, colours and
+models follow the summer references `ref4_huette.png` to `ref8_nah.png`: a procedural terrain
+with placed voxel assets (log cabin with hipped roof, pines, birches, round oaks, bushes). The factory hall from
 Dungeon-Factory exists as an asset but is not placed.
 Whether and how any of this flows into Dungeon-Factory is decided later. Solo project.
 
@@ -52,7 +53,7 @@ Look and performance checks without a person at the mouse (not headless):
 <GODOT> --path <PROJ> -- --fps-report=8 [camera options]   # vsync off, logs min/avg FPS
 ```
 
-Voxel assets (cabin, trees, bushes, factory hall) are not built at runtime. Their recipes in
+Voxel assets (cabin, pines, birches, oaks, bushes, factory hall) are not built at runtime. Their recipes in
 `assets/recipes/` run once through the build tool, which writes `assets/voxel/<name>.vxa`
 (loaded by the game) and `assets/gox/<name>.gox` (opens in Goxel, any size). After editing a
 recipe or adding one to `AssetCatalog`, rebuild and commit the files:
