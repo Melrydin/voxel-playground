@@ -78,6 +78,33 @@ func get_chunk(key: Vector3i) -> PackedByteArray:
 	return _chunks.get(key, PackedByteArray())
 
 
+## Integer box around every solid voxel; size zero when the grid is empty.
+func bounds() -> AABB:
+	var low := Vector3i(1 << 30, 1 << 30, 1 << 30)
+	var high := -low
+	for key: Vector3i in _chunks:
+		var data := _chunks[key]
+		var origin := key * CHUNK_SIZE
+		for index in data.size():
+			if data[index] != 0:
+				var position := origin + position_of_index(index)
+				low = low.min(position)
+				high = high.max(position)
+	if high.x < low.x:
+		return AABB()
+	return AABB(Vector3(low), Vector3(high - low + Vector3i.ONE))
+
+
+static func position_of_index(index: int) -> Vector3i:
+	return Vector3i(
+		index & CHUNK_MASK, (index >> CHUNK_SHIFT) & CHUNK_MASK, index >> (CHUNK_SHIFT * 2)
+	)
+
+
+func set_chunk(key: Vector3i, data: PackedByteArray) -> void:
+	_chunks[key] = data
+
+
 func voxel_count() -> int:
 	var total := 0
 	for data: PackedByteArray in _chunks.values():

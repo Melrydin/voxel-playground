@@ -57,3 +57,11 @@ func test_get_chunk_index_layout() -> void:
 	var data := grid.get_chunk(Vector3i.ZERO)
 	assert_eq(data[1 + 2 * 32 + 3 * 32 * 32], 7)
 	assert_eq(grid.get_chunk(Vector3i(5, 5, 5)).size(), 0)
+
+
+func test_bounds_cover_all_voxels() -> void:
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i(-3, 0, 5), 1)
+	grid.set_voxel(Vector3i(40, 7, 5), 1)
+	assert_eq(grid.bounds(), AABB(Vector3(-3, 0, 5), Vector3(44, 8, 1)))
+	assert_eq(VoxelGrid.new().bounds().size, Vector3.ZERO)

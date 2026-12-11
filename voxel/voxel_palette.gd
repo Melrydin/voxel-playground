@@ -28,6 +28,12 @@ func id_of(material_name: StringName) -> int:
 	return _ids_by_name[material_name]
 
 
+func has(material_name: StringName) -> bool:
+	if _ids_by_name.size() != materials.size():
+		_rebuild_index()
+	return _ids_by_name.has(material_name)
+
+
 func get_def(id: int) -> VoxelMaterialDef:
 	return materials[id - 1]
 
