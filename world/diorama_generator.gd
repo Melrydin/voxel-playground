@@ -224,7 +224,7 @@ func _spawn_chunks(meshes: Dictionary[Vector3i, ArrayMesh]) -> void:
 		container.add_child(instance)
 
 
-## One MultiMesh per asset chunk mesh, holding every placement of that asset; assets without
+## One MultiMesh per asset, holding every placement of that asset; assets without
 ## a placement (the factory hall) are neither meshed nor loaded. The half-resolution copies
 ## cast the shadows, so the full meshes do not. Returns the triangles drawn by all full
 ## instances together.
@@ -235,7 +235,7 @@ func _spawn_assets(plan: WorldPlan) -> int:
 	var lod_assets := _only_placed(AssetLibrary.load_folder(lod_folder, plan.palette), transforms)
 	for asset_name in OWN_SHADOW_ASSETS:
 		lod_assets.erase(asset_name)
-	var parts := AssetLibrary.load_meshes(
+	var meshes := AssetLibrary.load_meshes(
 		placed,
 		params.voxel_size,
 		_opaque_material,
@@ -243,7 +243,7 @@ func _spawn_assets(plan: WorldPlan) -> int:
 		asset_folder,
 		asset_cache_root
 	)
-	var lod_parts := AssetLibrary.load_meshes(
+	var lod_meshes := AssetLibrary.load_meshes(
 		lod_assets,
 		params.voxel_size * 2.0,
 		_opaque_material,
@@ -251,11 +251,11 @@ func _spawn_assets(plan: WorldPlan) -> int:
 		lod_folder,
 		asset_cache_root + AssetLibrary.LOD_CACHE_SUFFIX
 	)
-	_fill_multimeshes(_container("AssetShadows"), lod_parts, transforms, SHADOWS_ONLY)
+	_fill_multimeshes(_container("AssetShadows"), lod_meshes, transforms, SHADOWS_ONLY)
 	var assets := _container("Assets")
-	var triangles := _fill_multimeshes(assets, parts, transforms, NO_SHADOW)
+	var triangles := _fill_multimeshes(assets, meshes, transforms, NO_SHADOW)
 	for instance in assets.get_children():
-		if not lod_parts.has(String(instance.name).rsplit("_", true, 1)[0]):
+		if not lod_meshes.has(StringName(instance.name)):
 			(instance as MultiMeshInstance3D).cast_shadow = SHADOW_ON
 	return triangles
 
@@ -273,19 +273,17 @@ static func _only_placed(
 ## Returns the triangles drawn by all instances together.
 static func _fill_multimeshes(
 	container: Node3D,
-	parts: Dictionary[StringName, Array],
+	meshes: Dictionary[StringName, ArrayMesh],
 	transforms: Dictionary[StringName, Array],
 	shadow: GeometryInstance3D.ShadowCastingSetting
 ) -> int:
 	var triangles := 0
-	for asset_name in parts:
+	for asset_name in meshes:
 		var placed: Array = transforms.get(asset_name, [])
-		for index in parts[asset_name].size():
-			var part: Dictionary = parts[asset_name][index]
-			var instance := _multimesh_instance(part, placed, "%s_%d" % [asset_name, index])
-			instance.cast_shadow = shadow
-			container.add_child(instance)
-			triangles += _count_triangles({Vector3i.ZERO: part.mesh}) * placed.size()
+		var instance := _multimesh_instance(meshes[asset_name], placed, asset_name)
+		instance.cast_shadow = shadow
+		container.add_child(instance)
+		triangles += _count_triangles({Vector3i.ZERO: meshes[asset_name]}) * placed.size()
 	return triangles
 
 
@@ -302,15 +300,14 @@ func _transforms_by_asset(placements: Array[AssetPlacement]) -> Dictionary[Strin
 
 
 static func _multimesh_instance(
-	part: Dictionary, placed: Array, instance_name: String
+	mesh: ArrayMesh, placed: Array, instance_name: String
 ) -> MultiMeshInstance3D:
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.mesh = part.mesh
+	multimesh.mesh = mesh
 	multimesh.instance_count = placed.size()
-	var offset := Transform3D(Basis(), part.offset)
 	for index in placed.size():
-		multimesh.set_instance_transform(index, placed[index] * offset)
+		multimesh.set_instance_transform(index, placed[index])
 	var instance := MultiMeshInstance3D.new()
 	instance.name = instance_name
 	instance.multimesh = multimesh

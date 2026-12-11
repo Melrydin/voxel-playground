@@ -150,3 +150,22 @@ func test_hidden_voxels_cull_neighbours_and_draw_nothing() -> void:
 	var only_filler := VoxelGrid.new()
 	only_filler.set_voxel(Vector3i(1, 1, 1), palette.id_of(&"hidden"))
 	assert_true(_mesh(only_filler).opaque.is_empty())
+
+
+## Asset chunks become one mesh: the second part moves by its offset, its indices by the
+## first part's vertex count.
+func test_merge_offsets_vertices_and_indices() -> void:
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i.ZERO, palette.id_of(&"brick"))
+	var part := _mesh(grid)
+	var merged := VoxelMesher.merge_arrays(
+		[part, part] as Array[Dictionary], PackedVector3Array([Vector3.ZERO, Vector3(5, 0, 0)])
+	)
+	var vertices: PackedVector3Array = merged.opaque[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = merged.opaque[Mesh.ARRAY_INDEX]
+	assert_eq(vertices.size(), 48)
+	assert_eq(indices.size(), 72)
+	assert_eq(vertices[24], vertices[0] + Vector3(5, 0, 0))
+	assert_eq(indices[36], indices[0] + 24)
+	assert_eq((merged.opaque[Mesh.ARRAY_COLOR] as PackedColorArray).size(), 48)
+	assert_true(merged.emissive.is_empty())

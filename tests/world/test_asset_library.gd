@@ -54,24 +54,16 @@ func test_broken_file_is_skipped() -> void:
 	assert_push_error("damaged")
 
 
-func test_chunk_offsets_respect_pivot() -> void:
+## One mesh per asset, spanning chunks, with its vertices measured from the pivot.
+func test_mesh_is_relative_to_pivot() -> void:
 	_write("two", [Vector3i(1, 0, 1), Vector3i(40, 0, 1)], Vector3i(16, 0, 16))
 	var assets := AssetLibrary.load_folder(FOLDER, palette)
 	var meshes := AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
-	var offsets: Array = meshes[&"two"].map(func(part: Dictionary) -> Vector3: return part.offset)
-	assert_eq(offsets.size(), 2)
-	assert_true(
-		offsets.any(
-			func(offset: Vector3) -> bool: return offset.is_equal_approx(Vector3(-0.8, 0, -0.8))
-		)
-	)
-	assert_true(
-		offsets.any(
-			func(offset: Vector3) -> bool: return offset.is_equal_approx(Vector3(0.8, 0, -0.8))
-		)
-	)
-	for part: Dictionary in meshes[&"two"]:
-		assert_true(part.mesh is ArrayMesh)
+	var mesh: ArrayMesh = meshes[&"two"]
+	var bounds := mesh.get_aabb()
+	assert_true(bounds.position.is_equal_approx(Vector3(-0.75, 0, -0.75)), str(bounds))
+	assert_true(bounds.end.is_equal_approx(Vector3(1.25, 0.05, -0.7)), str(bounds))
+	assert_eq(mesh.surface_get_array_index_len(0) / 6, 12, "two cubes, six faces each")
 
 
 func test_cache_roundtrip_and_key_changes_with_file() -> void:
@@ -81,7 +73,7 @@ func test_cache_roundtrip_and_key_changes_with_file() -> void:
 	AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
 	assert_true(MeshCache.new(key, CACHE).has_all())
 	var cached := AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
-	assert_eq(cached[&"a"].size(), 1)
+	assert_true(cached[&"a"] is ArrayMesh)
 	_write("a", [Vector3i.ZERO, Vector3i.ONE], Vector3i.ZERO)
 	assert_ne(AssetLibrary.cache_key(FOLDER, 0.05, assets), key)
 	assert_ne(
@@ -95,7 +87,7 @@ func test_materials_are_set_on_surfaces() -> void:
 	var assets := AssetLibrary.load_folder(FOLDER, palette)
 	for attempt in 2:  # built, then from cache
 		var mesh: ArrayMesh = (
-			AssetLibrary.load_meshes(assets, 0.05, opaque, null, FOLDER, CACHE)[&"a"][0].mesh
+			AssetLibrary.load_meshes(assets, 0.05, opaque, null, FOLDER, CACHE)[&"a"]
 		)
 		assert_same(mesh.surface_get_material(0), opaque)
 

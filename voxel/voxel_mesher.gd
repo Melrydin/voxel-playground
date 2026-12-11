@@ -150,6 +150,28 @@ static func build_mesh(
 	return mesh
 
 
+## Joins chunk arrays from build_chunk_arrays into one, moving part i by offsets[i].
+static func merge_arrays(parts: Array[Dictionary], offsets: PackedVector3Array) -> Dictionary:
+	var opaque := SurfaceBuilder.new()
+	var emissive := SurfaceBuilder.new()
+	for index in parts.size():
+		_append_surface(opaque, parts[index].opaque, offsets[index])
+		_append_surface(emissive, parts[index].emissive, offsets[index])
+	return {"opaque": opaque.to_arrays(), "emissive": emissive.to_arrays()}
+
+
+static func _append_surface(target: SurfaceBuilder, arrays: Array, offset: Vector3) -> void:
+	if arrays.is_empty():
+		return
+	var first := target.vertices.size()
+	for vertex: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+		target.vertices.append(vertex + offset)
+	target.normals.append_array(arrays[Mesh.ARRAY_NORMAL])
+	target.colors.append_array(arrays[Mesh.ARRAY_COLOR])
+	for vertex_index: int in arrays[Mesh.ARRAY_INDEX]:
+		target.indices.append(vertex_index + first)
+
+
 static func ao_level(side1: bool, side2: bool, corner: bool) -> int:
 	if side1 and side2:
 		return 0

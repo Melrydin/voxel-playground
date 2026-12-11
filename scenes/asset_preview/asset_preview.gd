@@ -45,11 +45,9 @@ func _spawn_asset(assets: Dictionary[StringName, VoxelAsset], asset_name: String
 	var opaque := DioramaGenerator.make_material(0.0)
 	var emissive := DioramaGenerator.make_material(DioramaGenerator.WINDOW_EMISSION)
 	var meshes := AssetLibrary.load_meshes(assets, VOXEL_SIZE, opaque, emissive)
-	for part: Dictionary in meshes.get(asset_name, []):
-		var instance := MeshInstance3D.new()
-		instance.mesh = part.mesh
-		instance.position = part.offset
-		add_child(instance)
+	var instance := MeshInstance3D.new()
+	instance.mesh = meshes.get(asset_name)
+	add_child(instance)
 
 
 func _aim_camera(asset: VoxelAsset, options: Dictionary) -> void:

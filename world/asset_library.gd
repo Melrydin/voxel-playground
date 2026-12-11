@@ -1,12 +1,11 @@
 @tool
 class_name AssetLibrary
 ## Loads the .vxa voxel assets and meshes every asset once, so the world can place many
-## instances of it. Each asset becomes one mesh per 32³ chunk with the chunk's offset from
-## the pivot; meshes are cached per content of the asset folder.
+## instances of it. Each asset becomes one mesh whose vertices are measured from its pivot;
+## meshes are cached per content of the asset folder.
 
 const ASSET_FOLDER := "res://assets/voxel"
 const CACHE_ROOT := "user://voxel_cache_assets"
-const NAME_SEPARATOR := "__"
 ## Half-resolution shadow copies of the assets, written by the build tool next to them.
 const LOD_SUBFOLDER := "lod"
 const LOD_FOLDER := ASSET_FOLDER + "/" + LOD_SUBFOLDER
@@ -25,7 +24,7 @@ static func load_folder(
 	return assets
 
 
-## Asset name → Array of {"offset": Vector3, "mesh": ArrayMesh}.
+## Asset name → its mesh; assets that mesh to nothing are left out.
 static func load_meshes(
 	assets: Dictionary[StringName, VoxelAsset],
 	voxel_size: float,
@@ -33,7 +32,7 @@ static func load_meshes(
 	emissive: Material,
 	folder: String = ASSET_FOLDER,
 	cache_root: String = CACHE_ROOT
-) -> Dictionary[StringName, Array]:
+) -> Dictionary[StringName, ArrayMesh]:
 	var cache := MeshCache.new(cache_key(folder, voxel_size, assets), cache_root)
 	var named: Dictionary[String, ArrayMesh] = {}
 	if cache.has_all():
@@ -41,9 +40,12 @@ static func load_meshes(
 	if named.is_empty():
 		named = _build_meshes(assets, voxel_size)
 		cache.save_all(named)
-	for mesh: ArrayMesh in named.values():
-		_apply_materials(mesh, opaque, emissive)
-	return _parts_by_asset(assets, named, voxel_size)
+	var meshes: Dictionary[StringName, ArrayMesh] = {}
+	for asset_name in named:
+		if assets.has(StringName(asset_name)):
+			_apply_materials(named[asset_name], opaque, emissive)
+			meshes[StringName(asset_name)] = named[asset_name]
+	return meshes
 
 
 ## Covers file contents, mesher code, voxel size and palette colours: all four end up in the
@@ -83,7 +85,7 @@ static func _asset_files(folder: String) -> PackedStringArray:
 	return files
 
 
-## Meshes every chunk of every asset on the worker pool; names are "<asset>__chunk_x_y_z".
+## Meshes every chunk of every asset on the worker pool, then joins each asset's chunks.
 static func _build_meshes(
 	assets: Dictionary[StringName, VoxelAsset], voxel_size: float
 ) -> Dictionary[String, ArrayMesh]:
@@ -100,38 +102,32 @@ static func _build_meshes(
 		)
 	var task := WorkerThreadPool.add_group_task(mesh_one, jobs.size())
 	WorkerThreadPool.wait_for_group_task_completion(task)
-	var named: Dictionary[String, ArrayMesh] = {}
+	return _join_by_asset(jobs, results, voxel_size)
+
+
+static func _join_by_asset(
+	jobs: Array[Array], results: Array[Dictionary], voxel_size: float
+) -> Dictionary[String, ArrayMesh]:
+	var parts: Dictionary[String, Array] = {}
+	var offsets: Dictionary[String, PackedVector3Array] = {}
 	for index in jobs.size():
-		var mesh := VoxelMesher.build_mesh(results[index], null, null)
+		var asset: VoxelAsset = jobs[index][0]
+		var key: Vector3i = jobs[index][1]
+		if not parts.has(asset.name):
+			parts[asset.name] = [] as Array[Dictionary]
+			offsets[asset.name] = PackedVector3Array()
+		parts[asset.name].append(results[index])
+		offsets[asset.name].append(Vector3(key * VoxelGrid.CHUNK_SIZE - asset.pivot) * voxel_size)
+	var named: Dictionary[String, ArrayMesh] = {}
+	for asset_name in parts:
+		var merged := VoxelMesher.merge_arrays(parts[asset_name], offsets[asset_name])
+		var mesh := VoxelMesher.build_mesh(merged, null, null)
 		if mesh != null:
-			named[part_name(jobs[index][0].name, jobs[index][1])] = mesh
+			named[asset_name] = mesh
 	return named
-
-
-static func part_name(asset_name: StringName, key: Vector3i) -> String:
-	return "%s%s%s" % [asset_name, NAME_SEPARATOR, MeshCache.chunk_name(key)]
 
 
 static func _apply_materials(mesh: ArrayMesh, opaque: Material, emissive: Material) -> void:
 	for surface in mesh.get_surface_count():
 		var is_glow := mesh.surface_get_name(surface) == "emissive"
 		mesh.surface_set_material(surface, emissive if is_glow else opaque)
-
-
-static func _parts_by_asset(
-	assets: Dictionary[StringName, VoxelAsset],
-	named: Dictionary[String, ArrayMesh],
-	voxel_size: float
-) -> Dictionary[StringName, Array]:
-	var parts: Dictionary[StringName, Array] = {}
-	for part in named:
-		var split := part.split(NAME_SEPARATOR)
-		var asset_name := StringName(split[0])
-		if not assets.has(asset_name):
-			continue
-		var key := MeshCache.key_from_name(split[1])
-		var offset := Vector3(key * VoxelGrid.CHUNK_SIZE - assets[asset_name].pivot) * voxel_size
-		if not parts.has(asset_name):
-			parts[asset_name] = []
-		parts[asset_name].append({"offset": offset, "mesh": named[part]})
-	return parts
