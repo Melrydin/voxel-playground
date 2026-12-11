@@ -1,0 +1,95 @@
+extends GutTest
+## The overworld ground: meadow and forest floor from the diorama's builder, a river one voxel
+## below the meadow with stones poking out, and puddles sunk into the path.
+
+var params: OverworldParams
+var layout: OverworldLayout
+var grid: VoxelGrid
+var palette: VoxelPalette
+var top: int
+
+
+func before_all() -> void:
+	params = _small()
+	layout = OverworldLayout.new(params)
+	palette = DefaultPalette.build()
+	grid = _build(params)
+	top = params.ground_y - 1
+
+
+static func _small() -> OverworldParams:
+	var small := OverworldParams.new()
+	small.map_size = 256
+	small.ground_y = 10
+	small.forest_band = 30
+	small.river_x = 0.3
+	small.river_width = 20
+	small.river_meander = 10
+	small.puddle_count = 2
+	return small
+
+
+static func _build(world: OverworldParams) -> VoxelGrid:
+	var built := VoxelGrid.new()
+	OverworldTerrain.build(built, DefaultPalette.build(), world, OverworldLayout.new(world))
+	return built
+
+
+func _ids(names: Array) -> Array:
+	return names.map(func(material_name: StringName) -> int: return palette.id_of(material_name))
+
+
+func _is_stone(id: int) -> bool:
+	return _ids([&"river_stone", &"river_stone_dark"]).has(id)
+
+
+func test_river_surface_is_water_one_below_meadow() -> void:
+	var water := _ids([&"water", &"water_deep"])
+	var water_cells := 0
+	for z in params.map_size:
+		var centre := roundi(layout.river_center(z))
+		if _is_stone(grid.get_voxel(Vector3i(centre, top, z))):
+			continue
+		assert_has(water, grid.get_voxel(Vector3i(centre, top - 1, z)), "z %d" % z)
+		assert_eq(grid.get_voxel(Vector3i(centre, top, z)), 0, "z %d" % z)
+		water_cells += 1
+	assert_gt(water_cells, params.map_size * 0.8)
+
+
+func test_river_stones_poke_out_of_the_river() -> void:
+	var stones := layout.river_stones()
+	assert_gt(stones.size(), 2)
+	for stone in stones:
+		assert_true(layout.is_river(stone.x, stone.y), str(stone))
+		assert_true(_is_stone(grid.get_voxel(Vector3i(stone.x, top, stone.y))), str(stone))
+
+
+func test_nothing_grows_out_of_the_water() -> void:
+	for z in params.map_size:
+		for x in params.map_size:
+			if layout.is_river(x, z) and not _is_stone(grid.get_voxel(Vector3i(x, top, z))):
+				assert_eq(grid.get_voxel(Vector3i(x, top + 1, z)), 0, "%d, %d" % [x, z])
+
+
+func test_puddles_are_recessed_water_on_the_path() -> void:
+	for puddle in layout.puddle_centres():
+		assert_eq(grid.get_voxel(Vector3i(puddle.x, top - 1, puddle.y)), palette.id_of(&"water"))
+		assert_eq(grid.get_voxel(Vector3i(puddle.x, top, puddle.y)), 0)
+	var door := layout.door()
+	assert_has(_ids([&"path", &"path_stone"]), grid.get_voxel(Vector3i(door.x, top, door.z + 2)))
+
+
+func test_meadow_and_forest_floor() -> void:
+	var cabin := layout.cabin_position()
+	var meadow := _ids([&"meadow_dark", &"meadow_mid", &"meadow_light"])
+	assert_has(meadow, grid.get_voxel(Vector3i(cabin.x + 40, top, cabin.z - 40)))
+	var forest := _ids(
+		[&"forest_floor", &"forest_floor_dark", &"undergrowth", &"undergrowth_light"]
+	)
+	assert_has(forest, grid.get_voxel(Vector3i(params.map_size - 4, top, cabin.z)))
+
+
+func test_deterministic_per_seed() -> void:
+	var again := _build(params)
+	for key in grid.chunk_keys():
+		assert_eq(again.get_chunk(key), grid.get_chunk(key), str(key))

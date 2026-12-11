@@ -17,6 +17,9 @@ const EDGE_NOISE := 0.35
 const CLEARING_RADIUS := 100
 const PUDDLE_MIN_DOOR_DISTANCE := 60
 const RIVER_PERIOD := 0.7
+## Voxels of river between two stones, on average.
+const STONE_SPACING := 60
+const STONE_BANK_CLEARANCE := 4
 
 var params: OverworldParams
 var _edge := FastNoiseLite.new()
@@ -111,3 +114,16 @@ func puddle_centres() -> Array[Vector2i]:
 		var z := roundi(first + index * stretch + rng.randf() * stretch * 0.6)
 		puddles.append(Vector2i(roundi(path_center(z)) + rng.randi_range(-2, 2), z))
 	return puddles
+
+
+## Stones in the river, each a small cluster around its centre (x, z).
+func river_stones() -> Array[Vector2i]:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = params.world_seed * 6007 + 13
+	var reach := maxi(params.river_width / 2 - STONE_BANK_CLEARANCE, 0)
+	var stones: Array[Vector2i] = []
+	for z in range(STONE_SPACING / 2, params.map_size, STONE_SPACING):
+		var along := z + rng.randi_range(-STONE_SPACING / 3, STONE_SPACING / 3)
+		var across := rng.randi_range(-reach, reach)
+		stones.append(Vector2i(roundi(river_center(along)) + across, along))
+	return stones
