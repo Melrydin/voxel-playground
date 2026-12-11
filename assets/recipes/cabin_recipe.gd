@@ -42,7 +42,14 @@ func build() -> VoxelGrid:
 	CabinRoof.build(grid, ids, rng, moss_noise)
 	_build_openings()
 	CabinProps.build_stairs(grid, ids, rng)
+	_build_props()
 	return grid
+
+
+func _build_props() -> void:
+	CabinProps.build_lantern(grid, ids, CabinProps.LANTERN_AT)
+	CabinProps.build_bench(grid, ids, CabinProps.BENCH_AT, CabinProps.BENCH_LENGTH)
+	CabinProps.build_woodpile(grid, ids, rng, CabinProps.WOODPILE_AT)
 
 
 ## Rows inside one log: the top and bottom rows sit one voxel deeper (the groove between

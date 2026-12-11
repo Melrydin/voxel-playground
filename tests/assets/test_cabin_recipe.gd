@@ -177,3 +177,30 @@ func test_roof_surface_is_rough() -> void:
 		if _top_y(x + 1, 0) <= _top_y(x, 0):
 			drops += 1
 	assert_gt(drops, 0)
+
+
+## ref4's small things make the cabin read as lived in: a lit lantern by the door, a bench
+## under the window, a stack of firewood at the corner.
+func test_cabin_has_a_lantern_beside_the_door() -> void:
+	assert_gt(_count(&"lantern_glow"), 2)
+	var glow := CabinProps.LANTERN_AT + CabinProps.LANTERN_GLOW_OFFSET
+	assert_eq(cabin.grid.get_voxel(glow), palette.id_of(&"lantern_glow"))
+	for side in [Vector3i.LEFT, Vector3i.RIGHT]:
+		assert_eq(cabin.grid.get_voxel(glow + side), palette.id_of(&"window_frame"))
+
+
+func test_bench_stands_free_of_the_wall() -> void:
+	var bench := CabinProps.BENCH_AT
+	assert_eq(
+		cabin.grid.get_voxel(Vector3i(bench.x, CabinRecipe.FOUNDATION, bench.z)),
+		palette.id_of(&"log_end"),
+		"leg"
+	)
+	var seat := bench + Vector3i(CabinProps.BENCH_LENGTH / 2, 0, 0)
+	assert_eq(cabin.grid.get_voxel(seat), palette.id_of(&"log_end"), "seat")
+	assert_eq(cabin.grid.get_voxel(seat + Vector3i(0, 0, -1)), 0, "gap to the wall")
+
+
+func test_firewood_is_stacked_at_the_corner() -> void:
+	assert_gt(_count(&"firewood"), 40)
+	assert_ne(cabin.grid.get_voxel(CabinProps.WOODPILE_AT), 0)
