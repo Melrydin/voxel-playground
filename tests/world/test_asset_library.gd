@@ -77,14 +77,16 @@ func test_chunk_offsets_respect_pivot() -> void:
 func test_cache_roundtrip_and_key_changes_with_file() -> void:
 	_write("a", [Vector3i.ZERO], Vector3i.ZERO)
 	var assets := AssetLibrary.load_folder(FOLDER, palette)
-	var key := AssetLibrary.cache_key(FOLDER, 0.05)
+	var key := AssetLibrary.cache_key(FOLDER, 0.05, assets)
 	AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
 	assert_true(MeshCache.new(key, CACHE).has_all())
 	var cached := AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
 	assert_eq(cached[&"a"].size(), 1)
 	_write("a", [Vector3i.ZERO, Vector3i.ONE], Vector3i.ZERO)
-	assert_ne(AssetLibrary.cache_key(FOLDER, 0.05), key)
-	assert_ne(AssetLibrary.cache_key(FOLDER, 0.1), AssetLibrary.cache_key(FOLDER, 0.05))
+	assert_ne(AssetLibrary.cache_key(FOLDER, 0.05, assets), key)
+	assert_ne(
+		AssetLibrary.cache_key(FOLDER, 0.1, assets), AssetLibrary.cache_key(FOLDER, 0.05, assets)
+	)
 
 
 func test_materials_are_set_on_surfaces() -> void:
@@ -100,3 +102,13 @@ func test_materials_are_set_on_surfaces() -> void:
 
 func test_missing_folder_gives_no_assets() -> void:
 	assert_eq(AssetLibrary.load_folder("user://no_such_asset_folder", palette).size(), 0)
+
+
+## Colours are baked into vertex colours, so a palette edit must miss the cache.
+func test_cache_key_changes_with_palette_colours() -> void:
+	_write("a", [Vector3i.ZERO], Vector3i.ZERO)
+	var before := AssetLibrary.cache_key(FOLDER, 0.05, AssetLibrary.load_folder(FOLDER, palette))
+	var recoloured := DefaultPalette.build()
+	recoloured.get_def(recoloured.id_of(&"brick")).color = Color.WHITE
+	var assets := AssetLibrary.load_folder(FOLDER, recoloured)
+	assert_ne(AssetLibrary.cache_key(FOLDER, 0.05, assets), before)

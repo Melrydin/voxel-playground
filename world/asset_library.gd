@@ -29,7 +29,7 @@ static func load_meshes(
 	folder: String = ASSET_FOLDER,
 	cache_root: String = CACHE_ROOT
 ) -> Dictionary[StringName, Array]:
-	var cache := MeshCache.new(cache_key(folder, voxel_size), cache_root)
+	var cache := MeshCache.new(cache_key(folder, voxel_size, assets), cache_root)
 	var named: Dictionary[String, ArrayMesh] = {}
 	if cache.has_all():
 		named = cache.load_all()
@@ -41,7 +41,11 @@ static func load_meshes(
 	return _parts_by_asset(assets, named, voxel_size)
 
 
-static func cache_key(folder: String, voxel_size: float) -> String:
+## Covers file contents, mesher code, voxel size and palette colours: all four end up in the
+## baked vertex colours or positions.
+static func cache_key(
+	folder: String, voxel_size: float, assets: Dictionary[StringName, VoxelAsset]
+) -> String:
 	var hashing := HashingContext.new()
 	hashing.start(HashingContext.HASH_MD5)
 	for file in _asset_files(folder):
@@ -49,7 +53,17 @@ static func cache_key(folder: String, voxel_size: float) -> String:
 		hashing.update(FileAccess.get_file_as_bytes(folder.path_join(file)))
 	hashing.update((load("res://voxel/voxel_mesher.gd") as GDScript).source_code.to_utf8_buffer())
 	hashing.update(var_to_bytes(voxel_size))
+	for asset_name in assets:
+		_hash_palette(hashing, assets[asset_name].palette)
 	return hashing.finish().hex_encode()
+
+
+static func _hash_palette(hashing: HashingContext, palette: VoxelPalette) -> void:
+	for definition in palette.materials:
+		var values := [
+			definition.name, definition.color, definition.variation, definition.emission_energy
+		]
+		hashing.update(var_to_bytes(values + [definition.hidden]))
 
 
 static func _asset_files(folder: String) -> PackedStringArray:
