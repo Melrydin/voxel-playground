@@ -1,8 +1,8 @@
 @tool
 class_name TreeRecipes
 extends RefCounted
-## Tree and bush variants in the style of ref1_insel.png: slender blue-grey pines covered in
-## round needle clumps, white birches with orange autumn tufts, round bushes. The pivot is
+## Tree and bush variants in the style of ref1/ref5: slender green pines with separate
+## needle tufts, white birches with orange autumn tufts, round bushes. The pivot is
 ## the middle of the trunk foot on the ground (y = 0).
 
 const TRUNK_HALF := 2
@@ -35,16 +35,17 @@ func build_pine(height: int) -> void:
 	_tip(height)
 
 
-## Round needle clumps that bulge out of the cone, big at the bottom, small at the top.
+## Separate needle tufts standing off the cone, so the dark cone shows between them (ref5);
+## big at the bottom, small at the top.
 func _pine_clumps(bottom: int, top: int, radius: float) -> void:
-	var clumps := roundi(PI * radius * (top - bottom) / 22.0)
+	var clumps := roundi(PI * radius * (top - bottom) / 100.0)
 	for clump in clumps:
 		var y := bottom + roundi(pow(rng.randf(), 1.3) * (top - bottom - 4))
-		var size := lerpf(7.5, 3.0, float(y - bottom) / (top - bottom)) * rng.randf_range(0.8, 1.2)
+		var size := lerpf(5.5, 2.5, float(y - bottom) / (top - bottom)) * rng.randf_range(0.8, 1.2)
 		var angle := rng.randf() * TAU
-		var out := pine_radius(y, bottom, top, radius) + size * 0.35
+		var out := pine_radius(y, bottom, top, radius) + size * 0.45
 		var center := Vector3(cos(angle) * out, y, sin(angle) * out)
-		_clump(center, size, [&"pine_blue_dark", &"pine_blue", &"pine_blue_light"])
+		_clump(center, size, [&"pine_green_dark", &"pine_green", &"pine_green_light"])
 
 
 ## Crown radius at height y: a slightly bulging cone that ends in a point.
@@ -101,7 +102,7 @@ func _cone_slice(y: int, reach: float, underside: bool) -> void:
 			if grid.get_voxel(position) != 0:
 				continue
 			var inside := not underside and distance < reach - SKIN
-			grid.set_voxel(position, ids[&"hidden"] if inside else ids[&"pine_blue_dark"])
+			grid.set_voxel(position, ids[&"hidden"] if inside else ids[&"pine_green_dark"])
 
 
 ## A round lump of foliage, lit from above: `shades` = [underside, middle, top]. Only empty
@@ -134,7 +135,7 @@ func _shade(height: float, shades: Array) -> StringName:
 
 func _tip(height: int) -> void:
 	for y in range(height - 6, height + 4):
-		grid.set_voxel(Vector3i(0, y, 0), ids[&"pine_blue_dark"])
+		grid.set_voxel(Vector3i(0, y, 0), ids[&"pine_green_dark"])
 		grid.set_voxel(
-			Vector3i(-1, y, -1), ids[&"pine_blue_light"] if y > height else ids[&"pine_blue_dark"]
+			Vector3i(-1, y, -1), ids[&"pine_green_light"] if y > height else ids[&"pine_green_dark"]
 		)

@@ -56,10 +56,10 @@ func test_pines_are_slender() -> void:
 		assert_lt(maxf(size.x, size.z), size.y * 0.5, "pine_%d" % index)
 
 
-func test_pines_use_blue_pine_colours() -> void:
+func test_pines_use_green_pine_colours() -> void:
 	for index in range(1, 7):
 		var pine := built[StringName("pine_%d" % index)]
-		for material_name in [&"pine_blue", &"pine_blue_dark", &"pine_blue_light", &"bark"]:
+		for material_name in [&"pine_green", &"pine_green_dark", &"pine_green_light", &"bark"]:
 			assert_gt(_count(pine, material_name), 0, "pine_%d %s" % [index, material_name])
 
 
@@ -67,6 +67,13 @@ func test_birches_are_white_with_orange_crowns() -> void:
 	for asset_name in [&"birch_autumn_1", &"birch_autumn_2"]:
 		assert_gt(_count(built[asset_name], &"bark_birch"), 0)
 		assert_gt(_count(built[asset_name], &"birch_orange"), 0)
+
+
+## The summer pines trade dense clumps for separate tufts; fewer voxels mean fewer faces,
+## which keeps the forest inside the scene's triangle budget.
+func test_pines_got_lighter() -> void:
+	const PINE_6_BEFORE_SUMMER := 774265
+	assert_lt(built[&"pine_6"].grid.voxel_count(), PINE_6_BEFORE_SUMMER)
 
 
 func test_same_name_builds_the_same_asset() -> void:
