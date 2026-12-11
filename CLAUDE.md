@@ -21,8 +21,8 @@ Only what applies here is repeated below; Dungeon-Factory's architecture rules (
 | Design and plan | `docs/superpowers/specs/`, `docs/superpowers/plans/` (git-ignored, as in Dungeon-Factory) |
 | Style references | `docs/references/` |
 
-Top-level folders are domains: `voxel/` (grid, palette, mesher, shader, `.vxa` and `.gox`
-files), `world/` (terrain, layout, placement, asset library, generator, cache), `assets/`
+Top-level folders are domains: `voxel/` (grid, palette, mesher, shader, `.vxa` reader and
+writer, `.gox` writer), `world/` (terrain, layout, placement, asset library, generator, cache), `assets/`
 (`recipes/` that build the voxel assets, the built `voxel/*.vxa` and `gox/*.gox`, all
 committed), `scenes/` (main scene, shared lighting, asset preview, camera), `core/` (`Log`),
 `tests/` (mirrors the structure), `tools/`, `addons/` (GUT, git-ignored).
