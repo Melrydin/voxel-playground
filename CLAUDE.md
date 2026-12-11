@@ -73,7 +73,7 @@ rebuild and commit the files:
 material a recipe uses does need a rebuild.
 
 Placed assets are MultiMeshes per asset and 240-voxel tile (`asset_tile_size`). Near the camera
-the full mesh shows and the half-resolution copy casts its shadow; beyond `lod_distance` (112 m,
+the full mesh shows and the half-resolution copy casts its shadow; beyond `lod_distance` (70 m,
 in `DioramaParams`) the copy replaces both. The cabin keeps its own full shadow
 (`DioramaGenerator.OWN_SHADOW_ASSETS`), because its one-voxel window frames vanish in the copy.
 Vertex colours carry the material colour with face shade and AO, `UV.x` the material's
