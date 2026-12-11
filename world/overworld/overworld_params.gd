@@ -1,0 +1,29 @@
+@tool
+class_name OverworldParams
+extends WorldParams
+## The ref3 overworld's own knobs: a 100 × 100 m meadow with a river, oaks and a path.
+
+@export var map_size: int = 2000
+## Voxels of forest along every edge, hiding where the map ends.
+@export var forest_band: int = 220
+## Where the river axis runs, as a fraction of the map width from the left.
+@export_range(0.0, 1.0) var river_x: float = 0.22
+@export var river_width: int = 80
+## Voxels the river swings to either side of its axis.
+@export var river_meander: int = 90
+@export var oak_spacing: int = 150
+@export var forest_oak_spacing: int = 90
+@export var bush_count: int = 450
+@export var puddle_count: int = 7
+
+
+func _init() -> void:
+	wind_sway = 0.07
+
+
+func world_size() -> int:
+	return map_size
+
+
+func cache_suffix() -> String:
+	return "_overworld"

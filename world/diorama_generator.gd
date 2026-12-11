@@ -15,7 +15,7 @@ const CABIN_DOOR_OFFSET := Vector3i(-12, 0, 35)
 ## Folders whose scripts shape the meshes; their source is part of the cache key.
 ## Recipes are not listed: they reach the world only through the asset files, which are in
 ## the key on their own.
-const CODE_FOLDERS: Array[String] = ["res://voxel", "res://world"]
+const CODE_FOLDERS: Array[String] = ["res://voxel", "res://world", "res://world/overworld"]
 const CODE_EXCLUDED: Array[String] = ["mesh_cache.gd"]
 ## Each terrain chunk mesh carries its voxel count, so a cached start still knows it.
 const VOXEL_COUNT_META := &"voxel_count"
