@@ -1,9 +1,11 @@
 extends GutTest
 ## Pins the summer light, so a later tweak does not slide back to the flat, neutral ref1 light.
 
+const LIGHTING := preload("res://scenes/shared/lighting.tscn")
+
 
 func test_sun_is_low_and_warm() -> void:
-	var lighting := (load("res://scenes/shared/lighting.tscn") as PackedScene).instantiate()
+	var lighting := LIGHTING.instantiate()
 	add_child_autofree(lighting)
 	var sun := lighting.get_node("Sun") as DirectionalLight3D
 	assert_between(sun.rotation_degrees.x, -42.0, -28.0)
@@ -15,7 +17,7 @@ func test_sun_is_low_and_warm() -> void:
 
 ## Four splits draw every pine up to five times a frame; two keep the soft shadow for less.
 func test_sun_uses_two_shadow_splits() -> void:
-	var lighting := (load("res://scenes/shared/lighting.tscn") as PackedScene).instantiate()
+	var lighting := LIGHTING.instantiate()
 	add_child_autofree(lighting)
 	var sun := lighting.get_node("Sun") as DirectionalLight3D
 	assert_eq(sun.directional_shadow_mode, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS)
