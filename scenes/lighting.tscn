@@ -1,4 +1,4 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://bxl6oxvaihc3l"]
 
 [sub_resource type="Environment" id="Environment_world"]
 background_mode = 1
@@ -15,21 +15,18 @@ ssil_enabled = true
 ssil_radius = 3.0
 ssil_intensity = 0.6
 adjustment_enabled = true
-adjustment_contrast = 1.0
 adjustment_saturation = 1.15
 
-[node name="Lighting" type="Node3D"]
+[node name="Lighting" type="Node3D" unique_id=430814698]
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=822923921]
 environment = SubResource("Environment_world")
 
-[node name="Sun" type="DirectionalLight3D" parent="."]
-rotation_degrees = Vector3(-35, -40, 0)
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=580119152]
+transform = Transform3D(0.76604444, 0.3686878, -0.52654076, 0, 0.81915206, 0.57357645, 0.6427876, -0.43938506, 0.62750685, 0, 0, 0)
 light_color = Color(1, 0.94, 0.85, 1)
 light_energy = 2.0
 light_angular_distance = 1.2
 shadow_enabled = true
 shadow_blur = 2.0
-directional_shadow_mode = 2
 directional_shadow_max_distance = 90.0
-
