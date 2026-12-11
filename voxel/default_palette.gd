@@ -53,9 +53,9 @@ const ENTRIES: Array = [
 	[&"forest_floor_dark", "33231a", 0.10, 0.0],
 	[&"undergrowth", "557a35", 0.12, 0.0],
 	[&"undergrowth_light", "6c8f40", 0.12, 0.0],
-	[&"log", "5a3a24", 0.10, 0.0],
-	[&"log_dark", "3f2818", 0.10, 0.0],
-	[&"log_end", "d89a62", 0.08, 0.0],
+	[&"log", "6e4c30", 0.10, 0.0],
+	[&"log_dark", "4a3121", 0.10, 0.0],
+	[&"log_end", "e0b088", 0.08, 0.0],
 	[&"roof_shingle", "8b8890", 0.08, 0.0],
 	[&"roof_shingle_dark", "6a676e", 0.08, 0.0],
 	# ref4–ref8: summer

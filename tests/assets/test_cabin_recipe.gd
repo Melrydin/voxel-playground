@@ -38,15 +38,51 @@ func test_stands_on_the_ground_around_the_pivot() -> void:
 
 func test_log_cabin_materials_present() -> void:
 	for material_name in [
-		&"log", &"log_dark", &"log_end", &"roof_shingle", &"roof_shingle_dark", &"moss"
+		&"log",
+		&"log_dark",
+		&"log_end",
+		&"roof_shingle",
+		&"roof_shingle_dark",
+		&"moss",
+		&"foundation_stone"
 	]:
 		assert_gt(_count(material_name), 50, str(material_name))
 
 
 func test_door_is_recessed_in_the_front_wall() -> void:
-	var door := Vector3i(CabinRecipe.DOOR_CENTER, 10, CabinRecipe.HALF.y - 1)
+	var door := Vector3i(
+		CabinRecipe.DOOR_CENTER, CabinRecipe.FOUNDATION + 10, CabinRecipe.HALF.y - 1
+	)
 	assert_eq(cabin.grid.get_voxel(door), 0, "recess stays open")
-	assert_eq(cabin.grid.get_voxel(door - Vector3i(0, 0, 2)), palette.id_of(&"wood_door"))
+	assert_eq(cabin.grid.get_voxel(door - Vector3i(0, 0, 2)), palette.id_of(&"door_dark"))
+	var half_width := CabinRecipe.DOOR_SIZE.x / 2
+	for side_x in [door.x - half_width - 1, door.x + half_width]:
+		var post := Vector3i(side_x, door.y, door.z)
+		assert_eq(cabin.grid.get_voxel(post), palette.id_of(&"log_end"), "post at x %d" % side_x)
+
+
+## ref4: the logs rest on a grey stone plinth that shows one voxel in front of the walls.
+func test_walls_stand_on_a_stone_foundation() -> void:
+	var stones := [palette.id_of(&"foundation_stone"), palette.id_of(&"foundation_stone_dark")]
+	var half := CabinRecipe.HALF
+	for spot: Vector2i in [
+		Vector2i(0, -half.y), Vector2i(0, half.y - 1), Vector2i(-half.x, 0), Vector2i(half.x - 1, 0)
+	]:
+		for y in CabinRecipe.FOUNDATION:
+			assert_has(
+				stones, cabin.grid.get_voxel(Vector3i(spot.x, y, spot.y)), "%s y %d" % [spot, y]
+			)
+	assert_has(stones, cabin.grid.get_voxel(Vector3i(20, 1, half.y)), "plinth sticks out")
+
+
+func test_stone_stairs_lead_to_the_door() -> void:
+	var stones := [palette.id_of(&"foundation_stone"), palette.id_of(&"foundation_stone_dark")]
+	var front := CabinRecipe.HALF.y
+	assert_has(stones, cabin.grid.get_voxel(Vector3i(CabinRecipe.DOOR_CENTER, 1, front + 2)))
+	for y in 11:
+		assert_eq(
+			cabin.grid.get_voxel(Vector3i(CabinRecipe.DOOR_CENTER, y, front + 9)), 0, "y %d" % y
+		)
 
 
 func test_log_ends_stick_out_at_the_corners() -> void:

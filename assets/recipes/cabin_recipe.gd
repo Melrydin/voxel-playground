@@ -2,14 +2,16 @@
 class_name CabinRecipe
 extends RefCounted
 ## A small log cabin for the middle of the ref1 world: grooved horizontal logs whose ends
-## stick out at the corners, a steep shingle roof with moss, framed windows and a step in
-## front of the door. The front faces +Z; the pivot is the middle of the floor on the ground.
+## stick out at the corners on a stone plinth, a steep shingle roof with moss, framed windows
+## with sills and stone stairs up to the door. The front faces +Z; the pivot is the middle of the floor on the ground.
 
 ## Half of the wall footprint (x, z); walls run from -HALF to HALF - 1.
 const HALF := Vector2i(35, 27)
 const WALL := 4
 const LOG := 6
-const EAVE := 48
+const FOUNDATION := 4
+const EAVE := 52
+const STAIRS_DEPTH := 7
 const LOG_END := 4
 const OVERHANG := 5
 const ROOF_SLOPE := 1.2
@@ -34,29 +36,29 @@ func _init(palette: VoxelPalette, variant_seed: int) -> void:
 
 
 func build() -> VoxelGrid:
+	CabinProps.build_foundation(grid, ids, rng)
 	_build_walls()
 	_build_log_ends()
 	_build_gables()
 	_build_roof()
 	_build_openings()
-	_build_step()
+	CabinProps.build_stairs(grid, ids, rng)
 	return grid
 
 
 ## Rows inside one log: the top and bottom rows sit one voxel deeper (the groove between
 ## logs) and are darker, so each log reads as round from a distance.
 func _log_id(y: int) -> int:
-	var row := y % LOG
-	return ids[&"log_dark"] if row == 0 or row == LOG - 1 else ids[&"log"]
+	return ids[&"log_dark"] if _is_groove(y) else ids[&"log"]
 
 
 func _is_groove(y: int) -> bool:
-	var row := y % LOG
+	var row := (y - FOUNDATION) % LOG
 	return row == 0 or row == LOG - 1
 
 
 func _build_walls() -> void:
-	for y in EAVE:
+	for y in range(FOUNDATION, EAVE):
 		for x in range(-HALF.x, HALF.x):
 			for z in range(-HALF.y, HALF.y):
 				var depth := mini(
@@ -71,8 +73,8 @@ func _build_walls() -> void:
 ## like notched logs do.
 func _build_log_ends() -> void:
 	# The top log keeps its ends inside: the roof overhang sits lower than it out there.
-	for y in EAVE - LOG:
-		var along_x := (y / LOG) % 2 == 0
+	for y in range(FOUNDATION, EAVE - LOG):
+		var along_x := ((y - FOUNDATION) / LOG) % 2 == 0
 		for corner_x in [-HALF.x, HALF.x - WALL]:
 			for corner_z in [-HALF.y, HALF.y - WALL]:
 				var low := Vector3i(corner_x, y, corner_z)
@@ -114,33 +116,37 @@ func _roof_id(x: int, y: int, z: int, is_top: bool) -> int:
 
 
 func _build_openings() -> void:
-	var front := HALF.y - 1
-	_cut(
-		Vector3i(DOOR_CENTER - DOOR_SIZE.x / 2, 0, front - 1), Vector3i(DOOR_SIZE.x, DOOR_SIZE.y, 2)
-	)
-	_fill(
-		Vector3i(DOOR_CENTER - DOOR_SIZE.x / 2, 0, front - 2),
-		Vector3i(DOOR_CENTER + DOOR_SIZE.x / 2 - 1, DOOR_SIZE.y - 1, front - 2),
-		ids[&"wood_door"]
-	)
+	_build_door()
 	_window_in_front(16)
 	_window_in_back(0)
 	_window_on_side(-HALF.x, 0)
 	_window_on_side(HALF.x - 1, 0)
 
 
+## A dark doorway two voxels deep, framed by pale posts that stand one voxel proud.
+func _build_door() -> void:
+	var front := HALF.y - 1
+	var left := DOOR_CENTER - DOOR_SIZE.x / 2
+	var right := DOOR_CENTER + DOOR_SIZE.x / 2 - 1
+	var top := FOUNDATION + DOOR_SIZE.y - 1
+	_cut(Vector3i(left, FOUNDATION, front - 1), Vector3i(DOOR_SIZE.x, DOOR_SIZE.y, 2))
+	_fill(Vector3i(left, FOUNDATION, front - 2), Vector3i(right, top, front - 2), ids[&"door_dark"])
+	for x in [left - 1, right + 1]:
+		_fill(Vector3i(x, FOUNDATION, front), Vector3i(x, top, front + 1), ids[&"log_end"])
+
+
 func _window_in_front(center: int) -> void:
-	var low := Vector3i(center - WINDOW_SIZE.x / 2, WINDOW_BOTTOM, HALF.y - 1)
+	var low := Vector3i(center - WINDOW_SIZE.x / 2, FOUNDATION + WINDOW_BOTTOM, HALF.y - 1)
 	_window(low, Vector3i(1, 0, 0), Vector3i(0, 0, -1))
 
 
 func _window_in_back(center: int) -> void:
-	var low := Vector3i(center - WINDOW_SIZE.x / 2, WINDOW_BOTTOM, -HALF.y)
+	var low := Vector3i(center - WINDOW_SIZE.x / 2, FOUNDATION + WINDOW_BOTTOM, -HALF.y)
 	_window(low, Vector3i(1, 0, 0), Vector3i(0, 0, 1))
 
 
 func _window_on_side(x: int, center: int) -> void:
-	var low := Vector3i(x, WINDOW_BOTTOM, center - WINDOW_SIZE.x / 2)
+	var low := Vector3i(x, FOUNDATION + WINDOW_BOTTOM, center - WINDOW_SIZE.x / 2)
 	_window(low, Vector3i(0, 0, 1), Vector3i(signi(-x), 0, 0))
 
 
@@ -155,14 +161,15 @@ func _window(low: Vector3i, along: Vector3i, inward: Vector3i) -> void:
 			var surface := low + along * step + Vector3i(0, rise, 0)
 			grid.set_voxel(surface, ids[&"log_end"] if edge or cross else 0)
 			grid.set_voxel(surface + inward, ids[&"window_frame"])
+	_window_sill(low, along, -inward)
 
 
-func _build_step() -> void:
-	var left := DOOR_CENTER - DOOR_SIZE.x / 2 - 2
-	var right := DOOR_CENTER + DOOR_SIZE.x / 2 + 1
-	_fill(Vector3i(left, 0, HALF.y), Vector3i(right, 2, HALF.y + 7), ids[&"log"])
-	_fill(Vector3i(left, 3, HALF.y), Vector3i(right, 5, HALF.y + 3), ids[&"log"])
-	_fill(Vector3i(left, 2, HALF.y + 7), Vector3i(right, 2, HALF.y + 7), ids[&"log_dark"])
+## A pale sill under the window, one voxel wider on each side and standing out of the wall.
+func _window_sill(low: Vector3i, along: Vector3i, outward: Vector3i) -> void:
+	for step in range(-1, WINDOW_SIZE.x + 1):
+		var under := low + along * step + Vector3i.DOWN
+		grid.set_voxel(under, ids[&"log_end"])
+		grid.set_voxel(under + outward, ids[&"log_end"])
 
 
 func _cut(low: Vector3i, size: Vector3i) -> void:
