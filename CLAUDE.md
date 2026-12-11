@@ -84,7 +84,7 @@ Terrain meshes are cached under `user://voxel_cache/<params-hash>_<code-hash>/`,
 under `user://voxel_cache_assets/<hash>/`, their half-resolution copies under
 `user://voxel_cache_assets_lod/<hash>/` (`~/.local/share/godot/app_userdata/voxel-playground/`).
 The terrain key covers every parameter, every script in `DioramaGenerator.CODE_FOLDERS`
-(`voxel/`, `world/`) and the asset key; the asset key covers the `.vxa` files, the mesher, the
+(`voxel/`, `world/`) and the asset key; the asset key covers the `.vxa` files, every script in `voxel/`, the
 voxel size and the palette colours. An uncached build takes about 10 s. Opening the project in
 the editor also builds (the generator is `@tool`); every script it calls must be `@tool` too,
 or it silently builds nothing.
