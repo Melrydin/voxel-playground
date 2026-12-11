@@ -18,7 +18,7 @@ extends Resource
 ## tiles outside the view and swap far tiles to the half-resolution copies.
 @export var asset_tile_size: int = 240
 ## Metres from the camera beyond which a tile shows the half-resolution copies.
-@export var lod_distance: float = 112.0
+@export var lod_distance: float = 70.0
 ## How far the forest edge wanders, as a fraction of the island size.
 @export_range(0.0, 0.5) var forest_edge_noise: float = 0.15
 
