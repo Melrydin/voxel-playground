@@ -1,0 +1,13 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scenes/asset_preview.gd" id="1_preview"]
+[ext_resource type="PackedScene" path="res://scenes/lighting.tscn" id="2_light"]
+[ext_resource type="Script" path="res://scenes/orbit_camera.gd" id="3_cam"]
+
+[node name="AssetPreview" type="Node3D"]
+script = ExtResource("1_preview")
+
+[node name="Lighting" parent="." instance=ExtResource("2_light")]
+
+[node name="Camera" type="Camera3D" parent="."]
+script = ExtResource("3_cam")

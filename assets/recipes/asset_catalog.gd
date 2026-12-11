@@ -1,0 +1,44 @@
+@tool
+class_name AssetCatalog
+## Every voxel asset the build tool writes, by name. Each variant has a fixed seed, so the
+## committed .vxa files can be rebuilt bit for bit.
+
+const PINE_HEIGHTS: Array[int] = [160, 190, 215, 245, 270, 300]
+const BIRCH_HEIGHTS: Array[int] = [150, 180]
+const BUSH_SIZES: Array[float] = [9.0, 12.0, 15.0]
+
+
+static func names() -> Array[StringName]:
+	var result: Array[StringName] = []
+	for index in PINE_HEIGHTS.size():
+		result.append(StringName("pine_%d" % (index + 1)))
+	for index in BIRCH_HEIGHTS.size():
+		result.append(StringName("birch_autumn_%d" % (index + 1)))
+	for index in BUSH_SIZES.size():
+		result.append(StringName("bush_%d" % (index + 1)))
+	return result
+
+
+static func build(asset_name: StringName, palette: VoxelPalette) -> VoxelAsset:
+	var family := String(asset_name).rsplit("_", true, 1)
+	var index := int(family[1]) - 1
+	var trees := TreeRecipes.new(palette, hash(String(asset_name)))
+	match family[0]:
+		"pine":
+			trees.build_pine(PINE_HEIGHTS[index])
+		"birch_autumn":
+			trees.build_birch(BIRCH_HEIGHTS[index])
+		"bush":
+			trees.build_bush(BUSH_SIZES[index])
+		_:
+			Log.error("unknown asset: %s" % asset_name, "Assets")
+			return null
+	return _asset(asset_name, palette, trees.grid)
+
+
+static func _asset(asset_name: StringName, palette: VoxelPalette, grid: VoxelGrid) -> VoxelAsset:
+	var asset := VoxelAsset.new()
+	asset.name = asset_name
+	asset.palette = palette
+	asset.grid = grid
+	return asset

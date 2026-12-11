@@ -1,0 +1,42 @@
+extends SceneTree
+## Builds every asset from AssetCatalog and writes assets/voxel/<name>.vxa (loaded by the
+## game) and assets/gox/<name>.gox (for viewing in Goxel). Run after editing a recipe:
+##   <GODOT> --headless --path <PROJ> -s tools/assets/build_assets.gd [-- --only=<name>]
+
+const VXA_FOLDER := "res://assets/voxel"
+const GOX_FOLDER := "res://assets/gox"
+
+
+func _initialize() -> void:
+	var palette := DefaultPalette.build()
+	var only := _only_argument()
+	for asset_name in AssetCatalog.names():
+		if only.is_empty() or String(asset_name) == only:
+			_build_one(asset_name, palette)
+	quit()
+
+
+func _only_argument() -> String:
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--only="):
+			return argument.trim_prefix("--only=")
+	return ""
+
+
+func _build_one(asset_name: StringName, palette: VoxelPalette) -> void:
+	var start := Time.get_ticks_msec()
+	var asset := AssetCatalog.build(asset_name, palette)
+	var vxa_error := VoxelAssetFile.save_file(asset, VXA_FOLDER.path_join(asset_name + ".vxa"))
+	var gox_error := GoxWriter.save_file(asset, GOX_FOLDER.path_join(asset_name + ".gox"))
+	if vxa_error != OK or gox_error != OK:
+		Log.error(
+			"%s: vxa %s, gox %s" % [asset_name, error_string(vxa_error), error_string(gox_error)],
+			"Assets"
+		)
+		return
+	var size := Vector3i(asset.grid.bounds().size)
+	var seconds := (Time.get_ticks_msec() - start) / 1000.0
+	Log.info(
+		"%s: %d voxels, size %s, %.1f s" % [asset_name, asset.grid.voxel_count(), size, seconds],
+		"Assets"
+	)

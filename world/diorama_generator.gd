@@ -93,11 +93,16 @@ static func _by_chunk_name(
 func _ensure_materials() -> void:
 	if _opaque_material != null:
 		return
-	_opaque_material = ShaderMaterial.new()
-	_opaque_material.shader = SHADER
-	_emissive_material = ShaderMaterial.new()
-	_emissive_material.shader = SHADER
-	_emissive_material.set_shader_parameter(&"emission_energy", WINDOW_EMISSION)
+	_opaque_material = make_material(0.0)
+	_emissive_material = make_material(WINDOW_EMISSION)
+
+
+static func make_material(emission_energy: float) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = SHADER
+	if emission_energy > 0.0:
+		material.set_shader_parameter(&"emission_energy", emission_energy)
+	return material
 
 
 func _build_meshes(stats: Dictionary) -> Dictionary[Vector3i, ArrayMesh]:

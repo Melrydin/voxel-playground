@@ -3,7 +3,6 @@ extends Node3D
 ##   -- --screenshot=<png> [--yaw=<deg>] [--pitch=<deg>] [--distance=<m>]
 ##   -- --fps-report=<seconds>   logs min/average FPS (vsync off) after a warm-up, then quits
 
-const SCREENSHOT_DELAY_FRAMES := 30
 const FPS_WARMUP_SECONDS := 3.0
 
 var _options: Dictionary = {}
@@ -16,10 +15,12 @@ var _min_fps := INF
 
 
 func _ready() -> void:
-	_options = _parse_user_args(OS.get_cmdline_user_args())
+	_options = CliOptions.parse(OS.get_cmdline_user_args())
 	_apply_camera_options()
 	if _options.has("screenshot"):
-		_take_screenshot.call_deferred(_options.screenshot)
+		CliOptions.save_screenshot_and_quit.call_deferred(
+			get_tree(), get_viewport(), _options.screenshot
+		)
 	if _options.has("fps-report"):
 		# Uncapped, so the report shows the headroom above 60 instead of the vsync limit.
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -33,14 +34,6 @@ func _process(delta: float) -> void:
 		_track_fps(delta, float(_options["fps-report"]))
 
 
-static func _parse_user_args(arguments: PackedStringArray) -> Dictionary:
-	var options := {}
-	for argument in arguments:
-		var parts := argument.trim_prefix("--").split("=", true, 1)
-		options[parts[0]] = parts[1] if parts.size() > 1 else ""
-	return options
-
-
 func _apply_camera_options() -> void:
 	if _options.has("yaw"):
 		_camera.yaw_deg = float(_options.yaw)
@@ -49,14 +42,6 @@ func _apply_camera_options() -> void:
 	if _options.has("distance"):
 		_camera.set_distance(float(_options.distance))
 	_camera.set_pitch(_camera.pitch_deg)
-
-
-func _take_screenshot(path: String) -> void:
-	for frame in SCREENSHOT_DELAY_FRAMES:
-		await get_tree().process_frame
-	var error := get_viewport().get_texture().get_image().save_png(path)
-	Log.info("screenshot %s → %s" % [path, error_string(error)], "Main")
-	get_tree().quit()
 
 
 func _track_fps(delta: float, duration: float) -> void:
