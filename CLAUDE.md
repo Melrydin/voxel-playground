@@ -1,6 +1,6 @@
 # voxel-playground
 
-Experiment project: a voxel diorama in a Ghibli-like look, in Godot 4.7 (Forward+, GDScript,
+Experiment project: a voxel diorama in a Ghibli-like look, in Godot 4.8 (Forward+, GDScript,
 statically typed). The world's layout follows `docs/references/ref1_insel.png`; its light, colours and
 models follow the summer references `ref4_huette.png` to `ref8_nah.png`: a procedural terrain
 with placed voxel assets (log cabin with hipped roof, pines, birches, round oaks, bushes). The factory hall from
@@ -17,7 +17,7 @@ Only what applies here is repeated below; Dungeon-Factory's architecture rules (
 | | |
 |---|---|
 | Repository (git, branch `main`) | `/home/clemens/Documents/Programming/Godot/voxel-playground` |
-| Godot 4.7 binary (not on `PATH`) | `/home/clemens/Documents/Programming/Godot/DungonFactoryProjekt/Godot_v4.7.2-stable_linux.x86_64` |
+| Godot 4.8 binary (not on `PATH`) | `/home/clemens/Documents/Programming/Godot/DungonFactoryProjekt/Godot_v4.8-stable_linux.x86_64` |
 | `gdformat` / `gdlint` | `~/.local/bin/` |
 | Design and plan | `docs/superpowers/specs/`, `docs/superpowers/plans/` (git-ignored, as in Dungeon-Factory) |
 | Style references | `docs/references/` |
@@ -35,7 +35,7 @@ Always call Godot with `--path`; never `cd` into the project for it.
 Full test suite, headless:
 
 ```bash
-/home/clemens/Documents/Programming/Godot/DungonFactoryProjekt/Godot_v4.7.2-stable_linux.x86_64 --headless --path /home/clemens/Documents/Programming/Godot/voxel-playground -s addons/gut/gut_cmdln.gd
+/home/clemens/Documents/Programming/Godot/DungonFactoryProjekt/Godot_v4.8-stable_linux.x86_64 --headless --path /home/clemens/Documents/Programming/Godot/voxel-playground -s addons/gut/gut_cmdln.gd
 ```
 
 Narrow it down with `-gdir=res://tests/voxel -ginclude_subdirs` or `-gselect=<file>`.
