@@ -1,0 +1,44 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/shared/world_view.gd" id="1_view"]
+[ext_resource type="Script" path="res://world/diorama_generator.gd" id="2_gen"]
+[ext_resource type="Script" path="res://scenes/overworld/overworld_camera.gd" id="3_cam"]
+[ext_resource type="PackedScene" path="res://scenes/overworld/overworld_lighting.tscn" id="4_light"]
+[ext_resource type="Script" path="res://world/overworld/overworld_params.gd" id="5_params"]
+
+[sub_resource type="Resource" id="Resource_overworld"]
+script = ExtResource("5_params")
+
+[sub_resource type="LabelSettings" id="LabelSettings_fps"]
+font_size = 18
+outline_size = 4
+outline_color = Color(0, 0, 0, 1)
+
+[node name="Overworld" type="Node3D"]
+script = ExtResource("1_view")
+
+[node name="Lighting" parent="." instance=ExtResource("4_light")]
+
+[node name="DioramaGenerator" type="Node3D" parent="."]
+script = ExtResource("2_gen")
+params = SubResource("Resource_overworld")
+
+[node name="Camera" type="Camera3D" parent="."]
+script = ExtResource("3_cam")
+target = Vector3(50, 2, 50)
+distance = 35.0
+yaw_deg = 0.0
+pitch_deg = -55.0
+tilt_shift = true
+min_distance = 18.0
+max_distance = 50.0
+bounds = Rect2(20, 20, 60, 60)
+
+[node name="Hud" type="CanvasLayer" parent="."]
+
+[node name="FpsLabel" type="Label" parent="Hud"]
+offset_left = 12.0
+offset_top = 8.0
+offset_right = 400.0
+offset_bottom = 40.0
+label_settings = SubResource("LabelSettings_fps")

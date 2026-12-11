@@ -12,7 +12,7 @@ extends WorldParams
 ## Voxels the river swings to either side of its axis.
 @export var river_meander: int = 90
 @export var oak_spacing: int = 150
-@export var forest_oak_spacing: int = 90
+@export var forest_oak_spacing: int = 65
 @export var bush_count: int = 450
 @export var puddle_count: int = 7
 

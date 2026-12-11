@@ -1,6 +1,7 @@
 extends Node3D
-## FPS/triangle/cube overlay plus two command-line modes for checking the look without a person:
-##   -- --screenshot=<png> [--yaw=<deg>] [--pitch=<deg>] [--distance=<m>]
+## The world scenes' shared script (diorama and overworld): FPS/triangle/cube overlay plus two
+## command-line modes for checking the look without a person:
+##   -- --screenshot=<png> [--yaw=<deg>] [--pitch=<deg>] [--distance=<m>] [--target=<x>,<z>]
 ##   -- --fps-report=<seconds>   logs min/average FPS (vsync off) after a warm-up, then quits
 
 const FPS_WARMUP_SECONDS := 3.0
@@ -40,6 +41,9 @@ func _process(delta: float) -> void:
 
 
 func _apply_camera_options() -> void:
+	if _options.has("target"):
+		var ground := String(_options.target).split(",")
+		_camera.target = Vector3(float(ground[0]), _camera.target.y, float(ground[1]))
 	if _options.has("yaw"):
 		_camera.yaw_deg = float(_options.yaw)
 	if _options.has("pitch"):

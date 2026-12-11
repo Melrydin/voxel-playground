@@ -22,6 +22,10 @@ const BLUR_AMOUNT := 0.06
 ## Blurs near and far like a miniature photo; the band follows the distance, so the target
 ## stays sharp whether the camera is close or far.
 @export var tilt_shift := false
+@export var min_distance := MIN_DIST
+@export var max_distance := MAX_DIST
+## Ground rectangle (x, z in metres) the target stays in; an empty one leaves it free.
+@export var bounds := Rect2()
 
 
 static func compute_transform(
@@ -43,7 +47,7 @@ func set_pitch(degrees: float) -> void:
 
 
 func set_distance(meters: float) -> void:
-	distance = clampf(meters, MIN_DIST, MAX_DIST)
+	distance = clampf(meters, min_distance, max_distance)
 	_apply()
 
 
@@ -74,6 +78,9 @@ func _handle_drag(event: InputEventMouseMotion) -> void:
 
 
 func _apply() -> void:
+	if bounds.has_area():
+		target.x = clampf(target.x, bounds.position.x, bounds.end.x)
+		target.z = clampf(target.z, bounds.position.y, bounds.end.y)
 	if is_inside_tree():
 		global_transform = compute_transform(target, yaw_deg, pitch_deg, distance)
 	if tilt_shift:

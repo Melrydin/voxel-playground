@@ -19,7 +19,7 @@ const PUDDLE_MIN_DOOR_DISTANCE := 60
 const RIVER_PERIOD := 0.7
 ## Voxels of river between two stones, on average.
 const STONE_SPACING := 60
-const STONE_BANK_CLEARANCE := 4
+const STONE_BANK_CLEARANCE := 8
 
 var params: OverworldParams
 var _edge := FastNoiseLite.new()

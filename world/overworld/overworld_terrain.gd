@@ -1,12 +1,14 @@
 @tool
 class_name OverworldTerrain
-## The overworld ground in ref3's colours: TerrainBuilder's meadow and forest floor, a river
+## The overworld ground in ref3's colours: TerrainBuilder's meadow, green shade under the edge
+## forest (ref3 has no bare earth), a river
 ## sunk one voxel below the meadow with stones poking out, and the footpath with puddles sunk
 ## into it. The ground is two voxels thick and has no side walls; the edge forest hides the end.
 
 const STONES: Array[StringName] = [&"river_stone", &"river_stone_dark"]
 const PUDDLE_RADIUS := Vector2i(4, 9)
 const PUDDLE_WOBBLE := 0.3
+const STONE_RADIUS := Vector2i(3, 6)
 
 
 class OverworldContext:
@@ -65,10 +67,20 @@ static func _build_column(context: OverworldContext, x: int, z: int) -> void:
 		return
 	var strength := context.layout.forest_strength(x, z)
 	var edge_mix := inverse_lerp(TerrainBuilder.EDGE_BAND.x, TerrainBuilder.EDGE_BAND.y, strength)
+	TerrainBuilder.build_meadow_column(terrain, x, z)
 	if terrain.rng.randf() < edge_mix:
-		TerrainBuilder.build_forest_column(terrain, x, z)
-	else:
-		TerrainBuilder.build_meadow_column(terrain, x, z)
+		_shade_column(terrain, x, z)
+
+
+## Under the edge forest the meadow turns into dark grass and undergrowth.
+static func _shade_column(terrain: TerrainBuilder.TerrainContext, x: int, z: int) -> void:
+	var value := (
+		terrain.patches.get_noise_2d(x * 4, z * 4) + terrain.speckle.get_noise_2d(x, z) * 0.3
+	)
+	var id := terrain.ids[&"meadow_dark"]
+	if value > 0.15:
+		id = terrain.ids[&"undergrowth_light"] if value > 0.45 else terrain.ids[&"undergrowth"]
+	terrain.grid.set_voxel(Vector3i(x, terrain.params.ground_y - 1, z), id)
 
 
 ## A puddle is the path's top voxel taken away and water one below, so it sits a little lower
@@ -93,7 +105,7 @@ static func _sink_puddle(context: OverworldContext, index: int) -> void:
 static func _add_stone(context: OverworldContext, centre: Vector2i) -> void:
 	var terrain := context.terrain
 	var top := terrain.params.ground_y - 1
-	var radius := 1 + (centre.x + centre.y) % 2
+	var radius := STONE_RADIUS.x + (centre.x + centre.y) % (STONE_RADIUS.y - STONE_RADIUS.x + 1)
 	for z in range(centre.y - radius, centre.y + radius + 1):
 		for x in range(centre.x - radius, centre.x + radius + 1):
 			if Vector2(x - centre.x, z - centre.y).length() > radius + 0.3:

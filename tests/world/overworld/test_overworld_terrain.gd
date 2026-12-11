@@ -1,5 +1,5 @@
 extends GutTest
-## The overworld ground: meadow and forest floor from the diorama's builder, a river one voxel
+## The overworld ground: meadow from the diorama's builder, green shade under the edge forest, a river one voxel
 ## below the meadow with stones poking out, and puddles sunk into the path.
 
 var params: OverworldParams
@@ -62,6 +62,8 @@ func test_river_stones_poke_out_of_the_river() -> void:
 	for stone in stones:
 		assert_true(layout.is_river(stone.x, stone.y), str(stone))
 		assert_true(_is_stone(grid.get_voxel(Vector3i(stone.x, top, stone.y))), str(stone))
+		var side := Vector3i(stone.x + 3, top, stone.y)
+		assert_true(_is_stone(grid.get_voxel(side)), "ref3's stones are boulders, not pebbles")
 
 
 func test_nothing_grows_out_of_the_water() -> void:
@@ -83,10 +85,11 @@ func test_meadow_and_forest_floor() -> void:
 	var cabin := layout.cabin_position()
 	var meadow := _ids([&"meadow_dark", &"meadow_mid", &"meadow_light"])
 	assert_has(meadow, grid.get_voxel(Vector3i(cabin.x + 40, top, cabin.z - 40)))
-	var forest := _ids(
-		[&"forest_floor", &"forest_floor_dark", &"undergrowth", &"undergrowth_light"]
-	)
-	assert_has(forest, grid.get_voxel(Vector3i(params.map_size - 4, top, cabin.z)))
+	var shade := _ids([&"meadow_dark", &"undergrowth", &"undergrowth_light"])
+	for z in range(0, params.map_size, 7):
+		var id := grid.get_voxel(Vector3i(params.map_size - 4, top, z))
+		if not layout.is_river(params.map_size - 4, z):
+			assert_has(shade, id, "ref3's forest stands on green, not on bare earth (z %d)" % z)
 
 
 func test_deterministic_per_seed() -> void:
