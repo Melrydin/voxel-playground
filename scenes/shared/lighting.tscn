@@ -29,4 +29,6 @@ light_energy = 2.0
 light_angular_distance = 1.2
 shadow_enabled = true
 shadow_blur = 2.0
+directional_shadow_mode = 1
+directional_shadow_split_1 = 0.25
 directional_shadow_max_distance = 90.0
