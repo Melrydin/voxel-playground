@@ -1,10 +1,11 @@
 @tool
 class_name AssetPlacer
 ## Places the voxel assets on the island like ref1: the cabin first, a birch beside it, a
-## dense jittered grid of pines wherever the layout says forest, bushes along the edge.
+## dense jittered grid of pines wherever the layout says forest, oaks and bushes along the edge.
 
 const PINES: Array[StringName] = [&"pine_1", &"pine_2", &"pine_3", &"pine_4", &"pine_5", &"pine_6"]
 const BIRCHES: Array[StringName] = [&"birch_1", &"birch_2"]
+const OAKS: Array[StringName] = [&"oak_1", &"oak_2", &"oak_3"]
 const BUSHES: Array[StringName] = [&"bush_1", &"bush_2", &"bush_3"]
 const BIRCH_BESIDE_CABIN := Vector3i(-62, 0, -26)
 const MAX_ATTEMPTS := 200
@@ -30,6 +31,7 @@ static func place(
 		placing.placed.append(AssetPlacement.new(&"cabin", layout.cabin_position(), 0))
 	_place_birches(placing)
 	_place_pines(placing)
+	_place_oaks(placing)
 	_place_bushes(placing)
 	return placing.placed
 
@@ -82,6 +84,20 @@ static func _place_pines(placing: Placing) -> void:
 				and _fits(placing, asset, spot)
 			):
 				_add(placing, asset, spot)
+
+
+## Round oaks where forest and meadow meet, a little further into the meadow than birches.
+static func _place_oaks(placing: Placing) -> void:
+	var oaks := _available(placing, OAKS)
+	if oaks.is_empty():
+		return
+	for index in placing.params.oak_count:
+		var asset := oaks[placing.rng.randi_range(0, oaks.size() - 1)]
+		_place_randomly(
+			placing,
+			asset,
+			func(strength: float) -> bool: return strength >= 0.2 and strength <= 0.5
+		)
 
 
 static func _place_bushes(placing: Placing) -> void:

@@ -11,6 +11,9 @@ const FOOTPRINTS: Dictionary[StringName, int] = {
 	&"pine_6": 55,
 	&"birch_1": 19,
 	&"birch_2": 19,
+	&"oak_1": 19,
+	&"oak_2": 23,
+	&"oak_3": 27,
 	&"bush_1": 9,
 	&"bush_2": 13,
 	&"bush_3": 19,
@@ -54,6 +57,16 @@ func test_dense_forest() -> void:
 func test_birches_and_bushes_placed() -> void:
 	assert_eq(_of_family("birch").size(), params.birch_count)
 	assert_eq(_of_family("bush").size(), params.bush_count)
+
+
+## The round summer oaks frame the meadow: they stand where forest and meadow meet.
+func test_oaks_placed_at_the_forest_edge() -> void:
+	var oaks := _of_family("oak")
+	assert_eq(oaks.size(), params.oak_count)
+	for oak in oaks:
+		assert_between(
+			layout.forest_strength(oak.position.x, oak.position.z), 0.2, 0.5, str(oak.position)
+		)
 
 
 func test_crowns_stay_on_island() -> void:

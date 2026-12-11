@@ -5,6 +5,7 @@ class_name AssetCatalog
 
 const PINE_HEIGHTS: Array[int] = [160, 190, 215, 245, 270, 300]
 const BIRCH_HEIGHTS: Array[int] = [150, 180]
+const OAK_HEIGHTS: Array[int] = [70, 85, 100]
 const BUSH_SIZES: Array[float] = [9.0, 12.0, 15.0]
 
 
@@ -14,6 +15,8 @@ static func names() -> Array[StringName]:
 		result.append(StringName("pine_%d" % (index + 1)))
 	for index in BIRCH_HEIGHTS.size():
 		result.append(StringName("birch_%d" % (index + 1)))
+	for index in OAK_HEIGHTS.size():
+		result.append(StringName("oak_%d" % (index + 1)))
 	for index in BUSH_SIZES.size():
 		result.append(StringName("bush_%d" % (index + 1)))
 	result.append(&"cabin")
@@ -34,6 +37,8 @@ static func build(asset_name: StringName, palette: VoxelPalette) -> VoxelAsset:
 			trees.build_pine(PINE_HEIGHTS[index])
 		"birch":
 			trees.build_birch(BIRCH_HEIGHTS[index])
+		"oak":
+			trees.build_oak(OAK_HEIGHTS[index])
 		"bush":
 			trees.build_bush(BUSH_SIZES[index])
 		_:

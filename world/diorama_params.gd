@@ -13,6 +13,7 @@ extends Resource
 @export var bush_count: int = 30
 @export var pine_spacing: int = 38
 @export var birch_count: int = 2
+@export var oak_count: int = 6
 ## How far the forest edge wanders, as a fraction of the island size.
 @export_range(0.0, 0.5) var forest_edge_noise: float = 0.15
 

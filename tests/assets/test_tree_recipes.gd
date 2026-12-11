@@ -22,7 +22,9 @@ func _count(asset: VoxelAsset, material_name: StringName) -> int:
 
 
 func test_catalog_lists_tree_variants() -> void:
-	for asset_name in [&"pine_1", &"pine_6", &"birch_1", &"birch_2", &"bush_1", &"bush_3"]:
+	for asset_name in [
+		&"pine_1", &"pine_6", &"birch_1", &"birch_2", &"oak_1", &"oak_3", &"bush_1", &"bush_3"
+	]:
 		assert_true(AssetCatalog.names().has(asset_name), str(asset_name))
 
 
@@ -73,6 +75,47 @@ func test_birches_are_white_with_green_tufts_and_marks() -> void:
 func test_pines_got_lighter() -> void:
 	const PINE_6_BEFORE_SUMMER := 774265
 	assert_lt(built[&"pine_6"].grid.voxel_count(), PINE_6_BEFORE_SUMMER)
+
+
+## ref6/ref7: short, round leaf trees, wider than half their height.
+func test_oaks_are_round_and_short() -> void:
+	for asset_name in [&"oak_1", &"oak_2", &"oak_3"]:
+		var size := built[asset_name].grid.bounds().size
+		assert_lt(size.y, 120.0, str(asset_name))
+		assert_gte(maxf(size.x, size.z), size.y * 0.5, str(asset_name))
+		assert_gt(_count(built[asset_name], &"bark"), 0, str(asset_name))
+		var leaves := 0
+		for shade in [&"oak_leaves", &"oak_leaves_light", &"oak_leaves_dark"]:
+			leaves += _count(built[asset_name], shade)
+		assert_gt(leaves, 1000, str(asset_name))
+
+
+## The dark holes in ref6/ref8's crowns are what make them read as leaves, not as balls.
+func test_crowns_have_shadow_pockets() -> void:
+	for asset_name in [&"oak_2", &"bush_2"]:
+		assert_gte(_count_pockets(built[asset_name].grid), 20, str(asset_name))
+
+
+func _count_pockets(grid: VoxelGrid) -> int:
+	var bounds := grid.bounds()
+	var pockets := 0
+	for z in range(int(bounds.position.z), int(bounds.end.z)):
+		for y in range(int(bounds.position.y), int(bounds.end.y)):
+			for x in range(int(bounds.position.x), int(bounds.end.x)):
+				var position := Vector3i(x, y, z)
+				if grid.get_voxel(position) == 0 and _leafy_neighbours(grid, position) >= 4:
+					pockets += 1
+	return pockets
+
+
+func _leafy_neighbours(grid: VoxelGrid, position: Vector3i) -> int:
+	var count := 0
+	for step in [
+		Vector3i.UP, Vector3i.DOWN, Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK
+	]:
+		if grid.get_voxel(position + step) != 0:
+			count += 1
+	return count
 
 
 func test_same_name_builds_the_same_asset() -> void:

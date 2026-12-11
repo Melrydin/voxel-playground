@@ -2,11 +2,16 @@
 class_name TreeRecipes
 extends RefCounted
 ## Tree and bush variants in the style of ref1/ref5: slender green pines with separate
-## needle tufts, white birches with green tufts, round bushes. The pivot is
+## needle tufts, white birches with green tufts, round oaks and
+## bushes with shadow pockets. The pivot is
 ## the middle of the trunk foot on the ground (y = 0).
 
 const TRUNK_HALF := 2
 const SKIN := 3
+const POCKET_THRESHOLD := 0.4
+const NEIGHBOURS: Array[Vector3i] = [
+	Vector3i.UP, Vector3i.DOWN, Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK
+]
 
 var grid := VoxelGrid.new()
 var ids: Dictionary[StringName, int] = {}
@@ -87,15 +92,69 @@ func _birch_mark(y: int) -> void:
 		grid.set_voxel(position, ids[&"birch_mark"])
 
 
+## ref6/ref7's round leaf tree: a short trunk under a crown of overlapping balls.
+func build_oak(height: int) -> void:
+	_trunk(roundi(height * 0.45), &"bark")
+	var center := Vector3(0.0, height * 0.65, 0.0)
+	_crown(center, height * 0.3, [&"oak_leaves_dark", &"oak_leaves", &"oak_leaves_light"])
+
+
 func build_bush(size: float) -> void:
-	var blobs := rng.randi_range(2, 4)
-	for blob in blobs:
-		var radius := size * rng.randf_range(0.6, 1.0)
-		var spread := 0.0 if blob == 0 else 0.5 * size
+	_crown(
+		Vector3(0.0, size * 0.6, 0.0), size, [&"leaves_dark", &"undergrowth", &"undergrowth_light"]
+	)
+
+
+## Overlapping balls around `center`, then dark pockets carved into their surface.
+func _crown(center: Vector3, radius: float, shades: Array) -> void:
+	var balls := rng.randi_range(5, 9)
+	for ball in balls:
+		var spread := 0.0 if ball == 0 else radius * 0.5
 		var offset := Vector3(
-			rng.randf_range(-spread, spread), radius * 0.6, rng.randf_range(-spread, spread)
+			rng.randf_range(-spread, spread),
+			rng.randf_range(-spread, spread) * 0.6,
+			rng.randf_range(-spread, spread)
 		)
-		_clump(offset, radius, [&"leaves_dark", &"undergrowth", &"undergrowth_light"])
+		var size := radius * (0.75 if ball == 0 else rng.randf_range(0.45, 0.7))
+		_clump(center + offset, size, shades)
+	var reach := Vector3.ONE * radius * 1.4
+	_carve_pockets(Vector3i((center - reach).floor()), Vector3i((center + reach).ceil()), shades)
+
+
+## Removes surface leaves where the noise is high and darkens the leaves behind them, so the
+## crown gets one-voxel shadow pockets (ref6/ref8).
+func _carve_pockets(low: Vector3i, high: Vector3i, shades: Array) -> void:
+	var leaves: Array[int] = []
+	for shade: StringName in shades:
+		leaves.append(ids[shade])
+	var carved: Array[Vector3i] = []
+	for z in range(low.z, high.z + 1):
+		for y in range(maxi(low.y, 1), high.y + 1):
+			for x in range(low.x, high.x + 1):
+				var position := Vector3i(x, y, z)
+				if _is_pocket_spot(position, leaves):
+					carved.append(position)
+	for position in carved:
+		grid.set_voxel(position, 0)
+	for position in carved:
+		_darken_around(position, leaves, ids[shades[0]])
+
+
+func _is_pocket_spot(position: Vector3i, leaves: Array[int]) -> bool:
+	if not leaves.has(grid.get_voxel(position)):
+		return false
+	if wobble.get_noise_3d(position.x * 7, position.y * 7, position.z * 7) < POCKET_THRESHOLD:
+		return false
+	for step in NEIGHBOURS:
+		if grid.get_voxel(position + step) == 0:
+			return true
+	return false
+
+
+func _darken_around(position: Vector3i, leaves: Array[int], dark: int) -> void:
+	for step in NEIGHBOURS:
+		if leaves.has(grid.get_voxel(position + step)):
+			grid.set_voxel(position + step, dark)
 
 
 func _trunk(height: int, material: StringName) -> void:
