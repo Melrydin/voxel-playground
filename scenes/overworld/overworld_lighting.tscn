@@ -2,7 +2,7 @@
 
 [sub_resource type="Environment" id="Environment_overworld"]
 background_mode = 1
-background_color = Color(0.0470588, 0.054902, 0.0705882, 1)
+background_color = Color(0.6, 0.68, 0.66, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.86, 0.88, 0.8, 1)
 ambient_light_energy = 0.85
@@ -14,8 +14,43 @@ ssao_intensity = 2.5
 ssil_enabled = true
 ssil_radius = 3.0
 ssil_intensity = 0.6
+fog_enabled = true
+fog_light_color = Color(0.62, 0.7, 0.68, 1)
+fog_density = 0.0008
+fog_sky_affect = 1.0
+fog_height = 2.2
+fog_height_density = 0.05
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.0
+volumetric_fog_albedo = Color(0.9, 0.93, 0.92, 1)
+volumetric_fog_length = 120.0
 adjustment_enabled = true
 adjustment_saturation = 1.15
+
+[sub_resource type="FogMaterial" id="FogMaterial_meadow"]
+density = 0.01
+albedo = Color(0.92, 0.95, 0.94, 1)
+height_falloff = 1.5
+edge_fade = 0.4
+
+[sub_resource type="FogMaterial" id="FogMaterial_river"]
+density = 0.04
+albedo = Color(0.92, 0.95, 0.96, 1)
+height_falloff = 2.5
+edge_fade = 0.5
+
+[sub_resource type="FogMaterial" id="FogMaterial_edge"]
+density = 0.8
+albedo = Color(0.9, 0.93, 0.92, 1)
+edge_fade = 0.15
+
+[sub_resource type="StandardMaterial3D" id="Material_edge_ground"]
+albedo_color = Color(0.29, 0.41, 0.17, 1)
+roughness = 1.0
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_edge_ground"]
+material = SubResource("Material_edge_ground")
+size = Vector2(400, 400)
 
 [node name="OverworldLighting" type="Node3D"]
 
@@ -32,3 +67,38 @@ shadow_blur = 2.0
 directional_shadow_mode = 1
 directional_shadow_split_1 = 0.25
 directional_shadow_max_distance = 90.0
+
+[node name="GroundMist" type="FogVolume" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, 2.4, 50)
+size = Vector3(110, 1.6, 110)
+material = SubResource("FogMaterial_meadow")
+
+[node name="RiverMist" type="FogVolume" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 2.4, 50)
+size = Vector3(16, 1.8, 104)
+material = SubResource("FogMaterial_river")
+
+[node name="EdgeMistBack" type="FogVolume" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, 10, -12)
+size = Vector3(160, 24, 32)
+material = SubResource("FogMaterial_edge")
+
+[node name="EdgeMistFront" type="FogVolume" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, 10, 112)
+size = Vector3(160, 24, 32)
+material = SubResource("FogMaterial_edge")
+
+[node name="EdgeMistLeft" type="FogVolume" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 10, 50)
+size = Vector3(32, 24, 96)
+material = SubResource("FogMaterial_edge")
+
+[node name="EdgeMistRight" type="FogVolume" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 112, 10, 50)
+size = Vector3(32, 24, 96)
+material = SubResource("FogMaterial_edge")
+
+[node name="EdgeGround" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, 1.9, 50)
+cast_shadow = 0
+mesh = SubResource("PlaneMesh_edge_ground")
