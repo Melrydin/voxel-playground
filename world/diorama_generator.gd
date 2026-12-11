@@ -26,6 +26,8 @@ const SHADOW_ON := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 ## One voxel thin details (window frames) vanish from a half-resolution shadow copy; placed
 ## once, these assets cast their own shadow for little cost.
 const OWN_SHADOW_ASSETS: Array[StringName] = [&"cabin"]
+## Metres of hysteresis at lod_distance, so a tile on the line does not flip every frame.
+const LOD_RANGE_MARGIN := 1.0
 
 @export var params: DioramaParams
 @export var use_cache: bool = true
@@ -37,6 +39,14 @@ const OWN_SHADOW_ASSETS: Array[StringName] = [&"cabin"]
 var last_stats: Dictionary = {}
 var _opaque_material: ShaderMaterial
 var _emissive_material: ShaderMaterial
+
+
+## The three node layers of asset instances: full meshes near the camera, the copies that cast
+## their shadow there, and the copies that replace both further away.
+class AssetLayers:
+	var near: Node3D
+	var shadows: Node3D
+	var far: Node3D
 
 
 ## Everything the terrain and the asset instances are derived from.
@@ -224,15 +234,15 @@ func _spawn_chunks(meshes: Dictionary[Vector3i, ArrayMesh]) -> void:
 		container.add_child(instance)
 
 
-## One MultiMesh per asset, holding every placement of that asset; assets without
-## a placement (the factory hall) are neither meshed nor loaded. The half-resolution copies
-## cast the shadows, so the full meshes do not. Returns the triangles drawn by all full
-## instances together.
+## One MultiMesh per asset and tile, holding every placement of that asset in the tile;
+## assets without a placement (the factory hall) are neither meshed nor loaded. Near the
+## camera the half-resolution copies cast the shadows; beyond lod_distance they replace the
+## full meshes. Returns the triangles drawn by all full instances together.
 func _spawn_assets(plan: WorldPlan) -> int:
-	var transforms := _transforms_by_asset(plan.placements)
-	var placed := _only_placed(plan.assets, transforms)
+	var tiles := _transforms_by_tile(plan.placements)
+	var placed := _only_placed(plan.assets, tiles)
 	var lod_folder := asset_folder.path_join(AssetLibrary.LOD_SUBFOLDER)
-	var lod_assets := _only_placed(AssetLibrary.load_folder(lod_folder, plan.palette), transforms)
+	var lod_assets := _only_placed(AssetLibrary.load_folder(lod_folder, plan.palette), tiles)
 	for asset_name in OWN_SHADOW_ASSETS:
 		lod_assets.erase(asset_name)
 	var meshes := AssetLibrary.load_meshes(
@@ -251,17 +261,52 @@ func _spawn_assets(plan: WorldPlan) -> int:
 		lod_folder,
 		asset_cache_root + AssetLibrary.LOD_CACHE_SUFFIX
 	)
-	_fill_multimeshes(_container("AssetShadows"), lod_meshes, transforms, SHADOWS_ONLY)
-	var assets := _container("Assets")
-	var triangles := _fill_multimeshes(assets, meshes, transforms, NO_SHADOW)
-	for instance in assets.get_children():
-		if not lod_meshes.has(StringName(instance.name)):
-			(instance as MultiMeshInstance3D).cast_shadow = SHADOW_ON
+	var layers := _asset_layers()
+	var triangles := 0
+	for asset_name in meshes:
+		for tile: Vector2i in tiles[asset_name]:
+			var label := "%s_%d_%d" % [asset_name, tile.x, tile.y]
+			var placed_here: Array = tiles[asset_name][tile]
+			var near := _multimesh_instance(meshes[asset_name], placed_here, label)
+			near.set_meta(&"tile", tile)
+			layers.near.add_child(near)
+			_add_lod(layers, near, lod_meshes.get(asset_name), placed_here)
+			triangles += _count_triangles({Vector3i.ZERO: meshes[asset_name]}) * placed_here.size()
 	return triangles
 
 
+func _asset_layers() -> AssetLayers:
+	var layers := AssetLayers.new()
+	layers.near = _container("Assets")
+	layers.shadows = _container("AssetShadows")
+	layers.far = _container("AssetsFar")
+	return layers
+
+
+## Without a copy the full mesh shows at every distance and casts its own shadow.
+func _add_lod(
+	layers: AssetLayers, near: MultiMeshInstance3D, lod_mesh: ArrayMesh, placed: Array
+) -> void:
+	if lod_mesh == null:
+		near.cast_shadow = SHADOW_ON
+		return
+	var shadow := _multimesh_instance(lod_mesh, placed, near.name)
+	var far := _multimesh_instance(lod_mesh, placed, near.name)
+	near.cast_shadow = NO_SHADOW
+	shadow.cast_shadow = SHADOWS_ONLY
+	far.cast_shadow = SHADOW_ON
+	near.visibility_range_end = params.lod_distance
+	shadow.visibility_range_end = params.lod_distance
+	far.visibility_range_begin = params.lod_distance
+	near.visibility_range_end_margin = LOD_RANGE_MARGIN
+	shadow.visibility_range_end_margin = LOD_RANGE_MARGIN
+	far.visibility_range_begin_margin = LOD_RANGE_MARGIN
+	layers.shadows.add_child(shadow)
+	layers.far.add_child(far)
+
+
 static func _only_placed(
-	assets: Dictionary[StringName, VoxelAsset], transforms: Dictionary[StringName, Array]
+	assets: Dictionary[StringName, VoxelAsset], transforms: Dictionary[StringName, Dictionary]
 ) -> Dictionary[StringName, VoxelAsset]:
 	var placed: Dictionary[StringName, VoxelAsset] = {}
 	for asset_name in assets:
@@ -270,33 +315,17 @@ static func _only_placed(
 	return placed
 
 
-## Returns the triangles drawn by all instances together.
-static func _fill_multimeshes(
-	container: Node3D,
-	meshes: Dictionary[StringName, ArrayMesh],
-	transforms: Dictionary[StringName, Array],
-	shadow: GeometryInstance3D.ShadowCastingSetting
-) -> int:
-	var triangles := 0
-	for asset_name in meshes:
-		var placed: Array = transforms.get(asset_name, [])
-		var instance := _multimesh_instance(meshes[asset_name], placed, asset_name)
-		instance.cast_shadow = shadow
-		container.add_child(instance)
-		triangles += _count_triangles({Vector3i.ZERO: meshes[asset_name]}) * placed.size()
-	return triangles
-
-
-## Turning about the pivot in 90° steps keeps every voxel on the world's voxel grid.
-func _transforms_by_asset(placements: Array[AssetPlacement]) -> Dictionary[StringName, Array]:
-	var transforms: Dictionary[StringName, Array] = {}
+## Asset name → tile → transforms. Turning about the pivot in 90° steps keeps every voxel on
+## the world's voxel grid.
+func _transforms_by_tile(placements: Array[AssetPlacement]) -> Dictionary[StringName, Dictionary]:
+	var tiles: Dictionary[StringName, Dictionary] = {}
 	for placement in placements:
-		if not transforms.has(placement.asset):
-			transforms[placement.asset] = []
+		var tile := Vector2i(placement.position.x, placement.position.z) / params.asset_tile_size
+		var by_tile: Dictionary = tiles.get_or_add(placement.asset, {})
 		var basis := Basis(Vector3.UP, placement.quarter_turns * PI / 2.0)
 		var origin := Vector3(placement.position) * params.voxel_size
-		transforms[placement.asset].append(Transform3D(basis, origin))
-	return transforms
+		by_tile.get_or_add(tile, []).append(Transform3D(basis, origin))
+	return tiles
 
 
 static func _multimesh_instance(

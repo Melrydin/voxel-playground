@@ -212,3 +212,48 @@ func test_assets_cast_shadows_through_lod() -> void:
 		assert_eq(full.cast_shadow, expected, child.name)
 	for child in generator.get_node("AssetShadows").get_children():
 		assert_false(String(child.name).begins_with("cabin"), "the cabin needs no copy")
+
+
+## Tiles let the camera skip instances outside the view; each tile holds exactly the
+## placements whose position falls into it.
+func test_instances_are_split_into_tiles() -> void:
+	var params := _small()
+	var generator := _generator(params, false)
+	add_child_autofree(generator)
+	var plan := DioramaGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
+	var expected := {}
+	for placement in plan.placements:
+		var tile := Vector2i(placement.position.x, placement.position.z) / params.asset_tile_size
+		var label := "%s_%d_%d" % [placement.asset, tile.x, tile.y]
+		expected[label] = expected.get(label, 0) + 1
+	var found := {}
+	for child in generator.get_node("Assets").get_children():
+		found[String(child.name)] = (child as MultiMeshInstance3D).multimesh.instance_count
+		var tile: Vector2i = child.get_meta(&"tile")
+		assert_true(String(child.name).ends_with("_%d_%d" % [tile.x, tile.y]), child.name)
+	assert_eq(found, expected)
+	var asset_names := {}
+	for placement in plan.placements:
+		asset_names[placement.asset] = true
+	assert_gt(found.size(), asset_names.size(), "some asset spreads over several tiles")
+
+
+## Near the camera the full mesh shows and the copy casts the shadow; beyond lod_distance the
+## copy does both. The ranges must meet, or trees blink out or double up.
+func test_fine_and_lod_ranges_meet_at_lod_distance() -> void:
+	var params := _small()
+	var generator := _generator(params, false)
+	add_child_autofree(generator)
+	var far_count := 0
+	for child in generator.get_node("Assets").get_children():
+		var near := child as MultiMeshInstance3D
+		var expected := 0.0 if String(child.name).begins_with("cabin") else params.lod_distance
+		assert_eq(near.visibility_range_end, expected, child.name)
+	for child in generator.get_node("AssetShadows").get_children():
+		assert_eq((child as MultiMeshInstance3D).visibility_range_end, params.lod_distance)
+	for child in generator.get_node("AssetsFar").get_children():
+		var far := child as MultiMeshInstance3D
+		assert_eq(far.visibility_range_begin, params.lod_distance)
+		assert_eq(far.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+		far_count += far.multimesh.instance_count
+	assert_eq(far_count, _instance_count(generator) - 1, "every asset but the cabin")
