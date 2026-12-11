@@ -10,10 +10,6 @@ extends Resource
 @export var edge_thickness: int = 2
 @export_range(0.0, 1.0) var grass_tuft_density: float = 0.04
 @export_range(0.0, 1.0) var flower_density: float = 0.004
-@export_range(0.0, 1.0) var moss_density: float = 0.35
-@export_range(0.0, 1.0) var ivy_density: float = 0.4
-@export var deciduous_count: int = 14
-@export var pine_count: int = 40
 @export var bush_count: int = 30
 @export var pine_spacing: int = 38
 @export var birch_count: int = 2

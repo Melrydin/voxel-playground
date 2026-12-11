@@ -1,26 +1,42 @@
 @tool
 class_name DioramaGenerator
 extends Node3D
-## Builds the whole diorama: voxels from the builders, chunk meshes on worker threads,
-## lantern lights. Generated children have no owner, so they are never saved into the scene.
+## Builds the whole diorama: the terrain as chunk meshes from the voxel grid, and the voxel
+## assets (cabin, trees, bushes) placed as instances. Generated children have no owner, so
+## they are never saved into the scene.
 
 signal generated(stats: Dictionary)
 
 const SHADER := preload("res://voxel/voxel.gdshader")
 const WINDOW_EMISSION := 3.0
-const LANTERN_COLOR := Color("ffb35c")
+## From the cabin pivot to the ground in front of its door (CabinRecipe.DOOR_CENTER, front
+## wall plus step); the footpath starts there.
+const CABIN_DOOR_OFFSET := Vector3i(-12, 0, 35)
+const PATH_WIDTH := 12
 ## Folders whose scripts shape the meshes; their source is part of the cache key.
-const CODE_FOLDERS: Array[String] = [
-	"res://voxel", "res://world", "res://assets/recipes", "res://assets/recipes/hall"
-]
+## Recipes are not listed: they reach the world only through the asset files, which are in
+## the key on their own.
+const CODE_FOLDERS: Array[String] = ["res://voxel", "res://world"]
 const CODE_EXCLUDED: Array[String] = ["mesh_cache.gd"]
 
 @export var params: DioramaParams
 @export var use_cache: bool = true
+@export var asset_folder: String = AssetLibrary.ASSET_FOLDER
+@export var asset_cache_root: String = AssetLibrary.CACHE_ROOT
 @export_tool_button("Neu generieren") var regenerate_action: Callable = regenerate
 
 var _opaque_material: ShaderMaterial
 var _emissive_material: ShaderMaterial
+
+
+## Everything the terrain and the asset instances are derived from.
+class WorldPlan:
+	var palette: VoxelPalette
+	var layout: WorldLayout
+	var assets: Dictionary[StringName, VoxelAsset]
+	var placements: Array[AssetPlacement]
+	var asset_key: String
+	var path_rect: Rect2i
 
 
 func _ready() -> void:
@@ -37,10 +53,12 @@ func generate(force: bool = false) -> void:
 	_ensure_materials()
 	var start := Time.get_ticks_msec()
 	var stats := {"voxels": 0, "from_cache": false}
-	var meshes := _load_or_build(force, stats)
+	var plan := plan_world(params, asset_folder)
+	var meshes := _load_or_build(force, stats, plan)
 	_spawn_chunks(meshes)
-	_spawn_lights(HallBuilder.layout(params).lanterns)
+	stats.asset_triangles = _spawn_assets(plan)
 	stats.chunks = meshes.size()
+	stats.placements = plan.placements.size()
 	stats.triangles = _count_triangles(meshes)
 	stats.seconds = (Time.get_ticks_msec() - start) / 1000.0
 	Log.info("diorama ready: %s" % stats, "Generator")
@@ -56,21 +74,41 @@ static func code_sources() -> PackedStringArray:
 	return paths
 
 
-static func cache_key_for(diorama: DioramaParams) -> String:
-	var sources := ""
+## The asset key belongs in it too: asset sizes move the placements, and those shape the
+## terrain (needle spots, the footpath).
+static func cache_key_for(diorama: DioramaParams, asset_key: String) -> String:
+	var sources := asset_key
 	for path in code_sources():
 		sources += (load(path) as GDScript).source_code
 	return "%s_%x" % [diorama.cache_key(), hash(sources)]
 
 
-func _load_or_build(force: bool, stats: Dictionary) -> Dictionary[Vector3i, ArrayMesh]:
-	var cache := MeshCache.new(cache_key_for(params))
+static func plan_world(diorama: DioramaParams, folder: String) -> WorldPlan:
+	var plan := WorldPlan.new()
+	plan.palette = DefaultPalette.build()
+	plan.layout = WorldLayout.new(diorama)
+	plan.assets = AssetLibrary.load_folder(folder, plan.palette)
+	var footprints: Dictionary[StringName, int] = {}
+	for asset_name in plan.assets:
+		footprints[asset_name] = AssetPlacer.footprint_of(plan.assets[asset_name])
+	plan.placements = AssetPlacer.place(diorama, plan.layout, footprints)
+	plan.asset_key = AssetLibrary.cache_key(folder, diorama.voxel_size, plan.assets)
+	var door := plan.layout.cabin_position() + CABIN_DOOR_OFFSET
+	var length := diorama.island_size - door.z
+	plan.path_rect = Rect2i(door.x - PATH_WIDTH / 2, door.z, PATH_WIDTH, length)
+	return plan
+
+
+func _load_or_build(
+	force: bool, stats: Dictionary, plan: WorldPlan
+) -> Dictionary[Vector3i, ArrayMesh]:
+	var cache := MeshCache.new(cache_key_for(params, plan.asset_key))
 	if use_cache and not force and cache.has_all():
 		var cached := cache.load_all()
 		if not cached.is_empty():
 			stats.from_cache = true
 			return _by_chunk_key(cached)
-	var meshes := _build_meshes(stats)
+	var meshes := _build_meshes(stats, plan)
 	if use_cache:
 		cache.save_all(_by_chunk_name(meshes))
 	return meshes
@@ -107,25 +145,20 @@ static func make_material(emission_energy: float) -> ShaderMaterial:
 	return material
 
 
-func _build_meshes(stats: Dictionary) -> Dictionary[Vector3i, ArrayMesh]:
-	var palette := DefaultPalette.build()
+func _build_meshes(stats: Dictionary, plan: WorldPlan) -> Dictionary[Vector3i, ArrayMesh]:
 	var build_start := Time.get_ticks_msec()
-	var grid := build_grid(params, palette)
+	var grid := build_grid(params, plan)
 	stats.voxels = grid.voxel_count()
 	stats.build_seconds = (Time.get_ticks_msec() - build_start) / 1000.0
 	var mesh_start := Time.get_ticks_msec()
-	var meshes := _mesh_grid(grid, palette)
+	var meshes := _mesh_grid(grid, plan.palette)
 	stats.mesh_seconds = (Time.get_ticks_msec() - mesh_start) / 1000.0
 	return meshes
 
 
-static func build_grid(diorama: DioramaParams, palette: VoxelPalette) -> VoxelGrid:
+static func build_grid(diorama: DioramaParams, plan: WorldPlan) -> VoxelGrid:
 	var grid := VoxelGrid.new()
-	var hall := HallBuilder.layout(diorama)
-	TerrainBuilder.build(grid, palette, diorama, hall.path_rect)
-	HallBuilder.build(grid, palette, diorama)
-	var keepout: Array[Rect2i] = [hall.footprint, hall.path_rect]
-	TreeBuilder.build(grid, palette, TreeBuilder.place(diorama, keepout), diorama.world_seed)
+	TerrainBuilder.build(grid, plan.palette, diorama, plan.layout, plan.placements, plan.path_rect)
 	return grid
 
 
@@ -177,16 +210,55 @@ func _spawn_chunks(meshes: Dictionary[Vector3i, ArrayMesh]) -> void:
 		container.add_child(instance)
 
 
-func _spawn_lights(lanterns: Array[Vector3i]) -> void:
-	var container := _container("Lights")
-	for lantern in lanterns:
-		var light := OmniLight3D.new()
-		light.light_color = LANTERN_COLOR
-		light.light_energy = 1.5
-		light.omni_range = 4.0
-		light.shadow_enabled = true
-		light.position = (Vector3(lantern) + Vector3(0.5, 0.5, 0.5)) * params.voxel_size
-		container.add_child(light)
+## One MultiMesh per asset chunk mesh, holding every placement of that asset. Returns the
+## triangles drawn by all instances together.
+func _spawn_assets(plan: WorldPlan) -> int:
+	var container := _container("Assets")
+	var parts := AssetLibrary.load_meshes(
+		plan.assets,
+		params.voxel_size,
+		_opaque_material,
+		_emissive_material,
+		asset_folder,
+		asset_cache_root
+	)
+	var transforms := _transforms_by_asset(plan.placements)
+	var triangles := 0
+	for asset_name in parts:
+		var placed: Array = transforms.get(asset_name, [])
+		for index in parts[asset_name].size():
+			var part: Dictionary = parts[asset_name][index]
+			container.add_child(_multimesh_instance(part, placed, "%s_%d" % [asset_name, index]))
+			triangles += _count_triangles({Vector3i.ZERO: part.mesh}) * placed.size()
+	return triangles
+
+
+## Turning about the pivot in 90° steps keeps every voxel on the world's voxel grid.
+func _transforms_by_asset(placements: Array[AssetPlacement]) -> Dictionary[StringName, Array]:
+	var transforms: Dictionary[StringName, Array] = {}
+	for placement in placements:
+		if not transforms.has(placement.asset):
+			transforms[placement.asset] = []
+		var basis := Basis(Vector3.UP, placement.quarter_turns * PI / 2.0)
+		var origin := Vector3(placement.position) * params.voxel_size
+		transforms[placement.asset].append(Transform3D(basis, origin))
+	return transforms
+
+
+static func _multimesh_instance(
+	part: Dictionary, placed: Array, instance_name: String
+) -> MultiMeshInstance3D:
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = part.mesh
+	multimesh.instance_count = placed.size()
+	var offset := Transform3D(Basis(), part.offset)
+	for index in placed.size():
+		multimesh.set_instance_transform(index, placed[index] * offset)
+	var instance := MultiMeshInstance3D.new()
+	instance.name = instance_name
+	instance.multimesh = multimesh
+	return instance
 
 
 static func _count_triangles(meshes: Dictionary[Vector3i, ArrayMesh]) -> int:

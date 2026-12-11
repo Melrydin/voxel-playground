@@ -34,3 +34,9 @@ func test_strength_stays_between_zero_and_one() -> void:
 	for z in range(0, params.island_size, 37):
 		for x in range(0, params.island_size, 37):
 			assert_between(layout.forest_strength(x, z), 0.0, 1.0)
+
+
+func test_clearing_scales_with_the_island() -> void:
+	assert_eq(layout.clearing_radius(), 70)
+	params.island_size = 480
+	assert_eq(WorldLayout.new(params).clearing_radius(), 35)

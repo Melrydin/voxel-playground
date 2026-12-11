@@ -1,5 +1,7 @@
 extends GutTest
 
+const ASSET_CACHE := "user://voxel_cache_test_assets"
+
 
 func before_all() -> void:
 	MeshCache.root = "user://voxel_cache_test"
@@ -7,14 +9,14 @@ func before_all() -> void:
 
 func after_all() -> void:
 	MeshCache.clear_all()
+	MeshCache.clear_all(ASSET_CACHE)
 	MeshCache.root = MeshCache.DEFAULT_ROOT
 
 
 func _small() -> DioramaParams:
 	var params := DioramaParams.new()
 	params.island_size = 700
-	params.pine_count = 2
-	params.deciduous_count = 2
+	params.pine_spacing = 90
 	params.bush_count = 2
 	return params
 
@@ -23,14 +25,44 @@ func _generator(params: DioramaParams, use_cache: bool) -> DioramaGenerator:
 	var generator := DioramaGenerator.new()
 	generator.params = params
 	generator.use_cache = use_cache
+	generator.asset_cache_root = ASSET_CACHE
 	return generator
 
 
-func test_generate_creates_chunks_and_lights() -> void:
+func generator_key(params: DioramaParams) -> String:
+	var assets := AssetLibrary.load_folder(AssetLibrary.ASSET_FOLDER, DefaultPalette.build())
+	var asset_key := AssetLibrary.cache_key(AssetLibrary.ASSET_FOLDER, params.voxel_size, assets)
+	return DioramaGenerator.cache_key_for(params, asset_key)
+
+
+func _instance_count(generator: DioramaGenerator) -> int:
+	var total := 0
+	for child in generator.get_node("Assets").get_children():
+		total += (child as MultiMeshInstance3D).multimesh.instance_count
+	return total
+
+
+func test_generate_creates_terrain_and_asset_instances() -> void:
 	var generator := _generator(_small(), false)
+	watch_signals(generator)
 	add_child_autofree(generator)
 	assert_gt(generator.get_node("Chunks").get_child_count(), 10)
-	assert_eq(generator.get_node("Lights").get_child_count(), 2)
+	assert_gt(generator.get_node("Assets").get_child_count(), 0)
+	assert_null(generator.get_node_or_null("Lights"), "the ref1 world has no lanterns")
+	var stats: Dictionary = get_signal_parameters(generator, "generated")[0]
+	assert_gt(stats.placements, 10)
+	assert_gte(_instance_count(generator), stats.placements)
+
+
+## Assets turn in 90° steps about their pivot, so every instance must stay on the grid.
+func test_instances_stay_on_voxel_grid() -> void:
+	var generator := _generator(_small(), false)
+	add_child_autofree(generator)
+	for child in generator.get_node("Assets").get_children():
+		var multimesh := (child as MultiMeshInstance3D).multimesh
+		for index in multimesh.instance_count:
+			var origin := multimesh.get_instance_transform(index).origin / 0.05
+			assert_almost_eq(origin, origin.round(), Vector3.ONE * 0.0001, child.name)
 
 
 ## The editor button calls regenerate() on a live node; old chunks must not pile up.
@@ -38,9 +70,10 @@ func test_regenerate_does_not_duplicate_children() -> void:
 	var generator := _generator(_small(), false)
 	add_child_autofree(generator)
 	var chunk_count := generator.get_node("Chunks").get_child_count()
+	var asset_count := generator.get_node("Assets").get_child_count()
 	generator.regenerate()
 	assert_eq(generator.get_node("Chunks").get_child_count(), chunk_count)
-	assert_eq(generator.get_node("Lights").get_child_count(), 2)
+	assert_eq(generator.get_node("Assets").get_child_count(), asset_count)
 
 
 func test_chunk_positions_scale_with_voxel_size() -> void:
@@ -68,9 +101,9 @@ func test_cache_roundtrip() -> void:
 		second.get_node("Chunks").get_child_count(), first.get_node("Chunks").get_child_count()
 	)
 	assert_eq(
-		second.get_node("Lights").get_child_count(),
-		2,
-		"lights come from layout, not from the cache"
+		second.get_node("Assets").get_child_count(),
+		first.get_node("Assets").get_child_count(),
+		"asset instances come from placement, not from the terrain cache"
 	)
 	MeshCache.clear_all()
 
@@ -91,16 +124,18 @@ func test_cache_ignored_after_param_change() -> void:
 ## Editing a builder must invalidate cached meshes, not only changing parameters.
 func test_cache_key_covers_builder_code() -> void:
 	var params := _small()
-	var key := DioramaGenerator.cache_key_for(params)
+	var key := DioramaGenerator.cache_key_for(params, "assets")
 	assert_ne(key, params.cache_key())
 	assert_string_starts_with(key, params.cache_key())
-	assert_eq(key, DioramaGenerator.cache_key_for(params))
-	assert_true(DioramaGenerator.code_sources().has("res://world/tree_shapes.gd"))
+	assert_eq(key, DioramaGenerator.cache_key_for(params, "assets"))
+	assert_ne(
+		key, DioramaGenerator.cache_key_for(params, "other assets"), "placement follows the assets"
+	)
+	assert_true(DioramaGenerator.code_sources().has("res://world/asset_placer.gd"))
 
 
 ## Every script that can change a mesh must be in the key; a hand-kept list missed some.
 func test_code_sources_cover_all_voxel_and_world_scripts() -> void:
-	assert_has(DioramaGenerator.CODE_FOLDERS, "res://assets/recipes/hall")
 	var sources := DioramaGenerator.code_sources()
 	for folder in DioramaGenerator.CODE_FOLDERS:
 		for file in DirAccess.get_files_at(folder):
@@ -113,7 +148,7 @@ func test_code_sources_cover_all_voxel_and_world_scripts() -> void:
 func test_incomplete_cache_rebuilds() -> void:
 	var params := _small()
 	add_child_autofree(_generator(params, true))
-	var folder := MeshCache.root.path_join(DioramaGenerator.cache_key_for(params))
+	var folder := MeshCache.root.path_join(generator_key(params))
 	DirAccess.remove_absolute(folder.path_join(MeshCache.chunk_name(Vector3i.ZERO) + ".res"))
 	var second := _generator(params, true)
 	watch_signals(second)

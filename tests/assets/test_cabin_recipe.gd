@@ -89,3 +89,11 @@ func test_nothing_but_roof_above_the_eave_outside_the_walls() -> void:
 				var id := cabin.grid.get_voxel(Vector3i(x, y, z))
 				if id != 0:
 					assert_true(palette.get_def(id).name in allowed, "%d,%d,%d" % [x, y, z])
+
+
+## The world starts the footpath at the door; it keeps its own copy of the offset because
+## recipes are not a runtime dependency.
+func test_world_path_starts_at_the_door() -> void:
+	var offset := DioramaGenerator.CABIN_DOOR_OFFSET
+	assert_eq(offset.x, CabinRecipe.DOOR_CENTER)
+	assert_between(offset.z, CabinRecipe.HALF.y, CabinRecipe.HALF.y + 10)

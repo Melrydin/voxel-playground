@@ -8,7 +8,8 @@ const BACK_EDGE := 0.34
 const LEFT_EDGE := 0.26
 const RIGHT_EDGE := 0.88
 const CABIN_DEPTH := 0.4
-const CLEARING_RADIUS := 70
+## Radius of the cabin clearing as a fraction of the island: 70 voxels on the default 960.
+const CLEARING_FRACTION := 0.073
 ## How sharp the edge is: strength runs from 0 to 1 over 1 / EDGE_SHARPNESS of the island.
 const EDGE_SHARPNESS := 8.0
 
@@ -41,11 +42,12 @@ func cabin_position() -> Vector3i:
 
 
 func clearing_radius() -> int:
-	return CLEARING_RADIUS
+	return roundi(params.island_size * CLEARING_FRACTION)
 
 
 ## Fades the forest out around the cabin, so its clearing is meadow and not bare forest floor.
 func _clearing_factor(x: int, z: int) -> float:
 	var cabin := cabin_position()
 	var distance := Vector2(x - cabin.x, z - cabin.z).length()
-	return smoothstep(CLEARING_RADIUS, CLEARING_RADIUS * 1.6, distance)
+	var radius := float(clearing_radius())
+	return smoothstep(radius, radius * 1.6, distance)
