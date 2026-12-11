@@ -114,3 +114,13 @@ func voxel_count() -> int:
 
 func chunk_voxel_count(key: Vector3i) -> int:
 	return CHUNK_VOLUME - get_chunk(key).count(0)
+
+
+## Solid voxels without the hidden filler, i.e. the cubes that can ever be drawn.
+func drawn_voxel_count(palette: VoxelPalette) -> int:
+	var total := voxel_count()
+	for index in palette.materials.size():
+		if palette.materials[index].hidden:
+			for key in _chunks:
+				total -= _chunks[key].count(index + 1)
+	return total

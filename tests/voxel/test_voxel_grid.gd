@@ -74,3 +74,12 @@ func test_erase_chunk_removes_its_voxels() -> void:
 	grid.erase_chunk(Vector3i(0, -1, 0))
 	assert_eq(grid.get_voxel(Vector3i(0, -1, 0)), 0)
 	assert_eq(grid.voxel_count(), 1)
+
+
+## The overlay counts only cubes that can be drawn; hidden filler is not one.
+func test_drawn_voxel_count_skips_hidden() -> void:
+	var palette := DefaultPalette.build()
+	var grid := VoxelGrid.new()
+	grid.fill_box(Vector3i(0, 0, 0), Vector3i(2, 2, 2), palette.id_of(&"bark"))
+	grid.set_voxel(Vector3i(1, 1, 1), palette.id_of(&"hidden"))
+	assert_eq(grid.drawn_voxel_count(palette), 26)

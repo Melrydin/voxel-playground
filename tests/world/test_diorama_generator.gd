@@ -54,7 +54,8 @@ func test_generate_creates_terrain_and_asset_instances() -> void:
 	assert_gte(_instance_count(generator), stats.placements)
 
 
-## The overlay shows every cube in the world: terrain plus each placed asset instance.
+## The overlay shows every drawn cube in the world: terrain plus each placed asset instance,
+## without the hidden filler that seals hollow assets.
 func test_stats_count_terrain_and_asset_cubes() -> void:
 	var params := _small()
 	var generator := _generator(params, false)
@@ -65,7 +66,8 @@ func test_stats_count_terrain_and_asset_cubes() -> void:
 	assert_eq(stats.voxels, DioramaGenerator.build_grid(params, plan).voxel_count())
 	var asset_voxels := 0
 	for placement in plan.placements:
-		asset_voxels += plan.assets[placement.asset].grid.voxel_count()
+		var asset: VoxelAsset = plan.assets[placement.asset]
+		asset_voxels += asset.grid.drawn_voxel_count(asset.palette)
 	assert_eq(stats.asset_voxels, asset_voxels)
 	assert_eq(stats.cubes, stats.voxels + stats.asset_voxels)
 	assert_eq(generator.last_stats, stats, "main reads the stats after the signal has fired")

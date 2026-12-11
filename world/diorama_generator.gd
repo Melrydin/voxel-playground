@@ -286,7 +286,8 @@ static func _count_asset_voxels(plan: WorldPlan) -> int:
 	var total := 0
 	for placement in plan.placements:
 		if not per_asset.has(placement.asset):
-			per_asset[placement.asset] = plan.assets[placement.asset].grid.voxel_count()
+			var asset := plan.assets[placement.asset]
+			per_asset[placement.asset] = asset.grid.drawn_voxel_count(asset.palette)
 		total += per_asset[placement.asset]
 	return total
 

@@ -26,6 +26,7 @@ func _only_argument() -> String:
 func _build_one(asset_name: StringName, palette: VoxelPalette) -> void:
 	var start := Time.get_ticks_msec()
 	var asset := AssetCatalog.build(asset_name, palette)
+	VoxelHollower.hollow(asset.grid, palette)
 	var vxa_error := VoxelAssetFile.save_file(asset, VXA_FOLDER.path_join(asset_name + ".vxa"))
 	var gox_error := GoxWriter.save_file(asset, GOX_FOLDER.path_join(asset_name + ".gox"))
 	if vxa_error != OK or gox_error != OK:
@@ -37,6 +38,15 @@ func _build_one(asset_name: StringName, palette: VoxelPalette) -> void:
 	var size := Vector3i(asset.grid.bounds().size)
 	var seconds := (Time.get_ticks_msec() - start) / 1000.0
 	Log.info(
-		"%s: %d voxels, size %s, %.1f s" % [asset_name, asset.grid.voxel_count(), size, seconds],
+		(
+			"%s: %d voxels (%d drawn), size %s, %.1f s"
+			% [
+				asset_name,
+				asset.grid.voxel_count(),
+				asset.grid.drawn_voxel_count(palette),
+				size,
+				seconds
+			]
+		),
 		"Assets"
 	)

@@ -131,7 +131,7 @@ static func build_chunk_arrays(
 	context.voxel_size = voxel_size
 	var chunk := grid.get_chunk(key)
 	if not chunk.is_empty():
-		context.padded = _build_padded(grid, key)
+		context.padded = build_padded(grid, key)
 		_mesh_chunk(context, chunk)
 	return {
 		"opaque": _scaled(context.opaque, voxel_size),
@@ -229,7 +229,7 @@ static func _add_surface(
 
 ## Copies the chunk plus a one-voxel border from its 26 neighbours, row by row, so every
 ## neighbour and AO lookup in the hot loop is a plain array read.
-static func _build_padded(grid: VoxelGrid, key: Vector3i) -> PackedByteArray:
+static func build_padded(grid: VoxelGrid, key: Vector3i) -> PackedByteArray:
 	var neighbours: Dictionary[Vector3i, PackedByteArray] = {}
 	for dz in range(-1, 2):
 		for dy in range(-1, 2):
