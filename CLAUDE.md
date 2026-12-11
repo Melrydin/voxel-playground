@@ -1,7 +1,9 @@
 # voxel-playground
 
-Experiment project: a procedurally generated voxel diorama in a Ghibli-like look, in Godot 4.7
-(Forward+, GDScript, statically typed). The first motif is the factory hall from Dungeon-Factory.
+Experiment project: a voxel diorama in a Ghibli-like look, in Godot 4.7 (Forward+, GDScript,
+statically typed). The current world follows `docs/references/ref1_insel.png`: a procedural
+terrain with placed voxel assets (log cabin, pines, birches, bushes). The factory hall from
+Dungeon-Factory exists as an asset but is not placed.
 Whether and how any of this flows into Dungeon-Factory is decided later. Solo project.
 
 Conventions and workflow are taken over from Dungeon-Factory
@@ -19,9 +21,11 @@ Only what applies here is repeated below; Dungeon-Factory's architecture rules (
 | Design and plan | `docs/superpowers/specs/`, `docs/superpowers/plans/` (git-ignored, as in Dungeon-Factory) |
 | Style references | `docs/references/` |
 
-Top-level folders are domains: `voxel/` (grid, palette, mesher, shader), `world/` (builders,
-generator, cache), `scenes/` (main scene, camera), `core/` (`Log`), `tests/` (mirrors the
-structure), `tools/`, `addons/` (GUT, git-ignored).
+Top-level folders are domains: `voxel/` (grid, palette, mesher, shader, `.vxa` and `.gox`
+files), `world/` (terrain, layout, placement, asset library, generator, cache), `assets/`
+(`recipes/` that build the voxel assets, the built `voxel/*.vxa` and `gox/*.gox`, all
+committed), `scenes/` (main scene, shared lighting, asset preview, camera), `core/` (`Log`),
+`tests/` (mirrors the structure), `tools/`, `addons/` (GUT, git-ignored).
 
 ## Commands
 
@@ -48,12 +52,26 @@ Look and performance checks without a person at the mouse (not headless):
 <GODOT> --path <PROJ> -- --fps-report=8 [camera options]   # vsync off, logs min/avg FPS
 ```
 
-Generated meshes are cached under `user://voxel_cache/<params-hash>_<builder-code-hash>/`
-(`~/.local/share/godot/app_userdata/voxel-playground/`). The key changes with every
-parameter and every edit to a builder listed in `DioramaGenerator.CODE_SOURCES`; add new
-builder scripts there. Without cache a full build takes 21–31 s, so the first start after a
-builder change is slow. Opening the project in the editor also builds (the generator is
-`@tool`); every script it calls must be `@tool` too, or it silently builds nothing.
+Voxel assets (cabin, trees, bushes, factory hall) are not built at runtime. Their recipes in
+`assets/recipes/` run once through the build tool, which writes `assets/voxel/<name>.vxa`
+(loaded by the game) and `assets/gox/<name>.gox` (opens in Goxel, any size). After editing a
+recipe or adding one to `AssetCatalog`, rebuild and commit the files:
+
+```bash
+<GODOT> --headless --path <PROJ> -s tools/assets/build_assets.gd [-- --only=<name>]
+<GODOT> --path <PROJ> res://scenes/asset_preview.tscn -- --asset=<name> [--screenshot=/abs/path.png] [--yaw=..] [--pitch=..]
+```
+
+`.vxa` stores materials by name, so palette edits never break the files; adding or renaming a
+material a recipe uses does need a rebuild.
+
+Terrain meshes are cached under `user://voxel_cache/<params-hash>_<code-hash>/`, asset meshes
+under `user://voxel_cache_assets/<hash>/` (`~/.local/share/godot/app_userdata/voxel-playground/`).
+The terrain key covers every parameter, every script in `DioramaGenerator.CODE_FOLDERS`
+(`voxel/`, `world/`) and the asset key; the asset key covers the `.vxa` files, the mesher, the
+voxel size and the palette colours. An uncached build takes about 8 s. Opening the project in
+the editor also builds (the generator is `@tool`); every script it calls must be `@tool` too,
+or it silently builds nothing.
 
 `docs/screenshots/` holds the accepted look; compare against it and `docs/references/`.
 
