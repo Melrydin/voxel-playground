@@ -107,6 +107,10 @@ func erase_chunk(key: Vector3i) -> void:
 
 func voxel_count() -> int:
 	var total := 0
-	for data: PackedByteArray in _chunks.values():
-		total += CHUNK_VOLUME - data.count(0)
+	for key in _chunks:
+		total += chunk_voxel_count(key)
 	return total
+
+
+func chunk_voxel_count(key: Vector3i) -> int:
+	return CHUNK_VOLUME - get_chunk(key).count(0)

@@ -18,6 +18,8 @@ const PATH_WIDTH := 12
 ## the key on their own.
 const CODE_FOLDERS: Array[String] = ["res://voxel", "res://world"]
 const CODE_EXCLUDED: Array[String] = ["mesh_cache.gd"]
+## Each terrain chunk mesh carries its voxel count, so a cached start still knows it.
+const VOXEL_COUNT_META := &"voxel_count"
 
 @export var params: DioramaParams
 @export var use_cache: bool = true
@@ -25,6 +27,8 @@ const CODE_EXCLUDED: Array[String] = ["mesh_cache.gd"]
 @export var asset_cache_root: String = AssetLibrary.CACHE_ROOT
 @export_tool_button("Neu generieren") var regenerate_action: Callable = regenerate
 
+## The stats of the last generate(); the main scene reads them after the signal has fired.
+var last_stats: Dictionary = {}
 var _opaque_material: ShaderMaterial
 var _emissive_material: ShaderMaterial
 
@@ -57,11 +61,15 @@ func generate(force: bool = false) -> void:
 	var meshes := _load_or_build(force, stats, plan)
 	_spawn_chunks(meshes)
 	stats.asset_triangles = _spawn_assets(plan)
+	stats.voxels = _count_chunk_voxels(meshes)
+	stats.asset_voxels = _count_asset_voxels(plan)
+	stats.cubes = stats.voxels + stats.asset_voxels
 	stats.chunks = meshes.size()
 	stats.placements = plan.placements.size()
 	stats.triangles = _count_triangles(meshes)
 	stats.seconds = (Time.get_ticks_msec() - start) / 1000.0
 	Log.info("diorama ready: %s" % stats, "Generator")
+	last_stats = stats
 	generated.emit(stats)
 
 
@@ -148,7 +156,6 @@ static func make_material(emission_energy: float) -> ShaderMaterial:
 func _build_meshes(stats: Dictionary, plan: WorldPlan) -> Dictionary[Vector3i, ArrayMesh]:
 	var build_start := Time.get_ticks_msec()
 	var grid := build_grid(params, plan)
-	stats.voxels = grid.voxel_count()
 	stats.build_seconds = (Time.get_ticks_msec() - build_start) / 1000.0
 	var mesh_start := Time.get_ticks_msec()
 	var meshes := _mesh_grid(grid, plan.palette)
@@ -178,6 +185,7 @@ func _mesh_grid(grid: VoxelGrid, palette: VoxelPalette) -> Dictionary[Vector3i, 
 	for index in keys.size():
 		var mesh := VoxelMesher.build_mesh(results[index], null, null)
 		if mesh != null:
+			mesh.set_meta(VOXEL_COUNT_META, grid.chunk_voxel_count(keys[index]))
 			meshes[keys[index]] = mesh
 	return meshes
 
@@ -264,6 +272,23 @@ static func _multimesh_instance(
 	instance.name = instance_name
 	instance.multimesh = multimesh
 	return instance
+
+
+static func _count_chunk_voxels(meshes: Dictionary[Vector3i, ArrayMesh]) -> int:
+	var total := 0
+	for mesh: ArrayMesh in meshes.values():
+		total += mesh.get_meta(VOXEL_COUNT_META, 0)
+	return total
+
+
+static func _count_asset_voxels(plan: WorldPlan) -> int:
+	var per_asset: Dictionary[StringName, int] = {}
+	var total := 0
+	for placement in plan.placements:
+		if not per_asset.has(placement.asset):
+			per_asset[placement.asset] = plan.assets[placement.asset].grid.voxel_count()
+		total += per_asset[placement.asset]
+	return total
 
 
 static func _count_triangles(meshes: Dictionary[Vector3i, ArrayMesh]) -> int:

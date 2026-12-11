@@ -54,6 +54,23 @@ func test_generate_creates_terrain_and_asset_instances() -> void:
 	assert_gte(_instance_count(generator), stats.placements)
 
 
+## The overlay shows every cube in the world: terrain plus each placed asset instance.
+func test_stats_count_terrain_and_asset_cubes() -> void:
+	var params := _small()
+	var generator := _generator(params, false)
+	watch_signals(generator)
+	add_child_autofree(generator)
+	var stats: Dictionary = get_signal_parameters(generator, "generated")[0]
+	var plan := DioramaGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
+	assert_eq(stats.voxels, DioramaGenerator.build_grid(params, plan).voxel_count())
+	var asset_voxels := 0
+	for placement in plan.placements:
+		asset_voxels += plan.assets[placement.asset].grid.voxel_count()
+	assert_eq(stats.asset_voxels, asset_voxels)
+	assert_eq(stats.cubes, stats.voxels + stats.asset_voxels)
+	assert_eq(generator.last_stats, stats, "main reads the stats after the signal has fired")
+
+
 ## Assets turn in 90° steps about their pivot, so every instance must stay on the grid.
 func test_instances_stay_on_voxel_grid() -> void:
 	var generator := _generator(_small(), false)
@@ -97,6 +114,11 @@ func test_cache_roundtrip() -> void:
 	add_child_autofree(second)
 	var stats: Dictionary = get_signal_parameters(second, "generated")[0]
 	assert_true(stats.from_cache)
+	assert_eq(
+		stats.voxels,
+		get_signal_parameters(first, "generated")[0].voxels,
+		"the overlay's cube count must not drop to the asset cubes on a cached start"
+	)
 	assert_eq(
 		second.get_node("Chunks").get_child_count(), first.get_node("Chunks").get_child_count()
 	)

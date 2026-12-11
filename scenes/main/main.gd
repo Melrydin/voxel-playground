@@ -1,5 +1,5 @@
 extends Node3D
-## FPS/triangle overlay plus two command-line modes for checking the look without a person:
+## FPS/triangle/cube overlay plus two command-line modes for checking the look without a person:
 ##   -- --screenshot=<png> [--yaw=<deg>] [--pitch=<deg>] [--distance=<m>]
 ##   -- --fps-report=<seconds>   logs min/average FPS (vsync off) after a warm-up, then quits
 
@@ -12,6 +12,7 @@ var _min_fps := INF
 
 @onready var _camera: OrbitCamera = $Camera
 @onready var _label: Label = $Hud/FpsLabel
+@onready var _generator: DioramaGenerator = $DioramaGenerator
 
 
 func _ready() -> void:
@@ -29,7 +30,11 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var fps := Engine.get_frames_per_second()
 	var triangles := Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
-	_label.text = "%d FPS · %.1f M triangles" % [fps, triangles / 1_000_000.0]
+	var cubes: int = _generator.last_stats.get("cubes", 0)
+	_label.text = (
+		"%d FPS · %.1f M triangles · %.1f M cubes"
+		% [fps, triangles / 1_000_000.0, cubes / 1_000_000.0]
+	)
 	if _options.has("fps-report"):
 		_track_fps(delta, float(_options["fps-report"]))
 
