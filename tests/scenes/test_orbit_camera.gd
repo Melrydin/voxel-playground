@@ -29,3 +29,23 @@ func test_setters_update_transform() -> void:
 	camera.target = Vector3(5, 0, 5)
 	camera.set_distance(20.0)
 	assert_almost_eq(camera.global_position.distance_to(Vector3(5, 0, 5)), 20.0, 0.001)
+
+
+## A fixed blur distance would smear the whole asset preview and the close-up; the blur
+## band has to follow the camera distance.
+func test_tilt_shift_keeps_the_target_sharp_at_any_distance() -> void:
+	var camera := OrbitCamera.new()
+	camera.tilt_shift = true
+	add_child_autofree(camera)
+	for meters: float in [10.0, 45.0]:
+		camera.set_distance(meters)
+		var attributes := camera.attributes as CameraAttributesPractical
+		assert_true(attributes.dof_blur_far_enabled and attributes.dof_blur_near_enabled)
+		assert_lt(attributes.dof_blur_near_distance, meters)
+		assert_gt(attributes.dof_blur_far_distance, meters)
+
+
+func test_no_blur_without_tilt_shift() -> void:
+	var camera := OrbitCamera.new()
+	add_child_autofree(camera)
+	assert_null(camera.attributes)

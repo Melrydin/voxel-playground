@@ -9,11 +9,19 @@ const MAX_DIST := 120.0
 const ZOOM_FACTOR := 1.1
 const ROTATE_SPEED := 0.3
 const PAN_SPEED := 0.0015
+## The sharp band around the target, as factors of the camera distance.
+const NEAR_BLUR_FACTOR := 0.75
+const FAR_BLUR_FACTOR := 1.3
+const BLUR_TRANSITION_FACTOR := 0.25
+const BLUR_AMOUNT := 0.06
 
 @export var target: Vector3
 @export var distance: float = 45.0
 @export var yaw_deg: float = 35.0
 @export var pitch_deg: float = -40.0
+## Blurs near and far like a miniature photo; the band follows the distance, so the target
+## stays sharp whether the camera is close or far.
+@export var tilt_shift := false
 
 
 static func compute_transform(
@@ -68,3 +76,19 @@ func _handle_drag(event: InputEventMouseMotion) -> void:
 func _apply() -> void:
 	if is_inside_tree():
 		global_transform = compute_transform(target, yaw_deg, pitch_deg, distance)
+	if tilt_shift:
+		_update_blur()
+
+
+func _update_blur() -> void:
+	var blur := attributes as CameraAttributesPractical
+	if blur == null:
+		blur = CameraAttributesPractical.new()
+		attributes = blur
+	blur.dof_blur_near_enabled = true
+	blur.dof_blur_far_enabled = true
+	blur.dof_blur_near_distance = distance * NEAR_BLUR_FACTOR
+	blur.dof_blur_far_distance = distance * FAR_BLUR_FACTOR
+	blur.dof_blur_near_transition = distance * BLUR_TRANSITION_FACTOR
+	blur.dof_blur_far_transition = distance * BLUR_TRANSITION_FACTOR
+	blur.dof_blur_amount = BLUR_AMOUNT

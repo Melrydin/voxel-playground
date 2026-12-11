@@ -23,6 +23,7 @@ script = ExtResource("3_cam")
 target = Vector3(24, 2, 24)
 distance = 100.0
 pitch_deg = -35.0
+tilt_shift = true
 
 [node name="Hud" type="CanvasLayer" parent="."]
 
