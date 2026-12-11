@@ -9,6 +9,7 @@ const STONES: Array[StringName] = [&"river_stone", &"river_stone_dark"]
 const PUDDLE_RADIUS := Vector2i(4, 9)
 const PUDDLE_WOBBLE := 0.3
 const STONE_RADIUS := Vector2i(3, 6)
+const STONE_DOME := 3
 
 
 class OverworldContext:
@@ -53,7 +54,8 @@ static func _build_column(context: OverworldContext, x: int, z: int) -> void:
 	var params := context.layout.params
 	var offset := absf(x - context.river_centres[z])
 	if offset <= params.river_width / 2.0:
-		var deep := offset < params.river_width / 4.0
+		var deep_share := smoothstep(params.river_width * 0.35, params.river_width * 0.12, offset)
+		var deep := terrain.rng.randf() < deep_share
 		terrain.grid.set_voxel(
 			Vector3i(x, top - 1, z), terrain.ids[&"water_deep" if deep else &"water"]
 		)
@@ -101,16 +103,16 @@ static func _sink_puddle(context: OverworldContext, index: int) -> void:
 			terrain.grid.set_voxel(Vector3i(x, top - 1, z), terrain.ids[&"water"])
 
 
-## A small round cluster of stone from the water surface up to the meadow level.
+## A domed boulder rising from the river bed, its highest voxels STONE_DOME above the meadow.
 static func _add_stone(context: OverworldContext, centre: Vector2i) -> void:
 	var terrain := context.terrain
 	var top := terrain.params.ground_y - 1
 	var radius := STONE_RADIUS.x + (centre.x + centre.y) % (STONE_RADIUS.y - STONE_RADIUS.x + 1)
 	for z in range(centre.y - radius, centre.y + radius + 1):
 		for x in range(centre.x - radius, centre.x + radius + 1):
-			if Vector2(x - centre.x, z - centre.y).length() > radius + 0.3:
+			var distance := Vector2(x - centre.x, z - centre.y).length()
+			if distance > radius + 0.3:
 				continue
-			var material: StringName = STONES[(x * 3 + z) % STONES.size()]
-			terrain.grid.fill_box(
-				Vector3i(x, top - 1, z), Vector3i(x, top, z), terrain.ids[material]
-			)
+			var height := roundi((1.0 - distance / (radius + 1.0)) * STONE_DOME)
+			var material := terrain.ids[STONES[terrain.rng.randi_range(0, STONES.size() - 1)]]
+			terrain.grid.fill_box(Vector3i(x, top - 1, z), Vector3i(x, top + height, z), material)

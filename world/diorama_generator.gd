@@ -8,6 +8,7 @@ extends Node3D
 signal generated(stats: Dictionary)
 
 const SHADER := preload("res://voxel/voxel.gdshader")
+const WATER_SHADER := preload("res://voxel/water.gdshader")
 const WINDOW_EMISSION := 3.0
 ## From the cabin pivot to the ground in front of its door (CabinRecipe.DOOR_CENTER, front
 ## wall plus step); the footpath starts there.
@@ -76,6 +77,7 @@ func generate(force: bool = false) -> void:
 	var stats := {"voxels": 0, "from_cache": false}
 	var plan := plan_world(params, asset_folder)
 	var meshes := _load_or_build(force, stats, plan)
+	_water_material = make_water_material(plan.blueprint.flow_map(), params)
 	_spawn_chunks(meshes)
 	stats.asset_triangles = _spawn_assets(plan)
 	stats.voxels = _count_chunk_voxels(meshes)
@@ -160,7 +162,6 @@ func _ensure_materials() -> void:
 	_emissive_material = make_material(WINDOW_EMISSION, params.voxel_size)
 	_lod_opaque_material = make_material(0.0, params.voxel_size * 2.0)
 	_lod_emissive_material = make_material(WINDOW_EMISSION, params.voxel_size * 2.0)
-	_water_material = make_material(0.0, params.voxel_size)
 
 
 static func make_material(emission_energy: float, voxel_size: float) -> ShaderMaterial:
@@ -169,6 +170,17 @@ static func make_material(emission_energy: float, voxel_size: float) -> ShaderMa
 	material.set_shader_parameter(&"voxel_size", voxel_size)
 	if emission_energy > 0.0:
 		material.set_shader_parameter(&"emission_energy", emission_energy)
+	return material
+
+
+## A world without water still gets a material, so a stray water voxel shows instead of failing.
+static func make_water_material(flow: Image, world: WorldParams) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = WATER_SHADER
+	material.set_shader_parameter(&"voxel_size", world.voxel_size)
+	material.set_shader_parameter(&"map_size_m", world.world_size() * world.voxel_size)
+	if flow != null:
+		material.set_shader_parameter(&"flow_map", ImageTexture.create_from_image(flow))
 	return material
 
 
