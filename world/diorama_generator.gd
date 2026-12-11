@@ -210,19 +210,24 @@ func _spawn_chunks(meshes: Dictionary[Vector3i, ArrayMesh]) -> void:
 		container.add_child(instance)
 
 
-## One MultiMesh per asset chunk mesh, holding every placement of that asset. Returns the
-## triangles drawn by all instances together.
+## One MultiMesh per asset chunk mesh, holding every placement of that asset; assets without
+## a placement (the factory hall) are neither meshed nor loaded. Returns the triangles drawn
+## by all instances together.
 func _spawn_assets(plan: WorldPlan) -> int:
 	var container := _container("Assets")
+	var transforms := _transforms_by_asset(plan.placements)
+	var placed_assets: Dictionary[StringName, VoxelAsset] = {}
+	for asset_name in plan.assets:
+		if transforms.has(asset_name):
+			placed_assets[asset_name] = plan.assets[asset_name]
 	var parts := AssetLibrary.load_meshes(
-		plan.assets,
+		placed_assets,
 		params.voxel_size,
 		_opaque_material,
 		_emissive_material,
 		asset_folder,
 		asset_cache_root
 	)
-	var transforms := _transforms_by_asset(plan.placements)
 	var triangles := 0
 	for asset_name in parts:
 		var placed: Array = transforms.get(asset_name, [])

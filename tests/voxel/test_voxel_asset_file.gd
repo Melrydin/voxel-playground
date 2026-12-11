@@ -112,3 +112,19 @@ func test_file_is_compressed() -> void:
 	var path := FOLDER.path_join("full.vxa")
 	VoxelAssetFile.save_file(asset, path)
 	assert_lt(FileAccess.get_file_as_bytes(path).size(), 2000)
+
+
+## Bounds come from the header: scanning every voxel of every asset cost 1.5 s per start.
+func test_loaded_bounds_come_from_the_header() -> void:
+	var asset := _sample_asset()
+	var path := FOLDER.path_join("bounds.vxa")
+	VoxelAssetFile.save_file(asset, path)
+	var loaded := VoxelAssetFile.load_file(path, palette)
+	assert_eq(loaded.bounds(), asset.grid.bounds())
+	for key in loaded.grid.chunk_keys():
+		loaded.grid.erase_chunk(key)
+	assert_eq(loaded.bounds(), asset.grid.bounds(), "taken from the header, not rescanned")
+
+
+func test_built_asset_bounds_follow_the_grid() -> void:
+	assert_eq(_sample_asset().bounds(), _sample_asset().grid.bounds())

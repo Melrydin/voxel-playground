@@ -154,3 +154,12 @@ func test_incomplete_cache_rebuilds() -> void:
 	watch_signals(second)
 	add_child_autofree(second)
 	assert_false(get_signal_parameters(second, "generated")[0].from_cache)
+
+
+## The factory hall asset is built but not placed; it must cost nothing at runtime.
+func test_unplaced_assets_get_no_instances() -> void:
+	var generator := _generator(_small(), false)
+	add_child_autofree(generator)
+	for child in generator.get_node("Assets").get_children():
+		assert_false(String(child.name).begins_with("factory_hall"), child.name)
+		assert_gt((child as MultiMeshInstance3D).multimesh.instance_count, 0, child.name)

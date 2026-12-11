@@ -94,9 +94,10 @@ static func _read_asset(file: FileAccess, palette: VoxelPalette) -> VoxelAsset:
 		return null
 	if file.get_32() != VERSION:
 		return null
-	_read_vector(file)
-	_read_vector(file)
 	var asset := VoxelAsset.new()
+	var low := _read_vector(file)
+	asset.stored_bounds = AABB(Vector3(low), Vector3(_read_vector(file)))
+	asset.has_stored_bounds = true
 	asset.pivot = _read_vector(file)
 	asset.palette = _read_materials(file, palette)
 	if asset.palette == null or not _read_chunks(file, asset.grid):

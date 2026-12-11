@@ -106,3 +106,12 @@ func test_footprint_of_asset_is_its_widest_reach() -> void:
 	asset.grid.set_voxel(Vector3i(-3, 0, 0), 1)
 	asset.grid.set_voxel(Vector3i(0, 9, 7), 1)
 	assert_eq(AssetPlacer.footprint_of(asset), 8)
+
+
+## A broken or missing asset file must not leave needle spots without a tree.
+func test_only_assets_with_a_footprint_are_placed() -> void:
+	var only_some: Dictionary[StringName, int] = {&"pine_2": 37, &"bush_1": 9}
+	var result := AssetPlacer.place(params, layout, only_some)
+	assert_gt(result.size(), 0)
+	for placement in result:
+		assert_true(only_some.has(placement.asset), str(placement.asset))

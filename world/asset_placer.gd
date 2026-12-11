@@ -26,7 +26,8 @@ static func place(
 	placing.layout = layout
 	placing.footprints = footprints
 	placing.rng.seed = params.world_seed * 104729 + 7
-	placing.placed.append(AssetPlacement.new(&"cabin", layout.cabin_position(), 0))
+	if footprints.has(&"cabin"):
+		placing.placed.append(AssetPlacement.new(&"cabin", layout.cabin_position(), 0))
 	_place_birches(placing)
 	_place_pines(placing)
 	_place_bushes(placing)
@@ -35,16 +36,24 @@ static func place(
 
 ## Widest horizontal reach of any voxel from the pivot; turning by 90° keeps it.
 static func footprint_of(asset: VoxelAsset) -> int:
-	var bounds := asset.grid.bounds()
+	var bounds := asset.bounds()
 	var low := Vector3i(bounds.position) - asset.pivot
 	var high := Vector3i(bounds.end) - asset.pivot
 	return maxi(maxi(-low.x, high.x), maxi(-low.z, high.z))
 
 
+## Names from `family` that have a footprint, i.e. whose asset file actually loaded.
+static func _available(placing: Placing, family: Array[StringName]) -> Array[StringName]:
+	return family.filter(func(asset: StringName) -> bool: return placing.footprints.has(asset))
+
+
 static func _place_birches(placing: Placing) -> void:
 	var beside := placing.layout.cabin_position() + BIRCH_BESIDE_CABIN
+	var birches := _available(placing, BIRCHES)
+	if birches.is_empty():
+		return
 	for index in placing.params.birch_count:
-		var asset := BIRCHES[index % BIRCHES.size()]
+		var asset := birches[index % birches.size()]
 		if index == 0:
 			_add(placing, asset, beside)
 		else:
@@ -56,6 +65,9 @@ static func _place_birches(placing: Placing) -> void:
 
 
 static func _place_pines(placing: Placing) -> void:
+	var pines := _available(placing, PINES)
+	if pines.is_empty():
+		return
 	var spacing := placing.params.pine_spacing
 	for z in range(spacing / 2, placing.params.island_size, spacing):
 		for x in range(spacing / 2, placing.params.island_size, spacing):
@@ -64,7 +76,7 @@ static func _place_pines(placing: Placing) -> void:
 				placing.rng.randi_range(-spacing / 3, spacing / 3)
 			)
 			var spot := Vector3i(x + jitter.x, placing.params.ground_y, z + jitter.y)
-			var asset := PINES[placing.rng.randi_range(0, PINES.size() - 1)]
+			var asset := pines[placing.rng.randi_range(0, pines.size() - 1)]
 			if (
 				placing.layout.forest_strength(spot.x, spot.z) >= 0.5
 				and _fits(placing, asset, spot)
@@ -73,8 +85,11 @@ static func _place_pines(placing: Placing) -> void:
 
 
 static func _place_bushes(placing: Placing) -> void:
+	var bushes := _available(placing, BUSHES)
+	if bushes.is_empty():
+		return
 	for index in placing.params.bush_count:
-		var asset := BUSHES[placing.rng.randi_range(0, BUSHES.size() - 1)]
+		var asset := bushes[placing.rng.randi_range(0, bushes.size() - 1)]
 		var on_meadow := placing.rng.randf() < 0.3
 		var wanted := func(strength: float) -> bool:
 			return strength < 0.1 if on_meadow else (strength > 0.15 and strength < 0.5)
