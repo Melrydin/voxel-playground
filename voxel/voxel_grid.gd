@@ -105,6 +105,10 @@ func set_chunk(key: Vector3i, data: PackedByteArray) -> void:
 	_chunks[key] = data
 
 
+func erase_chunk(key: Vector3i) -> void:
+	_chunks.erase(key)
+
+
 func voxel_count() -> int:
 	var total := 0
 	for data: PackedByteArray in _chunks.values():

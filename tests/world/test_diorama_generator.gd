@@ -100,8 +100,9 @@ func test_cache_key_covers_builder_code() -> void:
 
 ## Every script that can change a mesh must be in the key; a hand-kept list missed some.
 func test_code_sources_cover_all_voxel_and_world_scripts() -> void:
+	assert_has(DioramaGenerator.CODE_FOLDERS, "res://assets/recipes/hall")
 	var sources := DioramaGenerator.code_sources()
-	for folder in ["res://voxel", "res://world", "res://world/hall"]:
+	for folder in DioramaGenerator.CODE_FOLDERS:
 		for file in DirAccess.get_files_at(folder):
 			var path: String = folder.path_join(file)
 			if file.ends_with(".gd") and file != "mesh_cache.gd":

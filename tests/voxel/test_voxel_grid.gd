@@ -65,3 +65,12 @@ func test_bounds_cover_all_voxels() -> void:
 	grid.set_voxel(Vector3i(40, 7, 5), 1)
 	assert_eq(grid.bounds(), AABB(Vector3(-3, 0, 5), Vector3(44, 8, 1)))
 	assert_eq(VoxelGrid.new().bounds().size, Vector3.ZERO)
+
+
+func test_erase_chunk_removes_its_voxels() -> void:
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i(0, -1, 0), 1)
+	grid.set_voxel(Vector3i(0, 0, 0), 1)
+	grid.erase_chunk(Vector3i(0, -1, 0))
+	assert_eq(grid.get_voxel(Vector3i(0, -1, 0)), 0)
+	assert_eq(grid.voxel_count(), 1)

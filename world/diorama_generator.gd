@@ -10,7 +10,9 @@ const SHADER := preload("res://voxel/voxel.gdshader")
 const WINDOW_EMISSION := 3.0
 const LANTERN_COLOR := Color("ffb35c")
 ## Folders whose scripts shape the meshes; their source is part of the cache key.
-const CODE_FOLDERS: Array[String] = ["res://voxel", "res://world", "res://world/hall"]
+const CODE_FOLDERS: Array[String] = [
+	"res://voxel", "res://world", "res://assets/recipes", "res://assets/recipes/hall"
+]
 const CODE_EXCLUDED: Array[String] = ["mesh_cache.gd"]
 
 @export var params: DioramaParams

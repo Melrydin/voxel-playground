@@ -16,10 +16,13 @@ static func names() -> Array[StringName]:
 		result.append(StringName("birch_autumn_%d" % (index + 1)))
 	for index in BUSH_SIZES.size():
 		result.append(StringName("bush_%d" % (index + 1)))
+	result.append(&"factory_hall")
 	return result
 
 
 static func build(asset_name: StringName, palette: VoxelPalette) -> VoxelAsset:
+	if asset_name == &"factory_hall":
+		return _asset(asset_name, palette, HallRecipe.build_asset(palette))
 	var family := String(asset_name).rsplit("_", true, 1)
 	var index := int(family[1]) - 1
 	var trees := TreeRecipes.new(palette, hash(String(asset_name)))

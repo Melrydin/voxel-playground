@@ -60,7 +60,7 @@ static func _shingle_id(context: HallContext, ridge: int, cross: int, spec: Roof
 
 
 static func _add_moss(context: HallContext, top: Vector3i) -> void:
-	var threshold := 1.0 - context.params.moss_density
+	var threshold := 1.0 - context.moss_density
 	var value := (context.moss_noise.get_noise_2d(top.x, top.z) + 1.0) * 0.5
 	if value <= threshold:
 		return

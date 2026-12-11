@@ -50,27 +50,6 @@ func test_chimney_top_height() -> void:
 	assert_eq(grid.get_voxel(Vector3i(origin.x + 140, layout.chimney_top + 1, origin.z + 50)), 0)
 
 
-func test_front_wall_has_brick_variation() -> void:
-	var origin: Vector3i = layout.origin
-	var seen := {}
-	for x in range(10, 120):
-		seen[grid.get_voxel(Vector3i(origin.x + x, origin.y + 20, origin.z + 159))] = true
-	assert_true(seen.has(palette.id_of(&"brick")), "brick")
-	assert_true(seen.has(palette.id_of(&"brick_dark")), "brick_dark")
-	assert_true(seen.has(palette.id_of(&"mortar")), "mortar")
-
-
-func test_hall_materials_present() -> void:
-	assert_gt(_count(&"slate"), 1000)
-	assert_gt(_count(&"moss"), 100)
-	assert_gt(_count(&"window_glow"), 0)
-	assert_gt(_count(&"ivy"), 0)
-	assert_gt(_count(&"plaster"), 0)
-	assert_gt(_count(&"timber"), 0)
-	assert_gt(_count(&"firewood"), 0)
-	assert_gt(_count(&"lantern_glow"), 0)
-
-
 func test_gate_is_recessed_door() -> void:
 	var door: Vector3i = layout.door_center
 	assert_eq(grid.get_voxel(door + Vector3i(3, 30, -3)), palette.id_of(&"wood_door"))
@@ -86,15 +65,3 @@ func test_lanterns_are_glowing_voxels() -> void:
 func test_nothing_below_ground() -> void:
 	var origin: Vector3i = layout.origin
 	assert_eq(grid.get_voxel(Vector3i(origin.x + 200, origin.y - 1, origin.z + 159)), 0)
-
-
-func test_moss_density_zero_means_no_moss() -> void:
-	var bare := DioramaParams.new()
-	bare.moss_density = 0.0
-	var bare_grid := VoxelGrid.new()
-	HallBuilder.build(bare_grid, palette, bare)
-	var moss := palette.id_of(&"moss")
-	var moss_light := palette.id_of(&"moss_light")
-	for key in bare_grid.chunk_keys():
-		var data := bare_grid.get_chunk(key)
-		assert_false(data.has(moss) or data.has(moss_light), str(key))

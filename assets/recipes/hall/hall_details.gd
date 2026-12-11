@@ -39,7 +39,7 @@ static func _build_woodpile(context: HallContext, x_range: Vector2i, z_range: Ve
 
 ## Vines climbing a brick wall from the plinth, one voxel in front of it; they stop at openings.
 static func grow_ivy(context: HallContext, frame: WallFrame, length: int) -> void:
-	var starts := roundi(length * context.params.ivy_density * 0.05)
+	var starts := roundi(length * context.ivy_density * 0.05)
 	for i in starts:
 		var along := context.rng.randi_range(4, length - 5)
 		var height := context.rng.randi_range(30, 90)
