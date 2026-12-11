@@ -81,7 +81,9 @@ func _emit(
 	var id := cell >> 2
 	var color := context.palette.linear[id]
 	var target := context.emissive
-	if context.palette.emissive[id] == 0:
+	if context.palette.liquid[id] != 0:
+		target = context.water
+	elif context.palette.emissive[id] == 0:
 		target = context.opaque
 		color *= context.faces.shades[face] * context.faces.ao_curve[cell & 3]
 		color.a = 1.0

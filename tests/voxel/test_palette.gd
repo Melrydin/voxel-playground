@@ -61,3 +61,11 @@ func test_default_palette_has_summer_colours() -> void:
 		assert_true(palette.has(material_name), str(material_name))
 	var meadow := palette.get_def(palette.id_of(&"meadow_mid")).color
 	assert_gt(meadow.g - meadow.r, 0.12, "the meadow reads green, not yellow")
+
+
+func test_water_is_liquid() -> void:
+	var palette := DefaultPalette.build()
+	for material_name: StringName in [&"water", &"water_deep"]:
+		assert_true(palette.get_def(palette.id_of(material_name)).liquid, str(material_name))
+	assert_false(palette.get_def(palette.id_of(&"river_stone")).liquid)
+	assert_false(palette.get_def(palette.id_of(&"brick")).liquid)

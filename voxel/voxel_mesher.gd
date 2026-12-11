@@ -61,17 +61,20 @@ class PaletteTable:
 	var variations := PackedFloat32Array()
 	var emissive := PackedByteArray()
 	var hidden := PackedByteArray()
+	var liquid := PackedByteArray()
 
 	func _init(palette: VoxelPalette) -> void:
 		linear.append(Color.BLACK)
 		variations.append(0.0)
 		emissive.append(0)
 		hidden.append(0)
+		liquid.append(0)
 		for definition in palette.materials:
 			linear.append(definition.color.srgb_to_linear())
 			variations.append(definition.variation)
 			emissive.append(int(definition.emissive))
 			hidden.append(int(definition.hidden))
+			liquid.append(int(definition.liquid))
 
 
 class SurfaceBuilder:
@@ -141,6 +144,7 @@ class ChunkContext:
 	var voxel_size: float
 	var opaque := SurfaceBuilder.new()
 	var emissive := SurfaceBuilder.new()
+	var water := SurfaceBuilder.new()
 	var greedy := GreedyFaces.new()
 
 
@@ -159,16 +163,21 @@ static func build_chunk_arrays(
 		context.greedy.flush(context)
 	return {
 		"opaque": _scaled(context.opaque, voxel_size),
-		"emissive": _scaled(context.emissive, voxel_size)
+		"emissive": _scaled(context.emissive, voxel_size),
+		"water": _scaled(context.water, voxel_size)
 	}
 
 
 static func build_mesh(
-	arrays: Dictionary, opaque_material: Material, emissive_material: Material
+	arrays: Dictionary,
+	opaque_material: Material,
+	emissive_material: Material,
+	water_material: Material = null
 ) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	_add_surface(mesh, arrays.opaque, opaque_material, &"opaque")
 	_add_surface(mesh, arrays.emissive, emissive_material, &"emissive")
+	_add_surface(mesh, arrays.get("water", []), water_material, &"water")
 	if mesh.get_surface_count() == 0:
 		return null
 	return mesh
@@ -178,10 +187,14 @@ static func build_mesh(
 static func merge_arrays(parts: Array[Dictionary], offsets: PackedVector3Array) -> Dictionary:
 	var opaque := SurfaceBuilder.new()
 	var emissive := SurfaceBuilder.new()
+	var water := SurfaceBuilder.new()
 	for index in parts.size():
 		_append_surface(opaque, parts[index].opaque, offsets[index])
 		_append_surface(emissive, parts[index].emissive, offsets[index])
-	return {"opaque": opaque.to_arrays(), "emissive": emissive.to_arrays()}
+		_append_surface(water, parts[index].get("water", []), offsets[index])
+	return {
+		"opaque": opaque.to_arrays(), "emissive": emissive.to_arrays(), "water": water.to_arrays()
+	}
 
 
 static func _append_surface(target: SurfaceBuilder, arrays: Array, offset: Vector3) -> void:
@@ -309,12 +322,12 @@ static func _mesh_chunk(context: ChunkContext, chunk: PackedByteArray) -> void:
 					_emit_voxel(context, Vector3i(x, y, z), c, id)
 
 
-## Faces with one AO level at all four corners (and every glowing face) go to the greedy
-## masks; only faces with uneven AO are drawn on their own.
+## Faces with one AO level at all four corners (and every glowing or water face) go to the
+## greedy masks; only faces with uneven AO are drawn on their own.
 static func _emit_voxel(context: ChunkContext, local: Vector3i, center: int, id: int) -> void:
 	var padded := context.padded
 	var faces := context.faces
-	var glows := context.palette.emissive[id] != 0
+	var glows := context.palette.emissive[id] != 0 or context.palette.liquid[id] != 0
 	for face in 6:
 		if padded[center + faces.normal_offsets[face]] != 0:
 			continue

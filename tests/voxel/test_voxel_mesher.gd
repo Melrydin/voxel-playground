@@ -240,3 +240,43 @@ func test_emissive_faces_merge_too() -> void:
 	var grid := VoxelGrid.new()
 	grid.fill_box(Vector3i(1, 1, 1), Vector3i(4, 1, 1), palette.id_of(&"window_glow"))
 	assert_eq(_count_faces(_mesh(grid).emissive), 6)
+
+
+## Water is drawn by its own shader, so it needs its own surface.
+func test_liquid_goes_to_water_surface() -> void:
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i.ONE, palette.id_of(&"water"))
+	var arrays := _mesh(grid)
+	assert_true(arrays.opaque.is_empty())
+	assert_eq(_count_faces(arrays.water), 6)
+
+
+## The water is opaque: river beds and banks under it would only cost triangles.
+func test_no_face_between_water_and_ground() -> void:
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i(1, 1, 1), palette.id_of(&"dirt"))
+	grid.set_voxel(Vector3i(1, 2, 1), palette.id_of(&"water"))
+	var arrays := _mesh(grid)
+	assert_eq(_count_faces(arrays.opaque), 5, "the dirt top under the water is not drawn")
+	assert_eq(_count_faces(arrays.water), 5, "nor the water bottom on the dirt")
+
+
+## A river crosses many chunks; at a border there must be neither a seam face nor a gap.
+func test_water_faces_across_chunk_border_merge() -> void:
+	var grid := VoxelGrid.new()
+	grid.fill_box(Vector3i(20, 1, 1), Vector3i(43, 1, 4), palette.id_of(&"water"))
+	var left := _mesh(grid, Vector3i(0, 0, 0))
+	var right := _mesh(grid, Vector3i(1, 0, 0))
+	assert_eq(_quads_facing(left.water, Vector3.UP).size(), 1)
+	assert_eq(_quads_facing(right.water, Vector3.UP).size(), 1)
+	assert_eq(_quads_facing(left.water, Vector3.RIGHT).size(), 0, "no face at x = 31/32")
+	assert_eq(_quads_facing(right.water, Vector3.LEFT).size(), 0, "no face at x = 32/31")
+
+
+func test_build_mesh_names_water_surface() -> void:
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i.ONE, palette.id_of(&"water"))
+	grid.set_voxel(Vector3i(5, 5, 5), palette.id_of(&"brick"))
+	var mesh := VoxelMesher.build_mesh(_mesh(grid), null, null)
+	assert_eq(mesh.get_surface_count(), 2)
+	assert_eq(mesh.surface_get_name(1), "water")

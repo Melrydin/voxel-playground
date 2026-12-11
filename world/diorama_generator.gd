@@ -40,6 +40,7 @@ var _opaque_material: ShaderMaterial
 var _emissive_material: ShaderMaterial
 var _lod_opaque_material: ShaderMaterial
 var _lod_emissive_material: ShaderMaterial
+var _water_material: ShaderMaterial
 
 
 ## The three node layers of asset instances: full meshes near the camera, the copies that cast
@@ -159,6 +160,7 @@ func _ensure_materials() -> void:
 	_emissive_material = make_material(WINDOW_EMISSION, params.voxel_size)
 	_lod_opaque_material = make_material(0.0, params.voxel_size * 2.0)
 	_lod_emissive_material = make_material(WINDOW_EMISSION, params.voxel_size * 2.0)
+	_water_material = make_material(0.0, params.voxel_size)
 
 
 static func make_material(emission_energy: float, voxel_size: float) -> ShaderMaterial:
@@ -225,11 +227,19 @@ func _spawn_chunks(meshes: Dictionary[Vector3i, ArrayMesh]) -> void:
 		instance.mesh = meshes[key]
 		instance.position = Vector3(key) * chunk_length
 		for surface in instance.mesh.get_surface_count():
-			var is_glow: bool = instance.mesh.surface_get_name(surface) == "emissive"
 			instance.set_surface_override_material(
-				surface, _emissive_material if is_glow else _opaque_material
+				surface, _surface_material(instance.mesh.surface_get_name(surface))
 			)
 		container.add_child(instance)
+
+
+func _surface_material(surface_name: String) -> ShaderMaterial:
+	match surface_name:
+		"emissive":
+			return _emissive_material
+		"water":
+			return _water_material
+	return _opaque_material
 
 
 ## One MultiMesh per asset and tile, holding every placement of that asset in the tile;
