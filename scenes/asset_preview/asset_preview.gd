@@ -1,6 +1,6 @@
 extends Node3D
 ## Shows one voxel asset on a small meadow plate in the world's lighting:
-##   <GODOT> --path <PROJ> res://scenes/asset_preview.tscn -- --asset=<name>
+##   <GODOT> --path <PROJ> res://scenes/asset_preview/asset_preview.tscn -- --asset=<name>
 ##       [--screenshot=<png>] [--yaw=<deg>] [--pitch=<deg>]
 
 const PLATE_HALF := 120

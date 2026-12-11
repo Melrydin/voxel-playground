@@ -3,7 +3,7 @@ extends GutTest
 
 
 func test_sun_is_low_and_warm() -> void:
-	var lighting := (load("res://scenes/lighting.tscn") as PackedScene).instantiate()
+	var lighting := (load("res://scenes/shared/lighting.tscn") as PackedScene).instantiate()
 	add_child_autofree(lighting)
 	var sun := lighting.get_node("Sun") as DirectionalLight3D
 	assert_between(sun.rotation_degrees.x, -42.0, -28.0)
