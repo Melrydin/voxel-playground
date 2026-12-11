@@ -14,7 +14,11 @@ extends Resource
 @export_range(0.0, 1.0) var ivy_density: float = 0.4
 @export var deciduous_count: int = 14
 @export var pine_count: int = 40
-@export var bush_count: int = 40
+@export var bush_count: int = 30
+@export var pine_spacing: int = 38
+@export var birch_count: int = 2
+## How far the forest edge wanders, as a fraction of the island size.
+@export_range(0.0, 0.5) var forest_edge_noise: float = 0.15
 
 
 func cache_key() -> String:
