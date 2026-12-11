@@ -120,3 +120,13 @@ func test_every_lod_file_is_in_the_catalog() -> void:
 	assert_eq(files.size(), known.size(), "one lod copy per asset")
 	for file in files:
 		assert_has(known, StringName(file.get_basename()), file)
+
+
+## The mesher spans several scripts (greedy face merging lives in its own file); a change to
+## any of them must rebuild the cached asset meshes.
+func test_cache_key_covers_every_voxel_script() -> void:
+	var expected := PackedStringArray()
+	for file in DirAccess.get_files_at("res://voxel"):
+		if file.ends_with(".gd"):
+			expected.append("res://voxel".path_join(file))
+	assert_eq(AssetLibrary.code_sources(), expected)

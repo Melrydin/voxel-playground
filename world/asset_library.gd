@@ -11,6 +11,7 @@ const LOD_SUBFOLDER := "lod"
 const LOD_FOLDER := ASSET_FOLDER + "/" + LOD_SUBFOLDER
 ## MeshCache keeps one key per root, so the copies need a root of their own.
 const LOD_CACHE_SUFFIX := "_lod"
+const VOXEL_CODE_FOLDER := "res://voxel"
 
 
 static func load_folder(
@@ -48,7 +49,7 @@ static func load_meshes(
 	return meshes
 
 
-## Covers file contents, mesher code, voxel size and palette colours: all four end up in the
+## Covers file contents, the voxel code, voxel size and palette colours: all four end up in the
 ## baked vertex colours or positions.
 static func cache_key(
 	folder: String, voxel_size: float, assets: Dictionary[StringName, VoxelAsset]
@@ -58,11 +59,21 @@ static func cache_key(
 	for file in _asset_files(folder):
 		hashing.update(file.to_utf8_buffer())
 		hashing.update(FileAccess.get_file_as_bytes(folder.path_join(file)))
-	hashing.update((load("res://voxel/voxel_mesher.gd") as GDScript).source_code.to_utf8_buffer())
+	for path in code_sources():
+		hashing.update((load(path) as GDScript).source_code.to_utf8_buffer())
 	hashing.update(var_to_bytes(voxel_size))
 	for asset_name in assets:
 		_hash_palette(hashing, assets[asset_name].palette)
 	return hashing.finish().hex_encode()
+
+
+## Every script in voxel/: the mesher spreads over several files (greedy merging, tables).
+static func code_sources() -> PackedStringArray:
+	var paths := PackedStringArray()
+	for file in DirAccess.get_files_at(VOXEL_CODE_FOLDER):
+		if file.ends_with(".gd"):
+			paths.append(VOXEL_CODE_FOLDER.path_join(file))
+	return paths
 
 
 static func _hash_palette(hashing: HashingContext, palette: VoxelPalette) -> void:
