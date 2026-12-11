@@ -1,8 +1,8 @@
 @tool
 class_name DioramaGenerator
 extends Node3D
-## Builds the whole diorama: the terrain as chunk meshes from the voxel grid, and the voxel
-## assets (cabin, trees, bushes) placed as instances. Generated children have no owner, so
+## Builds a whole world from its WorldParams: the terrain as chunk meshes from the voxel grid,
+## and the voxel assets (cabin, trees, bushes) placed as instances. Generated children have no owner, so
 ## they are never saved into the scene.
 
 signal generated(stats: Dictionary)
@@ -12,7 +12,6 @@ const WINDOW_EMISSION := 3.0
 ## From the cabin pivot to the ground in front of its door (CabinRecipe.DOOR_CENTER, front
 ## wall plus step); the footpath starts there.
 const CABIN_DOOR_OFFSET := Vector3i(-12, 0, 35)
-const PATH_WIDTH := 12
 ## Folders whose scripts shape the meshes; their source is part of the cache key.
 ## Recipes are not listed: they reach the world only through the asset files, which are in
 ## the key on their own.
@@ -29,7 +28,7 @@ const OWN_SHADOW_ASSETS: Array[StringName] = [&"cabin"]
 ## Metres of hysteresis at lod_distance, so a tile on the line does not flip every frame.
 const LOD_RANGE_MARGIN := 1.0
 
-@export var params: DioramaParams
+@export var params: WorldParams
 @export var use_cache: bool = true
 @export var asset_folder: String = AssetLibrary.ASSET_FOLDER
 @export var asset_cache_root: String = AssetLibrary.CACHE_ROOT
@@ -54,11 +53,10 @@ class AssetLayers:
 ## Everything the terrain and the asset instances are derived from.
 class WorldPlan:
 	var palette: VoxelPalette
-	var layout: WorldLayout
+	var blueprint: WorldBlueprint
 	var assets: Dictionary[StringName, VoxelAsset]
 	var placements: Array[AssetPlacement]
 	var asset_key: String
-	var path_rect: Rect2i
 
 
 func _ready() -> void:
@@ -102,33 +100,32 @@ static func code_sources() -> PackedStringArray:
 
 ## The asset key belongs in it too: asset sizes move the placements, and those shape the
 ## terrain (needle spots, the footpath).
-static func cache_key_for(diorama: DioramaParams, asset_key: String) -> String:
+static func cache_key_for(world: WorldParams, asset_key: String) -> String:
 	var sources := asset_key
 	for path in code_sources():
 		sources += (load(path) as GDScript).source_code
-	return "%s_%x" % [diorama.cache_key(), hash(sources)]
+	return "%s_%x" % [world.cache_key(), hash(sources)]
 
 
-static func plan_world(diorama: DioramaParams, folder: String) -> WorldPlan:
+static func plan_world(world: WorldParams, folder: String) -> WorldPlan:
 	var plan := WorldPlan.new()
 	plan.palette = DefaultPalette.build()
-	plan.layout = WorldLayout.new(diorama)
+	plan.blueprint = world.create_blueprint()
 	plan.assets = AssetLibrary.load_folder(folder, plan.palette)
 	var footprints: Dictionary[StringName, int] = {}
 	for asset_name in plan.assets:
 		footprints[asset_name] = AssetPlacer.footprint_of(plan.assets[asset_name])
-	plan.placements = AssetPlacer.place(diorama, plan.layout, footprints)
-	plan.asset_key = AssetLibrary.cache_key(folder, diorama.voxel_size, plan.assets)
-	var door := plan.layout.cabin_position() + CABIN_DOOR_OFFSET
-	var length := diorama.island_size - door.z
-	plan.path_rect = Rect2i(door.x - PATH_WIDTH / 2, door.z, PATH_WIDTH, length)
+	plan.placements = plan.blueprint.place_assets(footprints)
+	plan.asset_key = AssetLibrary.cache_key(folder, world.voxel_size, plan.assets)
 	return plan
 
 
 func _load_or_build(
 	force: bool, stats: Dictionary, plan: WorldPlan
 ) -> Dictionary[Vector3i, ArrayMesh]:
-	var cache := MeshCache.new(cache_key_for(params, plan.asset_key))
+	var cache := MeshCache.new(
+		cache_key_for(params, plan.asset_key), MeshCache.root + params.cache_suffix()
+	)
 	if use_cache and not force and cache.has_all():
 		var cached := cache.load_all()
 		if not cached.is_empty():
@@ -183,9 +180,9 @@ func _build_meshes(stats: Dictionary, plan: WorldPlan) -> Dictionary[Vector3i, A
 	return meshes
 
 
-static func build_grid(diorama: DioramaParams, plan: WorldPlan) -> VoxelGrid:
+static func build_grid(_world: WorldParams, plan: WorldPlan) -> VoxelGrid:
 	var grid := VoxelGrid.new()
-	TerrainBuilder.build(grid, plan.palette, diorama, plan.layout, plan.placements, plan.path_rect)
+	plan.blueprint.build_terrain(grid, plan.palette, plan.placements)
 	return grid
 
 

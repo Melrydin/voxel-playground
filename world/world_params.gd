@@ -1,0 +1,40 @@
+@tool
+class_name WorldParams
+extends Resource
+## The knobs every world shares; each world type adds its own and says how it is built.
+## All sizes are in voxels; voxel_size only scales the display.
+
+@export var world_seed: int = 1
+@export var voxel_size: float = 0.05
+@export var ground_y: int = 40
+@export_range(0.0, 1.0) var grass_tuft_density: float = 0.04
+@export_range(0.0, 1.0) var flower_density: float = 0.004
+## Asset instances are grouped into square tiles of this many voxels, so the camera can skip
+## tiles outside the view and swap far tiles to the half-resolution copies.
+@export var asset_tile_size: int = 240
+## Metres from the camera beyond which a tile shows the half-resolution copies.
+@export var lod_distance: float = 70.0
+## Metres the crown of a 5 m tree sways in the wind; 0 keeps every asset still.
+@export var wind_sway: float = 0.0
+
+
+## Voxels along one side of the square world.
+func world_size() -> int:
+	return 0
+
+
+func create_blueprint() -> WorldBlueprint:
+	return null
+
+
+## Appended to the terrain cache root, so each world type keeps its own cache.
+func cache_suffix() -> String:
+	return ""
+
+
+func cache_key() -> String:
+	var values := {"world": cache_suffix()}
+	for property in get_property_list():
+		if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			values[property.name] = get(property.name)
+	return "%x" % hash(var_to_str(values))

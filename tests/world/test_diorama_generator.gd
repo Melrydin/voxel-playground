@@ -169,6 +169,25 @@ func test_code_sources_cover_all_voxel_and_world_scripts() -> void:
 				assert_has(sources, path)
 
 
+## Each world keeps its own cache root: MeshCache keeps only the newest key per root, so a
+## shared root would rebuild the overworld (minutes) after every look at the diorama.
+func test_two_worlds_keep_their_own_terrain_cache() -> void:
+	MeshCache.clear_all()
+	var params := _small()
+	add_child_autofree(_generator(params, true))
+	var other: WorldParams = preload("res://tests/world/test_world_blueprint.gd").SlabParams.new()
+	var slab := DioramaGenerator.new()
+	slab.params = other
+	slab.asset_cache_root = ASSET_CACHE
+	add_child_autofree(slab)
+	var again := _generator(params, true)
+	watch_signals(again)
+	add_child_autofree(again)
+	assert_true(get_signal_parameters(again, "generated")[0].from_cache)
+	MeshCache.clear_all()
+	MeshCache.clear_all(MeshCache.root + other.cache_suffix())
+
+
 ## A cache folder with a chunk missing must rebuild, not show a hole forever.
 func test_incomplete_cache_rebuilds() -> void:
 	var params := _small()

@@ -19,7 +19,7 @@ const FLOWERS: Array[StringName] = [
 
 class TerrainContext:
 	var grid: VoxelGrid
-	var params: DioramaParams
+	var params: WorldParams
 	var layout: WorldLayout
 	var path_rect: Rect2i
 	var rng := RandomNumberGenerator.new()
@@ -37,7 +37,7 @@ static func build(
 	placements: Array[AssetPlacement],
 	path_rect: Rect2i
 ) -> void:
-	var context := _make_context(grid, palette, params, path_rect)
+	var context := make_context(grid, palette, params, path_rect)
 	context.layout = layout
 	for z in params.island_size:
 		for x in params.island_size:
@@ -48,8 +48,8 @@ static func build(
 			_add_needle_spot(context, placement.position)
 
 
-static func _make_context(
-	grid: VoxelGrid, palette: VoxelPalette, params: DioramaParams, path_rect: Rect2i
+static func make_context(
+	grid: VoxelGrid, palette: VoxelPalette, params: WorldParams, path_rect := Rect2i()
 ) -> TerrainContext:
 	var context := TerrainContext.new()
 	context.grid = grid
@@ -81,12 +81,12 @@ static func _build_column(context: TerrainContext, x: int, z: int) -> void:
 	var strength := context.layout.forest_strength(x, z)
 	var edge_mix := inverse_lerp(EDGE_BAND.x, EDGE_BAND.y, strength)
 	if context.rng.randf() < edge_mix:
-		_build_forest_column(context, x, z)
+		build_forest_column(context, x, z)
 	else:
-		_build_meadow_column(context, x, z)
+		build_meadow_column(context, x, z)
 
 
-static func _build_meadow_column(context: TerrainContext, x: int, z: int) -> void:
+static func build_meadow_column(context: TerrainContext, x: int, z: int) -> void:
 	var top := context.params.ground_y - 1
 	context.grid.set_voxel(Vector3i(x, top, z), _meadow_id(context, x, z))
 	context.grid.set_voxel(Vector3i(x, top - 1, z), context.ids[&"meadow_dark"])
@@ -94,7 +94,7 @@ static func _build_meadow_column(context: TerrainContext, x: int, z: int) -> voi
 
 
 ## Patches of bright undergrowth on dark earth; ferns grow out of the undergrowth.
-static func _build_forest_column(context: TerrainContext, x: int, z: int) -> void:
+static func build_forest_column(context: TerrainContext, x: int, z: int) -> void:
 	var top := context.params.ground_y - 1
 	var value := (
 		context.patches.get_noise_2d(x * 4, z * 4) + context.speckle.get_noise_2d(x, z) * 0.3
@@ -146,7 +146,7 @@ static func _maybe_add_plant(context: TerrainContext, base: Vector3i) -> void:
 static func _add_needle_spot(context: TerrainContext, foot: Vector3i) -> void:
 	var top := context.params.ground_y - 1
 	var radius := NEEDLE_SPOT_RADIUS
-	var size := context.params.island_size
+	var size := context.params.world_size()
 	for z in range(maxi(foot.z - radius, 0), mini(foot.z + radius + 1, size)):
 		for x in range(maxi(foot.x - radius, 0), mini(foot.x + radius + 1, size)):
 			if Vector2(x - foot.x, z - foot.z).length() > radius:
@@ -158,8 +158,8 @@ static func _add_needle_spot(context: TerrainContext, foot: Vector3i) -> void:
 
 
 static func _build_side_walls(context: TerrainContext) -> void:
-	var size := context.params.island_size
-	var thickness := context.params.edge_thickness
+	var size := context.params.world_size()
+	var thickness := (context.params as DioramaParams).edge_thickness
 	for depth in thickness:
 		for along in size:
 			_build_wall_column(context, along, depth)
