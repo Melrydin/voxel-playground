@@ -18,7 +18,7 @@ func after_each() -> void:
 
 func test_empty_result_is_not_cached() -> void:
 	var cache := MeshCache.new("empty_test")
-	var nothing: Dictionary[Vector3i, ArrayMesh] = {}
+	var nothing: Dictionary[String, ArrayMesh] = {}
 	cache.save_all(nothing)
 	assert_false(cache.has_all())
 
@@ -27,10 +27,10 @@ func test_saved_meshes_load_back() -> void:
 	var cache := MeshCache.new("roundtrip_test")
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _triangle())
-	var meshes: Dictionary[Vector3i, ArrayMesh] = {Vector3i(-1, 2, 3): mesh}
+	var meshes: Dictionary[String, ArrayMesh] = {"chunk_-1_2_3": mesh}
 	cache.save_all(meshes)
 	assert_true(cache.has_all())
-	assert_eq(cache.load_all().keys(), [Vector3i(-1, 2, 3)])
+	assert_eq(cache.load_all().keys(), ["chunk_-1_2_3"])
 
 
 func _triangle() -> Array:
@@ -57,14 +57,29 @@ func test_saving_removes_older_cache_folders() -> void:
 func test_missing_chunk_file_is_a_cache_miss() -> void:
 	var cache := MeshCache.new("broken_key")
 	var meshes := _one_mesh()
-	meshes[Vector3i(1, 1, 1)] = meshes[Vector3i(-1, 2, 3)]
+	meshes["chunk_1_1_1"] = meshes["chunk_-1_2_3"]
 	cache.save_all(meshes)
 	DirAccess.remove_absolute(MeshCache.root.path_join("broken_key").path_join("chunk_1_1_1.res"))
 	assert_true(cache.load_all().is_empty())
 
 
-func _one_mesh() -> Dictionary[Vector3i, ArrayMesh]:
+func _one_mesh() -> Dictionary[String, ArrayMesh]:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _triangle())
-	var meshes: Dictionary[Vector3i, ArrayMesh] = {Vector3i(-1, 2, 3): mesh}
+	var meshes: Dictionary[String, ArrayMesh] = {"chunk_-1_2_3": mesh}
 	return meshes
+
+
+## Asset meshes live in their own root; saving the world cache must not delete them.
+func test_two_roots_do_not_remove_each_other() -> void:
+	var other_root := "user://voxel_cache_test_other"
+	var assets := MeshCache.new("asset_key", other_root)
+	assets.save_all(_one_mesh())
+	MeshCache.new("world_key").save_all(_one_mesh())
+	assert_true(assets.has_all())
+	assert_eq(assets.load_all().size(), 1)
+	MeshCache.clear_all(other_root)
+
+
+func test_name_and_key_convert_both_ways() -> void:
+	assert_eq(MeshCache.key_from_name(MeshCache.chunk_name(Vector3i(-4, 0, 7))), Vector3i(-4, 0, 7))

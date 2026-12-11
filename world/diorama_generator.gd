@@ -67,11 +67,27 @@ func _load_or_build(force: bool, stats: Dictionary) -> Dictionary[Vector3i, Arra
 		var cached := cache.load_all()
 		if not cached.is_empty():
 			stats.from_cache = true
-			return cached
+			return _by_chunk_key(cached)
 	var meshes := _build_meshes(stats)
 	if use_cache:
-		cache.save_all(meshes)
+		cache.save_all(_by_chunk_name(meshes))
 	return meshes
+
+
+static func _by_chunk_key(named: Dictionary[String, ArrayMesh]) -> Dictionary[Vector3i, ArrayMesh]:
+	var meshes: Dictionary[Vector3i, ArrayMesh] = {}
+	for chunk_name in named:
+		meshes[MeshCache.key_from_name(chunk_name)] = named[chunk_name]
+	return meshes
+
+
+static func _by_chunk_name(
+	meshes: Dictionary[Vector3i, ArrayMesh]
+) -> Dictionary[String, ArrayMesh]:
+	var named: Dictionary[String, ArrayMesh] = {}
+	for key in meshes:
+		named[MeshCache.chunk_name(key)] = meshes[key]
+	return named
 
 
 func _ensure_materials() -> void:
