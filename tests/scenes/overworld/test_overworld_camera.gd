@@ -39,3 +39,36 @@ func test_distance_range_is_its_own() -> void:
 	assert_eq(camera.distance, 60.0)
 	camera.set_distance(1.0)
 	assert_eq(camera.distance, 18.0)
+
+
+## Tilted flat at the map edge the camera sat inside the edge mist and the whole picture went
+## grey. Every reachable camera position must stay outside the mist walls.
+func test_camera_never_enters_the_edge_mist() -> void:
+	var scene := (load("res://scenes/overworld/overworld.tscn") as PackedScene).instantiate()
+	var camera := scene.get_node("Camera") as OverworldCamera
+	var lighting := scene.get_node("Lighting")
+	var walls: Array[AABB] = []
+	for wall: FogVolume in lighting.find_children("EdgeMist*", "FogVolume", false, false):
+		walls.append(AABB(wall.position - wall.size / 2.0, wall.size))
+	assert_eq(walls.size(), 4)
+	var corners := [
+		camera.bounds.position,
+		camera.bounds.end,
+		Vector2(camera.bounds.position.x, camera.bounds.end.y)
+	]
+	for corner: Vector2 in corners:
+		for pitch in [camera.min_pitch, camera.max_pitch]:
+			for range_m in [
+				camera.min_distance,
+				(camera.min_distance + camera.max_distance) / 2.0,
+				camera.max_distance
+			]:
+				for yaw in range(0, 360, 30):
+					var target := Vector3(corner.x, camera.target.y, corner.y)
+					var origin := OrbitCamera.compute_transform(target, yaw, pitch, range_m).origin
+					for wall in walls:
+						assert_false(
+							wall.has_point(origin),
+							"pitch %s, distance %s, yaw %s at %s" % [pitch, range_m, yaw, corner]
+						)
+	scene.free()

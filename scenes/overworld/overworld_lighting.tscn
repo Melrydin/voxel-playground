@@ -79,23 +79,23 @@ size = Vector3(16, 1.8, 104)
 material = SubResource("FogMaterial_river")
 
 [node name="EdgeMistBack" type="FogVolume" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, 10, -12)
-size = Vector3(160, 24, 32)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, 5, -12)
+size = Vector3(160, 14, 32)
 material = SubResource("FogMaterial_edge")
 
 [node name="EdgeMistFront" type="FogVolume" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, 10, 112)
-size = Vector3(160, 24, 32)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, 5, 112)
+size = Vector3(160, 14, 32)
 material = SubResource("FogMaterial_edge")
 
 [node name="EdgeMistLeft" type="FogVolume" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 10, 50)
-size = Vector3(32, 24, 96)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 5, 50)
+size = Vector3(32, 14, 96)
 material = SubResource("FogMaterial_edge")
 
 [node name="EdgeMistRight" type="FogVolume" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 112, 10, 50)
-size = Vector3(32, 24, 96)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 112, 5, 50)
+size = Vector3(32, 14, 96)
 material = SubResource("FogMaterial_edge")
 
 [node name="EdgeGround" type="MeshInstance3D" parent="."]

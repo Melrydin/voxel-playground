@@ -22,6 +22,8 @@ const BLUR_AMOUNT := 0.06
 ## Blurs near and far like a miniature photo; the band follows the distance, so the target
 ## stays sharp whether the camera is close or far.
 @export var tilt_shift := false
+@export var min_pitch := MIN_PITCH
+@export var max_pitch := MAX_PITCH
 @export var min_distance := MIN_DIST
 @export var max_distance := MAX_DIST
 ## Ground rectangle (x, z in metres) the target stays in; an empty one leaves it free.
@@ -42,7 +44,7 @@ func _ready() -> void:
 
 
 func set_pitch(degrees: float) -> void:
-	pitch_deg = clampf(degrees, MIN_PITCH, MAX_PITCH)
+	pitch_deg = clampf(degrees, min_pitch, max_pitch)
 	_apply()
 
 
