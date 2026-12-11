@@ -51,10 +51,6 @@ func fill_box(corner_a: Vector3i, corner_b: Vector3i, id: int) -> void:
 				set_voxel(Vector3i(x, y, z), id)
 
 
-func fill_sphere(center: Vector3, radius: float, id: int, only_empty: bool = false) -> void:
-	fill_ellipsoid(center, Vector3(radius, radius, radius), id, only_empty)
-
-
 func fill_ellipsoid(center: Vector3, radii: Vector3, id: int, only_empty: bool = false) -> void:
 	var low := Vector3i((center - radii).floor())
 	var high := Vector3i((center + radii).ceil())

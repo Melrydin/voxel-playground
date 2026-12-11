@@ -35,7 +35,3 @@ func id(material_name: StringName) -> int:
 func cell_roll(a: int, b: int) -> int:
 	var bits := a * 73856093 ^ b * 19349663 ^ hall_seed * 83492791
 	return absi((bits ^ (bits >> 13)) * 1274126177 >> 7) % 100
-
-
-func set_local(position: Vector3i, material_name: StringName) -> void:
-	grid.set_voxel(origin + position, ids[material_name])

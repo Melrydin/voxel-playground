@@ -36,10 +36,10 @@ func test_fill_box_spans_chunks() -> void:
 	assert_eq(grid.chunk_keys().size(), 2)
 
 
-func test_fill_sphere_only_empty() -> void:
+func test_fill_ellipsoid_only_empty() -> void:
 	var grid := VoxelGrid.new()
 	grid.set_voxel(Vector3i.ZERO, 9)
-	grid.fill_sphere(Vector3.ZERO, 2.0, 1, true)
+	grid.fill_ellipsoid(Vector3.ZERO, Vector3(2.0, 2.0, 2.0), 1, true)
 	assert_eq(grid.get_voxel(Vector3i.ZERO), 9)
 	assert_eq(grid.get_voxel(Vector3i(1, 0, 0)), 1)
 

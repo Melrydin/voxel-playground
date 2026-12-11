@@ -29,7 +29,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var fps := Engine.get_frames_per_second()
 	var triangles := Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
-	_label.text = "%d FPS · %.1f M Dreiecke" % [fps, triangles / 1_000_000.0]
+	_label.text = "%d FPS · %.1f M triangles" % [fps, triangles / 1_000_000.0]
 	if _options.has("fps-report"):
 		_track_fps(delta, float(_options["fps-report"]))
 
