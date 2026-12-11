@@ -4,7 +4,7 @@ class_name AssetPlacer
 ## dense jittered grid of pines wherever the layout says forest, bushes along the edge.
 
 const PINES: Array[StringName] = [&"pine_1", &"pine_2", &"pine_3", &"pine_4", &"pine_5", &"pine_6"]
-const BIRCHES: Array[StringName] = [&"birch_autumn_1", &"birch_autumn_2"]
+const BIRCHES: Array[StringName] = [&"birch_1", &"birch_2"]
 const BUSHES: Array[StringName] = [&"bush_1", &"bush_2", &"bush_3"]
 const BIRCH_BESIDE_CABIN := Vector3i(-62, 0, -26)
 const MAX_ATTEMPTS := 200

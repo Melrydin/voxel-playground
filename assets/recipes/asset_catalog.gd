@@ -13,7 +13,7 @@ static func names() -> Array[StringName]:
 	for index in PINE_HEIGHTS.size():
 		result.append(StringName("pine_%d" % (index + 1)))
 	for index in BIRCH_HEIGHTS.size():
-		result.append(StringName("birch_autumn_%d" % (index + 1)))
+		result.append(StringName("birch_%d" % (index + 1)))
 	for index in BUSH_SIZES.size():
 		result.append(StringName("bush_%d" % (index + 1)))
 	result.append(&"cabin")
@@ -32,7 +32,7 @@ static func build(asset_name: StringName, palette: VoxelPalette) -> VoxelAsset:
 	match family[0]:
 		"pine":
 			trees.build_pine(PINE_HEIGHTS[index])
-		"birch_autumn":
+		"birch":
 			trees.build_birch(BIRCH_HEIGHTS[index])
 		"bush":
 			trees.build_bush(BUSH_SIZES[index])

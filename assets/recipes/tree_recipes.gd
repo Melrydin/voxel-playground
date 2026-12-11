@@ -2,7 +2,7 @@
 class_name TreeRecipes
 extends RefCounted
 ## Tree and bush variants in the style of ref1/ref5: slender green pines with separate
-## needle tufts, white birches with orange autumn tufts, round bushes. The pivot is
+## needle tufts, white birches with green tufts, round bushes. The pivot is
 ## the middle of the trunk foot on the ground (y = 0).
 
 const TRUNK_HALF := 2
@@ -54,21 +54,37 @@ static func pine_radius(y: int, bottom: int, top: int, radius: float) -> float:
 	return radius * pow(1.0 - along, 0.85)
 
 
+## ref5's summer birch: a white trunk with black marks on every side and green tufts that
+## hug the trunk.
 func build_birch(height: int) -> void:
 	_trunk(height, &"bark_birch")
-	for y in range(4, height, 9):
-		if rng.randf() < 0.5:
-			var side := Vector3i(rng.randi_range(-TRUNK_HALF, TRUNK_HALF - 1), y, -TRUNK_HALF)
-			grid.set_voxel(side, ids[&"bark"])
-	var tufts := rng.randi_range(9, 13)
+	var y := rng.randi_range(3, 8)
+	while y < height:
+		_birch_mark(y)
+		y += rng.randi_range(7, 11)
+	var tufts := rng.randi_range(8, 12)
 	for tuft in tufts:
-		var y := lerpf(height * 0.4, height + 4.0, float(tuft) / (tufts - 1))
+		var tuft_y := lerpf(height * 0.35, height + 3.0, float(tuft) / (tufts - 1))
 		var angle := tuft * 2.4 + rng.randf_range(-0.4, 0.4)
-		var out := rng.randf_range(5.0, 11.0)
-		var center := Vector3(cos(angle) * out, y, sin(angle) * out)
+		var out := rng.randf_range(3.0, 7.0)
+		var center := Vector3(cos(angle) * out, tuft_y, sin(angle) * out)
 		_clump(
-			center, rng.randf_range(6.0, 10.0), [&"birch_orange", &"birch_orange", &"birch_yellow"]
+			center,
+			rng.randf_range(4.0, 7.0),
+			[&"birch_leaves_dark", &"birch_leaves", &"birch_leaves_light"]
 		)
+
+
+## A short black stroke across one face of the trunk.
+func _birch_mark(y: int) -> void:
+	var width := rng.randi_range(2, 3)
+	var start := rng.randi_range(-TRUNK_HALF, TRUNK_HALF - width)
+	var face := [-TRUNK_HALF, TRUNK_HALF - 1][rng.randi_range(0, 1)] as int
+	var across_x := rng.randf() < 0.5
+	for step in width:
+		var along := start + step
+		var position := Vector3i(along, y, face) if across_x else Vector3i(face, y, along)
+		grid.set_voxel(position, ids[&"birch_mark"])
 
 
 func build_bush(size: float) -> void:

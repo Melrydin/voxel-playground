@@ -112,3 +112,11 @@ func test_cache_key_changes_with_palette_colours() -> void:
 	recoloured.get_def(recoloured.id_of(&"brick")).color = Color.WHITE
 	var assets := AssetLibrary.load_folder(FOLDER, recoloured)
 	assert_ne(AssetLibrary.cache_key(FOLDER, 0.05, assets), before)
+
+
+## A renamed asset leaves its old file behind; the game would still load and mesh it.
+func test_every_asset_file_is_in_the_catalog() -> void:
+	var known := AssetCatalog.names()
+	for file in DirAccess.get_files_at(AssetLibrary.ASSET_FOLDER):
+		if file.get_extension() == "vxa":
+			assert_has(known, StringName(file.get_basename()), file)

@@ -22,9 +22,7 @@ func _count(asset: VoxelAsset, material_name: StringName) -> int:
 
 
 func test_catalog_lists_tree_variants() -> void:
-	for asset_name in [
-		&"pine_1", &"pine_6", &"birch_autumn_1", &"birch_autumn_2", &"bush_1", &"bush_3"
-	]:
+	for asset_name in [&"pine_1", &"pine_6", &"birch_1", &"birch_2", &"bush_1", &"bush_3"]:
 		assert_true(AssetCatalog.names().has(asset_name), str(asset_name))
 
 
@@ -63,14 +61,15 @@ func test_pines_use_green_pine_colours() -> void:
 			assert_gt(_count(pine, material_name), 0, "pine_%d %s" % [index, material_name])
 
 
-func test_birches_are_white_with_orange_crowns() -> void:
-	for asset_name in [&"birch_autumn_1", &"birch_autumn_2"]:
+## ref5's summer birch: white trunk with black marks, green tufts close to the trunk.
+func test_birches_are_white_with_green_tufts_and_marks() -> void:
+	for asset_name in [&"birch_1", &"birch_2"]:
 		assert_gt(_count(built[asset_name], &"bark_birch"), 0)
-		assert_gt(_count(built[asset_name], &"birch_orange"), 0)
+		assert_gt(_count(built[asset_name], &"birch_leaves"), 0)
+		assert_gt(_count(built[asset_name], &"birch_mark"), 10)
+		assert_eq(_count(built[asset_name], &"birch_orange"), 0)
 
 
-## The summer pines trade dense clumps for separate tufts; fewer voxels mean fewer faces,
-## which keeps the forest inside the scene's triangle budget.
 func test_pines_got_lighter() -> void:
 	const PINE_6_BEFORE_SUMMER := 774265
 	assert_lt(built[&"pine_6"].grid.voxel_count(), PINE_6_BEFORE_SUMMER)
