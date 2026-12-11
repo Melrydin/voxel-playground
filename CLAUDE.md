@@ -25,7 +25,8 @@ Only what applies here is repeated below; Dungeon-Factory's architecture rules (
 Top-level folders are domains: `voxel/` (grid, palette, mesher, shader, `.vxa` reader and
 writer, `.gox` writer), `world/` (terrain, layout, placement, asset library, generator, cache), `assets/`
 (`recipes/` that build the voxel assets, the built `voxel/*.vxa` and `gox/*.gox`, all
-committed), `scenes/` (main scene, shared lighting, asset preview, camera), `core/` (`Log`),
+committed), `scenes/` (one folder per scene: `main/`, `asset_preview/`, and `shared/` for lighting,
+camera and command-line options), `core/` (`Log`),
 `tests/` (mirrors the structure), `tools/`, `addons/` (GUT, git-ignored).
 
 ## Commands
@@ -60,7 +61,7 @@ recipe or adding one to `AssetCatalog`, rebuild and commit the files:
 
 ```bash
 <GODOT> --headless --path <PROJ> -s tools/assets/build_assets.gd [-- --only=<name>]
-<GODOT> --path <PROJ> res://scenes/asset_preview.tscn -- --asset=<name> [--screenshot=/abs/path.png] [--yaw=..] [--pitch=..]
+<GODOT> --path <PROJ> res://scenes/asset_preview/asset_preview.tscn -- --asset=<name> [--screenshot=/abs/path.png] [--yaw=..] [--pitch=..]
 ```
 
 `.vxa` stores materials by name, so palette edits never break the files; adding or renaming a
