@@ -120,3 +120,11 @@ func test_every_asset_file_is_in_the_catalog() -> void:
 	for file in DirAccess.get_files_at(AssetLibrary.ASSET_FOLDER):
 		if file.get_extension() == "vxa":
 			assert_has(known, StringName(file.get_basename()), file)
+
+
+func test_every_lod_file_is_in_the_catalog() -> void:
+	var known := AssetCatalog.names()
+	var files := DirAccess.get_files_at(AssetLibrary.LOD_FOLDER)
+	assert_eq(files.size(), known.size(), "one lod copy per asset")
+	for file in files:
+		assert_has(known, StringName(file.get_basename()), file)

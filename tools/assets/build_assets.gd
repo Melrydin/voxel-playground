@@ -5,10 +5,12 @@ extends SceneTree
 
 const VXA_FOLDER := "res://assets/voxel"
 const GOX_FOLDER := "res://assets/gox"
+const LOD_FOLDER := "res://assets/voxel/lod"
 
 
 func _initialize() -> void:
 	var palette := DefaultPalette.build()
+	DirAccess.make_dir_recursive_absolute(LOD_FOLDER)
 	var only := _only_argument()
 	for asset_name in AssetCatalog.names():
 		if only.is_empty() or String(asset_name) == only:
@@ -26,12 +28,24 @@ func _only_argument() -> String:
 func _build_one(asset_name: StringName, palette: VoxelPalette) -> void:
 	var start := Time.get_ticks_msec()
 	var asset := AssetCatalog.build(asset_name, palette)
+	# The shadow copy is cut from the solid asset: a hollowed one would come out with holes.
+	var lod := VoxelDownsampler.downsample(asset)
+	VoxelHollower.hollow(lod.grid, palette)
 	VoxelHollower.hollow(asset.grid, palette)
+	var lod_error := VoxelAssetFile.save_file(lod, LOD_FOLDER.path_join(asset_name + ".vxa"))
 	var vxa_error := VoxelAssetFile.save_file(asset, VXA_FOLDER.path_join(asset_name + ".vxa"))
 	var gox_error := GoxWriter.save_file(asset, GOX_FOLDER.path_join(asset_name + ".gox"))
-	if vxa_error != OK or gox_error != OK:
+	if vxa_error != OK or gox_error != OK or lod_error != OK:
 		Log.error(
-			"%s: vxa %s, gox %s" % [asset_name, error_string(vxa_error), error_string(gox_error)],
+			(
+				"%s: vxa %s, gox %s, lod %s"
+				% [
+					asset_name,
+					error_string(vxa_error),
+					error_string(gox_error),
+					error_string(lod_error)
+				]
+			),
 			"Assets"
 		)
 		return

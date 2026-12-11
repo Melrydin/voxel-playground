@@ -7,6 +7,11 @@ class_name AssetLibrary
 const ASSET_FOLDER := "res://assets/voxel"
 const CACHE_ROOT := "user://voxel_cache_assets"
 const NAME_SEPARATOR := "__"
+## Half-resolution shadow copies of the assets, written by the build tool next to them.
+const LOD_SUBFOLDER := "lod"
+const LOD_FOLDER := ASSET_FOLDER + "/" + LOD_SUBFOLDER
+## MeshCache keeps one key per root, so the copies need a root of their own.
+const LOD_CACHE_SUFFIX := "_lod"
 
 
 static func load_folder(

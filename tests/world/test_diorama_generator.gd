@@ -10,6 +10,7 @@ func before_all() -> void:
 func after_all() -> void:
 	MeshCache.clear_all()
 	MeshCache.clear_all(ASSET_CACHE)
+	MeshCache.clear_all(ASSET_CACHE + AssetLibrary.LOD_CACHE_SUFFIX)
 	MeshCache.root = MeshCache.DEFAULT_ROOT
 
 
@@ -187,3 +188,27 @@ func test_unplaced_assets_get_no_instances() -> void:
 	for child in generator.get_node("Assets").get_children():
 		assert_false(String(child.name).begins_with("factory_hall"), child.name)
 		assert_gt((child as MultiMeshInstance3D).multimesh.instance_count, 0, child.name)
+
+
+## Shadows come from the half-resolution copies; the full meshes must not cast a second one.
+## Only the cabin keeps its own: its window frames are one voxel thin, a copy loses them.
+func test_assets_cast_shadows_through_lod() -> void:
+	var generator := _generator(_small(), false)
+	add_child_autofree(generator)
+	var shadow_instances := 0
+	for child in generator.get_node("AssetShadows").get_children():
+		var shadow := child as MultiMeshInstance3D
+		assert_eq(shadow.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+		shadow_instances += shadow.multimesh.instance_count
+	assert_gt(shadow_instances, 0)
+	for child in generator.get_node("Assets").get_children():
+		var full := child as MultiMeshInstance3D
+		var own_shadow := String(child.name).begins_with("cabin")
+		var expected := (
+			GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			if own_shadow
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		)
+		assert_eq(full.cast_shadow, expected, child.name)
+	for child in generator.get_node("AssetShadows").get_children():
+		assert_false(String(child.name).begins_with("cabin"), "the cabin needs no copy")

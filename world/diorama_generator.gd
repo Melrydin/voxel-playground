@@ -20,6 +20,12 @@ const CODE_FOLDERS: Array[String] = ["res://voxel", "res://world"]
 const CODE_EXCLUDED: Array[String] = ["mesh_cache.gd"]
 ## Each terrain chunk mesh carries its voxel count, so a cached start still knows it.
 const VOXEL_COUNT_META := &"voxel_count"
+const SHADOWS_ONLY := GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+const NO_SHADOW := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+const SHADOW_ON := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+## One voxel thin details (window frames) vanish from a half-resolution shadow copy; placed
+## once, these assets cast their own shadow for little cost.
+const OWN_SHADOW_ASSETS: Array[StringName] = [&"cabin"]
 
 @export var params: DioramaParams
 @export var use_cache: bool = true
@@ -219,29 +225,66 @@ func _spawn_chunks(meshes: Dictionary[Vector3i, ArrayMesh]) -> void:
 
 
 ## One MultiMesh per asset chunk mesh, holding every placement of that asset; assets without
-## a placement (the factory hall) are neither meshed nor loaded. Returns the triangles drawn
-## by all instances together.
+## a placement (the factory hall) are neither meshed nor loaded. The half-resolution copies
+## cast the shadows, so the full meshes do not. Returns the triangles drawn by all full
+## instances together.
 func _spawn_assets(plan: WorldPlan) -> int:
-	var container := _container("Assets")
 	var transforms := _transforms_by_asset(plan.placements)
-	var placed_assets: Dictionary[StringName, VoxelAsset] = {}
-	for asset_name in plan.assets:
-		if transforms.has(asset_name):
-			placed_assets[asset_name] = plan.assets[asset_name]
+	var placed := _only_placed(plan.assets, transforms)
+	var lod_folder := asset_folder.path_join(AssetLibrary.LOD_SUBFOLDER)
+	var lod_assets := _only_placed(AssetLibrary.load_folder(lod_folder, plan.palette), transforms)
+	for asset_name in OWN_SHADOW_ASSETS:
+		lod_assets.erase(asset_name)
 	var parts := AssetLibrary.load_meshes(
-		placed_assets,
+		placed,
 		params.voxel_size,
 		_opaque_material,
 		_emissive_material,
 		asset_folder,
 		asset_cache_root
 	)
+	var lod_parts := AssetLibrary.load_meshes(
+		lod_assets,
+		params.voxel_size * 2.0,
+		_opaque_material,
+		_emissive_material,
+		lod_folder,
+		asset_cache_root + AssetLibrary.LOD_CACHE_SUFFIX
+	)
+	_fill_multimeshes(_container("AssetShadows"), lod_parts, transforms, SHADOWS_ONLY)
+	var assets := _container("Assets")
+	var triangles := _fill_multimeshes(assets, parts, transforms, NO_SHADOW)
+	for instance in assets.get_children():
+		if not lod_parts.has(String(instance.name).rsplit("_", true, 1)[0]):
+			(instance as MultiMeshInstance3D).cast_shadow = SHADOW_ON
+	return triangles
+
+
+static func _only_placed(
+	assets: Dictionary[StringName, VoxelAsset], transforms: Dictionary[StringName, Array]
+) -> Dictionary[StringName, VoxelAsset]:
+	var placed: Dictionary[StringName, VoxelAsset] = {}
+	for asset_name in assets:
+		if transforms.has(asset_name):
+			placed[asset_name] = assets[asset_name]
+	return placed
+
+
+## Returns the triangles drawn by all instances together.
+static func _fill_multimeshes(
+	container: Node3D,
+	parts: Dictionary[StringName, Array],
+	transforms: Dictionary[StringName, Array],
+	shadow: GeometryInstance3D.ShadowCastingSetting
+) -> int:
 	var triangles := 0
 	for asset_name in parts:
 		var placed: Array = transforms.get(asset_name, [])
 		for index in parts[asset_name].size():
 			var part: Dictionary = parts[asset_name][index]
-			container.add_child(_multimesh_instance(part, placed, "%s_%d" % [asset_name, index]))
+			var instance := _multimesh_instance(part, placed, "%s_%d" % [asset_name, index])
+			instance.cast_shadow = shadow
+			container.add_child(instance)
 			triangles += _count_triangles({Vector3i.ZERO: part.mesh}) * placed.size()
 	return triangles
 
