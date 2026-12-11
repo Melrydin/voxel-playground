@@ -56,8 +56,8 @@ const ENTRIES: Array = [
 	[&"log", "a8622e", 0.10, 0.0],
 	[&"log_dark", "7a4422", 0.10, 0.0],
 	[&"log_end", "c98b4f", 0.08, 0.0],
-	[&"roof_shingle", "5a5466", 0.08, 0.0],
-	[&"roof_shingle_dark", "3f3b4a", 0.08, 0.0],
+	[&"roof_shingle", "6a6478", 0.08, 0.0],
+	[&"roof_shingle_dark", "4c4858", 0.08, 0.0],
 	[&"hidden", "000000", 0.0, 0.0, true],
 ]
 
