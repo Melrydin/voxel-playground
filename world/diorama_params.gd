@@ -11,7 +11,7 @@ extends Resource
 @export_range(0.0, 1.0) var grass_tuft_density: float = 0.04
 @export_range(0.0, 1.0) var flower_density: float = 0.004
 @export var bush_count: int = 30
-@export var pine_spacing: int = 38
+@export var pine_spacing: int = 41
 @export var birch_count: int = 2
 @export var oak_count: int = 6
 ## Asset instances are grouped into square tiles of this many voxels, so the camera can skip

@@ -50,8 +50,9 @@ func test_pines_only_in_forest() -> void:
 		)
 
 
+## Dense like ref1, but the pines are most of the frame's triangles: fewer than at spacing 38.
 func test_dense_forest() -> void:
-	assert_gte(_of_family("pine").size(), 150)
+	assert_between(_of_family("pine").size(), 150, 240)
 
 
 func test_birches_and_bushes_placed() -> void:
