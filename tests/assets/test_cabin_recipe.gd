@@ -2,6 +2,8 @@ extends GutTest
 ## The cabin is the centre piece of the ref1 world; these checks pin its size and the parts
 ## that make it read as a log cabin from far away.
 
+const STONES: Array[StringName] = [&"foundation_stone", &"foundation_stone_dark"]
+
 var palette: VoxelPalette
 var cabin: VoxelAsset
 var counts: Dictionary
@@ -17,6 +19,19 @@ func before_all() -> void:
 			counts[id] = counts.get(id, 0) + data.count(id)
 
 
+func _in_chimney(x: int, z: int) -> bool:
+	var offset := Vector2i(x, z) - CabinRoof.CHIMNEY
+	var half := CabinRoof.CHIMNEY_SIZE / 2
+	return offset.x >= -half and offset.x < half and offset.y >= -half and offset.y < half
+
+
+func _top_y(x: int, z: int) -> int:
+	for y in range(160, -1, -1):
+		if cabin.grid.get_voxel(Vector3i(x, y, z)) != 0:
+			return y
+	return -1
+
+
 func _count(material_name: StringName) -> int:
 	return counts.get(palette.id_of(material_name), 0)
 
@@ -25,7 +40,7 @@ func test_size() -> void:
 	var size := cabin.grid.bounds().size
 	assert_between(size.x, 70.0, 90.0)
 	assert_between(size.z, 55.0, 75.0)
-	assert_between(size.y, 60.0, 100.0)
+	assert_between(size.y, 70.0, 130.0)
 
 
 func test_stands_on_the_ground_around_the_pivot() -> void:
@@ -106,15 +121,13 @@ func test_roof_covers_the_walls() -> void:
 				if top != 0:
 					break
 			var material_name := palette.get_def(top).name
-			assert_true(
-				material_name in [&"roof_shingle", &"roof_shingle_dark", &"moss", &"moss_light"],
-				"%d,%d: %s" % [x, z, material_name]
-			)
+			var allowed := CabinRoof.ROOF_MATERIALS if not _in_chimney(x, z) else STONES
+			assert_has(allowed, material_name, "%d,%d" % [x, z])
 
 
 ## The top log's ends once poked through the roof overhang.
 func test_nothing_but_roof_above_the_eave_outside_the_walls() -> void:
-	var allowed := [&"roof_shingle", &"roof_shingle_dark", &"moss", &"moss_light"]
+	var allowed := CabinRoof.ROOF_MATERIALS
 	var reach := CabinRecipe.HALF + Vector2i.ONE * CabinRecipe.LOG_END
 	for x in range(-reach.x, reach.x):
 		for z in range(-reach.y, reach.y):
@@ -133,3 +146,34 @@ func test_world_path_starts_at_the_door() -> void:
 	var offset := DioramaGenerator.CABIN_DOOR_OFFSET
 	assert_eq(offset.x, CabinRecipe.DOOR_CENTER)
 	assert_between(offset.z, CabinRecipe.HALF.y, CabinRecipe.HALF.y + 10)
+
+
+## ref4's roof slopes down on all four sides; a gable would keep the side walls tall.
+func test_roof_is_hipped() -> void:
+	var side := Vector3i(-CabinRecipe.HALF.x + 1, 0, 0)
+	var top := _top_y(side.x, side.z)
+	assert_has(
+		CabinRoof.ROOF_MATERIALS,
+		palette.get_def(cabin.grid.get_voxel(Vector3i(side.x, top, 0))).name
+	)
+	assert_lt(top, CabinRoof.peak_height() - 15)
+
+
+func test_chimney_rises_above_the_peak_and_is_open() -> void:
+	var chimney := CabinRoof.CHIMNEY
+	var corner := Vector3i(
+		chimney.x - CabinRoof.CHIMNEY_SIZE / 2, CabinRoof.peak_height() + 5, chimney.y
+	)
+	assert_has(STONES, palette.get_def(cabin.grid.get_voxel(corner)).name)
+	var top := _top_y(corner.x, corner.z)
+	assert_eq(cabin.grid.get_voxel(Vector3i(chimney.x, top, chimney.y)), 0, "the flue is open")
+
+
+## ref4's slates are loose pieces at different heights, not a smooth ramp.
+func test_roof_surface_is_rough() -> void:
+	var start := -CabinRecipe.HALF.x - CabinRecipe.OVERHANG
+	var drops := 0
+	for x in range(start, start + 24):
+		if _top_y(x + 1, 0) <= _top_y(x, 0):
+			drops += 1
+	assert_gt(drops, 0)

@@ -2,7 +2,7 @@
 class_name CabinRecipe
 extends RefCounted
 ## A small log cabin for the middle of the ref1 world: grooved horizontal logs whose ends
-## stick out at the corners on a stone plinth, a steep shingle roof with moss, framed windows
+## stick out at the corners on a stone plinth, a hipped slate roof with moss and a chimney, framed windows
 ## with sills and stone stairs up to the door. The front faces +Z; the pivot is the middle of the floor on the ground.
 
 ## Half of the wall footprint (x, z); walls run from -HALF to HALF - 1.
@@ -14,7 +14,7 @@ const EAVE := 52
 const STAIRS_DEPTH := 7
 const LOG_END := 4
 const OVERHANG := 5
-const ROOF_SLOPE := 1.2
+const ROOF_SLOPE := 1.5
 const ROOF_THICKNESS := 3
 const DOOR_CENTER := -12
 const DOOR_SIZE := Vector2i(16, 32)
@@ -39,8 +39,7 @@ func build() -> VoxelGrid:
 	CabinProps.build_foundation(grid, ids, rng)
 	_build_walls()
 	_build_log_ends()
-	_build_gables()
-	_build_roof()
+	CabinRoof.build(grid, ids, rng, moss_noise)
 	_build_openings()
 	CabinProps.build_stairs(grid, ids, rng)
 	return grid
@@ -84,35 +83,6 @@ func _build_log_ends() -> void:
 				var end := low + Vector3i(WALL - 1, 0, WALL - 1) + outward.max(Vector3i.ZERO)
 				var id := ids[&"log_end"] if not _is_groove(y) else ids[&"log_dark"]
 				_fill_empty(start, end, id)
-
-
-func _build_gables() -> void:
-	var top := EAVE + ceili(HALF.y * ROOF_SLOPE)
-	for y in range(EAVE, top):
-		var reach := HALF.y - ceili((y - EAVE) / ROOF_SLOPE)
-		for z in range(-reach, reach):
-			for x in range(-HALF.x, -HALF.x + WALL):
-				grid.set_voxel(Vector3i(x, y, z), _log_id(y))
-			for x in range(HALF.x - WALL, HALF.x):
-				grid.set_voxel(Vector3i(x, y, z), _log_id(y))
-
-
-func _build_roof() -> void:
-	var half_depth := HALF.y + OVERHANG
-	for z in range(-half_depth, half_depth):
-		var from_edge := mini(z + half_depth, half_depth - 1 - z)
-		var surface := EAVE - roundi(OVERHANG * ROOF_SLOPE) + roundi(from_edge * ROOF_SLOPE)
-		var bottom := surface - ROOF_THICKNESS - ceili(ROOF_SLOPE)
-		for x in range(-HALF.x - OVERHANG, HALF.x + OVERHANG):
-			for y in range(bottom, surface + 1):
-				grid.set_voxel(Vector3i(x, y, z), _roof_id(x, y, z, y == surface))
-
-
-func _roof_id(x: int, y: int, z: int, is_top: bool) -> int:
-	if is_top and moss_noise.get_noise_2d(x, z) > 0.25:
-		return ids[&"moss_light"] if rng.randf() < 0.3 else ids[&"moss"]
-	var course := (y + (x / 4) % 2) % 3 == 0
-	return ids[&"roof_shingle_dark"] if course or rng.randf() < 0.15 else ids[&"roof_shingle"]
 
 
 func _build_openings() -> void:
