@@ -1,8 +1,9 @@
 @tool
 class_name VoxelMesher
 extends RefCounted
-## Turns one chunk of a VoxelGrid into surface arrays: only faces next to empty space,
-## one jittered colour per voxel, and baked per-vertex ambient occlusion.
+## Turns one chunk of a VoxelGrid into surface arrays: only faces next to empty space, the
+## material colour with baked per-vertex ambient occlusion, and the material's brightness
+## variation in UV.x; voxel.gdshader jitters each cube's brightness by its position.
 ## build_chunk_arrays only reads, so it is safe to run on worker threads.
 
 const AO_CURVE: Array[float] = [0.45, 0.65, 0.83, 1.0]
@@ -56,18 +57,18 @@ class FaceTable:
 
 ## Palette as packed arrays indexed by voxel id.
 class PaletteTable:
-	var hsv := PackedVector3Array()
+	var linear := PackedColorArray()
 	var variations := PackedFloat32Array()
 	var emissive := PackedByteArray()
 	var hidden := PackedByteArray()
 
 	func _init(palette: VoxelPalette) -> void:
-		hsv.append(Vector3.ZERO)
+		linear.append(Color.BLACK)
 		variations.append(0.0)
 		emissive.append(0)
 		hidden.append(0)
 		for definition in palette.materials:
-			hsv.append(Vector3(definition.color.h, definition.color.s, definition.color.v))
+			linear.append(definition.color.srgb_to_linear())
 			variations.append(definition.variation)
 			emissive.append(int(definition.emissive))
 			hidden.append(int(definition.hidden))
@@ -77,6 +78,7 @@ class SurfaceBuilder:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
 
 	func add_quad(
@@ -85,12 +87,14 @@ class SurfaceBuilder:
 		face: int,
 		normal: Vector3,
 		quad_colors: PackedColorArray,
+		variation: float,
 		flip: bool
 	) -> void:
 		var first := vertices.size()
 		for i in 4:
 			vertices.append(base + corners[face * 4 + i])
 			normals.append(normal)
+			uvs.append(Vector2(variation, 0.0))
 		colors.append_array(quad_colors)
 		if flip:
 			indices.append_array([first + 1, first + 2, first + 3, first + 1, first + 3, first])
@@ -105,6 +109,7 @@ class SurfaceBuilder:
 		arrays[Mesh.ARRAY_VERTEX] = vertices
 		arrays[Mesh.ARRAY_NORMAL] = normals
 		arrays[Mesh.ARRAY_COLOR] = colors
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
 		arrays[Mesh.ARRAY_INDEX] = indices
 		return arrays
 
@@ -114,20 +119,18 @@ class ChunkContext:
 	var origin: Vector3i
 	var faces: FaceTable
 	var palette: PaletteTable
-	var noise_seed: int
 	var voxel_size: float
 	var opaque := SurfaceBuilder.new()
 	var emissive := SurfaceBuilder.new()
 
 
 static func build_chunk_arrays(
-	grid: VoxelGrid, palette: VoxelPalette, key: Vector3i, noise_seed: int, voxel_size: float
+	grid: VoxelGrid, palette: VoxelPalette, key: Vector3i, voxel_size: float
 ) -> Dictionary:
 	var context := ChunkContext.new()
 	context.origin = key * SIZE
 	context.palette = PaletteTable.new(palette)
 	context.faces = _face_table.duplicate_for_thread()
-	context.noise_seed = noise_seed
 	context.voxel_size = voxel_size
 	var chunk := grid.get_chunk(key)
 	if not chunk.is_empty():
@@ -168,6 +171,7 @@ static func _append_surface(target: SurfaceBuilder, arrays: Array, offset: Vecto
 		target.vertices.append(vertex + offset)
 	target.normals.append_array(arrays[Mesh.ARRAY_NORMAL])
 	target.colors.append_array(arrays[Mesh.ARRAY_COLOR])
+	target.uvs.append_array(arrays[Mesh.ARRAY_TEX_UV])
 	for vertex_index: int in arrays[Mesh.ARRAY_INDEX]:
 		target.indices.append(vertex_index + first)
 
@@ -176,32 +180,6 @@ static func ao_level(side1: bool, side2: bool, corner: bool) -> int:
 	if side1 and side2:
 		return 0
 	return 3 - int(side1) - int(side2) - int(corner)
-
-
-static func voxel_color(
-	palette: VoxelPalette, id: int, position: Vector3i, noise_seed: int
-) -> Color:
-	var definition := palette.get_def(id)
-	var color := definition.color
-	var hsv := Vector3(color.h, color.s, color.v)
-	return _jittered(hsv, definition.variation, _hash_position(position, noise_seed))
-
-
-static func _jittered(hsv: Vector3, variation: float, bits: int) -> Color:
-	var brightness := 1.0 + variation * ((bits & 0xFFFF) / 32767.5 - 1.0)
-	var hue := fposmod(hsv.x + (((bits >> 16) & 0xFF) / 127.5 - 1.0) * 0.01, 1.0)
-	return Color.from_hsv(hue, hsv.y, clampf(hsv.z * brightness, 0.0, 1.0)).srgb_to_linear()
-
-
-static func _hash_position(position: Vector3i, noise_seed: int) -> int:
-	var bits := (
-		position.x * 73856093
-		^ position.y * 19349663
-		^ position.z * 83492791
-		^ noise_seed * 2654435761
-	)
-	bits = (bits ^ (bits >> 13)) * 1274126177
-	return (bits ^ (bits >> 16)) & 0x7FFFFFFF
 
 
 static func _make_face_table() -> FaceTable:
@@ -312,21 +290,16 @@ static func _mesh_chunk(context: ChunkContext, chunk: PackedByteArray) -> void:
 
 static func _emit_voxel(context: ChunkContext, local: Vector3i, center: int, id: int) -> void:
 	var padded := context.padded
-	var offsets := context.faces.normal_offsets
-	var color := Color.BLACK
-	var has_color := false
+	var faces := context.faces
+	var color := context.palette.linear[id]
+	var variation := context.palette.variations[id]
 	for face in 6:
-		if padded[center + offsets[face]] != 0:
+		if padded[center + faces.normal_offsets[face]] != 0:
 			continue
-		if not has_color:
-			var bits := _hash_position(context.origin + local, context.noise_seed)
-			color = _jittered(context.palette.hsv[id], context.palette.variations[id], bits)
-			has_color = true
 		if context.palette.emissive[id] != 0:
 			var glow := PackedColorArray([color, color, color, color])
-			var faces := context.faces
 			context.emissive.add_quad(
-				Vector3(local), faces.corners, face, faces.normals[face], glow, false
+				Vector3(local), faces.corners, face, faces.normals[face], glow, variation, false
 			)
 		else:
 			_emit_shaded_face(context, local, center, face, color)
@@ -353,6 +326,7 @@ static func _emit_shaded_face(
 		var factor := shade * curve[level]
 		quad_colors.append(Color(color.r * factor, color.g * factor, color.b * factor))
 	var flip := levels[0] + levels[2] < levels[1] + levels[3]
+	var variation := context.palette.variations[context.padded[center]]
 	context.opaque.add_quad(
-		Vector3(local), faces.corners, face, faces.normals[face], quad_colors, flip
+		Vector3(local), faces.corners, face, faces.normals[face], quad_colors, variation, flip
 	)

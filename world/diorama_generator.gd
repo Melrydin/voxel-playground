@@ -39,6 +39,8 @@ const LOD_RANGE_MARGIN := 1.0
 var last_stats: Dictionary = {}
 var _opaque_material: ShaderMaterial
 var _emissive_material: ShaderMaterial
+var _lod_opaque_material: ShaderMaterial
+var _lod_emissive_material: ShaderMaterial
 
 
 ## The three node layers of asset instances: full meshes near the camera, the copies that cast
@@ -154,16 +156,18 @@ static func _by_chunk_name(
 	return named
 
 
+## Rebuilt on every generate: the shader needs the current voxel size to find each cube.
 func _ensure_materials() -> void:
-	if _opaque_material != null:
-		return
-	_opaque_material = make_material(0.0)
-	_emissive_material = make_material(WINDOW_EMISSION)
+	_opaque_material = make_material(0.0, params.voxel_size)
+	_emissive_material = make_material(WINDOW_EMISSION, params.voxel_size)
+	_lod_opaque_material = make_material(0.0, params.voxel_size * 2.0)
+	_lod_emissive_material = make_material(WINDOW_EMISSION, params.voxel_size * 2.0)
 
 
-static func make_material(emission_energy: float) -> ShaderMaterial:
+static func make_material(emission_energy: float, voxel_size: float) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = SHADER
+	material.set_shader_parameter(&"voxel_size", voxel_size)
 	if emission_energy > 0.0:
 		material.set_shader_parameter(&"emission_energy", emission_energy)
 	return material
@@ -189,12 +193,9 @@ func _mesh_grid(grid: VoxelGrid, palette: VoxelPalette) -> Dictionary[Vector3i, 
 	var keys := grid.chunk_keys()
 	var results: Array[Dictionary] = []
 	results.resize(keys.size())
-	var noise_seed := params.world_seed
 	var voxel_size := params.voxel_size
 	var mesh_one := func(index: int) -> void:
-		results[index] = VoxelMesher.build_chunk_arrays(
-			grid, palette, keys[index], noise_seed, voxel_size
-		)
+		results[index] = VoxelMesher.build_chunk_arrays(grid, palette, keys[index], voxel_size)
 	var task := WorkerThreadPool.add_group_task(mesh_one, keys.size())
 	WorkerThreadPool.wait_for_group_task_completion(task)
 	var meshes: Dictionary[Vector3i, ArrayMesh] = {}
@@ -256,8 +257,8 @@ func _spawn_assets(plan: WorldPlan) -> int:
 	var lod_meshes := AssetLibrary.load_meshes(
 		lod_assets,
 		params.voxel_size * 2.0,
-		_opaque_material,
-		_emissive_material,
+		_lod_opaque_material,
+		_lod_emissive_material,
 		lod_folder,
 		asset_cache_root + AssetLibrary.LOD_CACHE_SUFFIX
 	)

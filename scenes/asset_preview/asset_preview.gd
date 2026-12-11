@@ -32,9 +32,9 @@ func _spawn_plate(palette: VoxelPalette) -> void:
 	var low := Vector3i(-PLATE_HALF, -2, -PLATE_HALF)
 	var high := Vector3i(PLATE_HALF - 1, -1, PLATE_HALF - 1)
 	grid.fill_box(low, high, palette.id_of(&"meadow_mid"))
-	var material := DioramaGenerator.make_material(0.0)
+	var material := DioramaGenerator.make_material(0.0, VOXEL_SIZE)
 	for key in grid.chunk_keys():
-		var arrays := VoxelMesher.build_chunk_arrays(grid, palette, key, 1, VOXEL_SIZE)
+		var arrays := VoxelMesher.build_chunk_arrays(grid, palette, key, VOXEL_SIZE)
 		var instance := MeshInstance3D.new()
 		instance.mesh = VoxelMesher.build_mesh(arrays, material, material)
 		instance.position = Vector3(key * VoxelGrid.CHUNK_SIZE) * VOXEL_SIZE
@@ -42,8 +42,8 @@ func _spawn_plate(palette: VoxelPalette) -> void:
 
 
 func _spawn_asset(assets: Dictionary[StringName, VoxelAsset], asset_name: StringName) -> void:
-	var opaque := DioramaGenerator.make_material(0.0)
-	var emissive := DioramaGenerator.make_material(DioramaGenerator.WINDOW_EMISSION)
+	var opaque := DioramaGenerator.make_material(0.0, VOXEL_SIZE)
+	var emissive := DioramaGenerator.make_material(DioramaGenerator.WINDOW_EMISSION, VOXEL_SIZE)
 	var meshes := AssetLibrary.load_meshes(assets, VOXEL_SIZE, opaque, emissive)
 	var instance := MeshInstance3D.new()
 	instance.mesh = meshes.get(asset_name)

@@ -14,7 +14,7 @@ func _count_faces(surface: Array) -> int:
 
 
 func _mesh(grid: VoxelGrid, key: Vector3i = Vector3i.ZERO) -> Dictionary:
-	return VoxelMesher.build_chunk_arrays(grid, palette, key, 1, 0.05)
+	return VoxelMesher.build_chunk_arrays(grid, palette, key, 0.05)
 
 
 func test_single_voxel_has_six_faces() -> void:
@@ -56,7 +56,7 @@ func test_ao_reads_neighbor_chunk() -> void:
 	var grid := VoxelGrid.new()
 	grid.fill_box(Vector3i(28, 0, 0), Vector3i(31, 0, 3), id)
 	grid.fill_box(Vector3i(32, 1, 0), Vector3i(32, 1, 3), id)
-	var arrays := VoxelMesher.build_chunk_arrays(grid, flat, Vector3i.ZERO, 1, 0.05)
+	var arrays := VoxelMesher.build_chunk_arrays(grid, flat, Vector3i.ZERO, 0.05)
 	var vertices: PackedVector3Array = arrays.opaque[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays.opaque[Mesh.ARRAY_NORMAL]
 	var colors: PackedColorArray = arrays.opaque[Mesh.ARRAY_COLOR]
@@ -74,15 +74,31 @@ func test_ao_reads_neighbor_chunk() -> void:
 	assert_lt(edge, free)
 
 
-func test_color_variation_is_deterministic_and_varies() -> void:
-	var id := palette.id_of(&"brick")
-	var first := VoxelMesher.voxel_color(palette, id, Vector3i(1, 2, 3), 7)
-	assert_eq(first, VoxelMesher.voxel_color(palette, id, Vector3i(1, 2, 3), 7))
-	var differs := false
-	for x in 10:
-		if VoxelMesher.voxel_color(palette, id, Vector3i(x, 0, 0), 7) != first:
-			differs = true
-	assert_true(differs)
+## The per-cube brightness jitter happens in the shader; vertex colours only carry the
+## material, face shade and AO, so equal neighbouring faces can later merge into one quad.
+func test_vertex_colour_has_no_per_voxel_jitter() -> void:
+	var grid := VoxelGrid.new()
+	grid.fill_box(Vector3i(1, 1, 1), Vector3i(6, 1, 1), palette.id_of(&"brick"))
+	var arrays := _mesh(grid)
+	var normals: PackedVector3Array = arrays.opaque[Mesh.ARRAY_NORMAL]
+	var colors: PackedColorArray = arrays.opaque[Mesh.ARRAY_COLOR]
+	var top_colors := {}
+	for index in normals.size():
+		if normals[index] == Vector3.UP:
+			top_colors[colors[index]] = true
+	assert_eq(top_colors.size(), 1, "all top corners see open sky: one colour")
+
+
+func test_uv_carries_material_variation() -> void:
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i.ONE, palette.id_of(&"brick"))
+	grid.set_voxel(Vector3i(5, 5, 5), palette.id_of(&"window_glow"))
+	var arrays := _mesh(grid)
+	for surface in [arrays.opaque, arrays.emissive]:
+		var uvs: PackedVector2Array = surface[Mesh.ARRAY_TEX_UV]
+		assert_eq(uvs.size(), (surface[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+	var brick := palette.get_def(palette.id_of(&"brick")).variation
+	assert_almost_eq((arrays.opaque[Mesh.ARRAY_TEX_UV] as PackedVector2Array)[0].x, brick, 0.0001)
 
 
 func test_emissive_goes_to_emissive_surface() -> void:
@@ -168,4 +184,5 @@ func test_merge_offsets_vertices_and_indices() -> void:
 	assert_eq(vertices[24], vertices[0] + Vector3(5, 0, 0))
 	assert_eq(indices[36], indices[0] + 24)
 	assert_eq((merged.opaque[Mesh.ARRAY_COLOR] as PackedColorArray).size(), 48)
+	assert_eq((merged.opaque[Mesh.ARRAY_TEX_UV] as PackedVector2Array).size(), 48)
 	assert_true(merged.emissive.is_empty())

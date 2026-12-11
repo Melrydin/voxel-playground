@@ -26,7 +26,7 @@ func _blob() -> VoxelGrid:
 func _all_arrays(grid: VoxelGrid) -> Dictionary:
 	var result := {}
 	for key in grid.chunk_keys():
-		result[key] = VoxelMesher.build_chunk_arrays(grid, palette, key, 3, 0.05)
+		result[key] = VoxelMesher.build_chunk_arrays(grid, palette, key, 0.05)
 	return result
 
 
@@ -53,7 +53,7 @@ func test_hollowing_keeps_the_mesh() -> void:
 			assert_eq(new_arrays.size(), old_arrays.size(), "%s %s" % [key, surface])
 			if old_arrays.is_empty() or new_arrays.is_empty():
 				continue
-			for index in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_COLOR, Mesh.ARRAY_INDEX]:
+			for index in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_INDEX]:
 				assert_eq(new_arrays[index], old_arrays[index], "%s %s %d" % [key, surface, index])
 
 

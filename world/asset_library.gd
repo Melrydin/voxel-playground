@@ -98,7 +98,7 @@ static func _build_meshes(
 	var mesh_one := func(index: int) -> void:
 		var asset: VoxelAsset = jobs[index][0]
 		results[index] = VoxelMesher.build_chunk_arrays(
-			asset.grid, asset.palette, jobs[index][1], 0, voxel_size
+			asset.grid, asset.palette, jobs[index][1], voxel_size
 		)
 	var task := WorkerThreadPool.add_group_task(mesh_one, jobs.size())
 	WorkerThreadPool.wait_for_group_task_completion(task)
