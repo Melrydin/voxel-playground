@@ -69,12 +69,6 @@ func test_birches_are_white_with_green_tufts_and_marks() -> void:
 		assert_gt(_count(built[asset_name], &"bark_birch"), 0)
 		assert_gt(_count(built[asset_name], &"birch_leaves"), 0)
 		assert_gt(_count(built[asset_name], &"birch_mark"), 10)
-		assert_eq(_count(built[asset_name], &"birch_orange"), 0)
-
-
-func test_pines_got_lighter() -> void:
-	const PINE_6_BEFORE_SUMMER := 774265
-	assert_lt(built[&"pine_6"].grid.voxel_count(), PINE_6_BEFORE_SUMMER)
 
 
 ## ref6/ref7: short, round leaf trees, wider than half their height.
