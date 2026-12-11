@@ -101,6 +101,25 @@ class SurfaceBuilder:
 		else:
 			indices.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
 
+	## A face stretched over several cubes: corners 1 and 2 move along u, 2 and 3 along v.
+	func add_rect(
+		base: Vector3,
+		faces: FaceTable,
+		face: int,
+		color: Color,
+		variation: float,
+		stretch_u: Vector3,
+		stretch_v: Vector3
+	) -> void:
+		var first := vertices.size()
+		var stretches := [Vector3.ZERO, stretch_u, stretch_u + stretch_v, stretch_v]
+		for i in 4:
+			vertices.append(base + faces.corners[face * 4 + i] + stretches[i])
+			normals.append(faces.normals[face])
+			colors.append(color)
+			uvs.append(Vector2(variation, 0.0))
+		indices.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
+
 	func to_arrays() -> Array:
 		if vertices.is_empty():
 			return []
@@ -122,6 +141,7 @@ class ChunkContext:
 	var voxel_size: float
 	var opaque := SurfaceBuilder.new()
 	var emissive := SurfaceBuilder.new()
+	var greedy := GreedyFaces.new()
 
 
 static func build_chunk_arrays(
@@ -136,6 +156,7 @@ static func build_chunk_arrays(
 	if not chunk.is_empty():
 		context.padded = build_padded(grid, key)
 		_mesh_chunk(context, chunk)
+		context.greedy.flush(context)
 	return {
 		"opaque": _scaled(context.opaque, voxel_size),
 		"emissive": _scaled(context.emissive, voxel_size)
@@ -288,45 +309,56 @@ static func _mesh_chunk(context: ChunkContext, chunk: PackedByteArray) -> void:
 					_emit_voxel(context, Vector3i(x, y, z), c, id)
 
 
+## Faces with one AO level at all four corners (and every glowing face) go to the greedy
+## masks; only faces with uneven AO are drawn on their own.
 static func _emit_voxel(context: ChunkContext, local: Vector3i, center: int, id: int) -> void:
 	var padded := context.padded
 	var faces := context.faces
-	var color := context.palette.linear[id]
-	var variation := context.palette.variations[id]
+	var glows := context.palette.emissive[id] != 0
 	for face in 6:
 		if padded[center + faces.normal_offsets[face]] != 0:
 			continue
-		if context.palette.emissive[id] != 0:
-			var glow := PackedColorArray([color, color, color, color])
-			context.emissive.add_quad(
-				Vector3(local), faces.corners, face, faces.normals[face], glow, variation, false
-			)
+		if glows:
+			context.greedy.add(face, local, id, 3)
 		else:
-			_emit_shaded_face(context, local, center, face, color)
+			_emit_shaded_face(context, local, center, face, id)
 
 
 static func _emit_shaded_face(
-	context: ChunkContext, local: Vector3i, center: int, face: int, color: Color
+	context: ChunkContext, local: Vector3i, center: int, face: int, id: int
 ) -> void:
 	var padded := context.padded
 	var faces := context.faces
 	var front := center + faces.normal_offsets[face]
 	var offsets := faces.ao_offsets
-	var shade := faces.shades[face]
-	var curve := faces.ao_curve
 	var levels := PackedInt32Array()
-	var quad_colors := PackedColorArray()
 	for corner in 4:
 		var base := face * 12 + corner * 3
 		var side_u := padded[front + offsets[base]] != 0
 		var side_v := padded[front + offsets[base + 1]] != 0
 		var diagonal := padded[front + offsets[base + 2]] != 0
-		var level := 0 if side_u and side_v else 3 - int(side_u) - int(side_v) - int(diagonal)
-		levels.append(level)
-		var factor := shade * curve[level]
-		quad_colors.append(Color(color.r * factor, color.g * factor, color.b * factor))
+		levels.append(0 if side_u and side_v else 3 - int(side_u) - int(side_v) - int(diagonal))
+	if levels.count(levels[0]) == 4:
+		context.greedy.add(face, local, id, levels[0])
+		return
+	var quad_colors := _corner_colors(context.palette.linear[id], faces.shades[face], faces, levels)
 	var flip := levels[0] + levels[2] < levels[1] + levels[3]
-	var variation := context.palette.variations[context.padded[center]]
 	context.opaque.add_quad(
-		Vector3(local), faces.corners, face, faces.normals[face], quad_colors, variation, flip
+		Vector3(local),
+		faces.corners,
+		face,
+		faces.normals[face],
+		quad_colors,
+		context.palette.variations[id],
+		flip
 	)
+
+
+static func _corner_colors(
+	color: Color, shade: float, faces: FaceTable, levels: PackedInt32Array
+) -> PackedColorArray:
+	var quad_colors := PackedColorArray()
+	for level in levels:
+		var factor := shade * faces.ao_curve[level]
+		quad_colors.append(Color(color.r * factor, color.g * factor, color.b * factor))
+	return quad_colors

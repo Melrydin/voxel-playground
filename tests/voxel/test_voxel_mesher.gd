@@ -25,10 +25,11 @@ func test_single_voxel_has_six_faces() -> void:
 	assert_true(arrays.emissive.is_empty())
 
 
+## The shared face is culled, and the remaining faces of the pair merge into one quad per side.
 func test_two_adjacent_voxels_share_no_face() -> void:
 	var grid := VoxelGrid.new()
 	grid.fill_box(Vector3i(1, 1, 1), Vector3i(2, 1, 1), palette.id_of(&"brick"))
-	assert_eq(_count_faces(_mesh(grid).opaque), 10)
+	assert_eq(_count_faces(_mesh(grid).opaque), 6)
 
 
 ## The shared face sits on a chunk border; culling must look into the neighbour chunk.
@@ -186,3 +187,56 @@ func test_merge_offsets_vertices_and_indices() -> void:
 	assert_eq((merged.opaque[Mesh.ARRAY_COLOR] as PackedColorArray).size(), 48)
 	assert_eq((merged.opaque[Mesh.ARRAY_TEX_UV] as PackedVector2Array).size(), 48)
 	assert_true(merged.emissive.is_empty())
+
+
+func _quads_facing(surface: Array, normal: Vector3) -> Array[PackedInt32Array]:
+	var normals: PackedVector3Array = surface[Mesh.ARRAY_NORMAL]
+	var indices: PackedInt32Array = surface[Mesh.ARRAY_INDEX]
+	var quads: Array[PackedInt32Array] = []
+	for first in range(0, indices.size(), 6):
+		if normals[indices[first]] == normal:
+			quads.append(indices.slice(first, first + 6))
+	return quads
+
+
+func test_flat_plate_becomes_one_quad_per_side() -> void:
+	var grid := VoxelGrid.new()
+	grid.fill_box(Vector3i(0, 0, 0), Vector3i(7, 0, 7), palette.id_of(&"brick"))
+	assert_eq(_count_faces(_mesh(grid).opaque), 6)
+
+
+## Merging faces with different corner AO would smear the shadow at the foot of a wall.
+func test_greedy_keeps_ao_corners() -> void:
+	var grid := VoxelGrid.new()
+	grid.fill_box(Vector3i(0, 0, 0), Vector3i(7, 0, 7), palette.id_of(&"brick"))
+	grid.set_voxel(Vector3i(4, 1, 4), palette.id_of(&"brick"))
+	var surface: Array = _mesh(grid).opaque
+	var vertices: PackedVector3Array = surface[Mesh.ARRAY_VERTEX]
+	var colors: PackedColorArray = surface[Mesh.ARRAY_COLOR]
+	var plate_quads := 0
+	for quad in _quads_facing(surface, Vector3.UP):
+		var corner_colors := {}
+		var low := Vector3.INF
+		var high := -Vector3.INF
+		for index in quad:
+			corner_colors[colors[index]] = true
+			low = low.min(vertices[index])
+			high = high.max(vertices[index])
+		if is_equal_approx(low.y, 0.05):
+			plate_quads += 1
+			var single := (high - low).is_equal_approx(Vector3(0.05, 0, 0.05))
+			assert_true(corner_colors.size() == 1 or single, "uneven AO only on single faces")
+	assert_eq(plate_quads, 8 + 4, "the 8 darkened faces around the cube, 4 merged strips")
+
+
+func test_materials_do_not_merge() -> void:
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i(1, 1, 1), palette.id_of(&"brick"))
+	grid.set_voxel(Vector3i(2, 1, 1), palette.id_of(&"plaster"))
+	assert_eq(_quads_facing(_mesh(grid).opaque, Vector3.UP).size(), 2)
+
+
+func test_emissive_faces_merge_too() -> void:
+	var grid := VoxelGrid.new()
+	grid.fill_box(Vector3i(1, 1, 1), Vector3i(4, 1, 1), palette.id_of(&"window_glow"))
+	assert_eq(_count_faces(_mesh(grid).emissive), 6)
