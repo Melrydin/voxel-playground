@@ -1,13 +1,14 @@
 # voxel-playground
 
-Experiment project: a voxel diorama in a Ghibli-like look, in Godot 4.8 (Forward+, GDScript,
-statically typed). The world's layout follows `docs/references/ref1_insel.png`; its light, colours and
-models follow the summer references `ref4_huette.png` to `ref8_nah.png`: a procedural terrain
-with placed voxel assets (log cabin with hipped roof, pines, birches, round oaks, bushes). The factory hall from
-Dungeon-Factory exists as an asset but is not placed.
-A second scene, the overworld (`scenes/overworld/`), shows the game view after
-`ref3_draufsicht.png`: a 100 × 100 m meadow with oaks, bushes and the cabin, a river with current
-and boulders, a path with puddles, trees swaying in the wind and ground mist, under a WASD camera.
+Experiment project: a voxel world in a Ghibli-like look, in Godot 4.8 (Forward+, GDScript,
+statically typed). The start scene is the overworld (`scenes/overworld/`), the game view after
+`docs/references/ref3_draufsicht.png`: a 100 × 100 m meadow with oaks, bushes and the cabin, a
+river with current and boulders, a path with puddles, trees swaying in the wind and ground mist,
+under a WASD camera. Light, colours and models follow the summer references `ref4_huette.png` to
+`ref8_nah.png`: a procedural terrain with placed voxel assets (log cabin with hipped roof, pines,
+birches, round oaks, bushes). The earlier diorama after `ref1_insel.png` has no scene any more;
+its world (`DioramaParams`, `DioramaBlueprint`) stays in `world/`, covered by the generator tests.
+The factory hall from Dungeon-Factory exists as an asset but is not placed.
 Whether and how any of this flows into Dungeon-Factory is decided later. Solo project.
 
 Conventions and workflow are taken over from Dungeon-Factory
@@ -30,8 +31,8 @@ shader, hollower, downsampler, `.vxa` reader and writer, `.gox` writer), `world/
 layout, placement, asset library, generator, cache; `world/overworld/` for the overworld's
 layout, placer, terrain and flow map), `assets/` (`recipes/` that build the voxel
 assets, the built `voxel/*.vxa`, their half-resolution copies `voxel/lod/*.vxa` and
-`gox/*.gox`, all committed), `scenes/` (one folder per scene: `main/` (the diorama), `overworld/`, `asset_preview/`, and `shared/`
-for lighting, camera, command-line options and `world_view.gd`, the script both world scenes share), `core/` (`Log`),
+`gox/*.gox`, all committed), `scenes/` (one folder per scene: `overworld/` (the start scene), `asset_preview/`, and `shared/`
+for lighting, camera, command-line options and `world_view.gd`, the overworld's view script), `core/` (`Log`),
 `tests/` (mirrors the structure), `tools/`, `addons/` (GUT, git-ignored).
 
 ## Commands
@@ -55,14 +56,14 @@ tools/quality/gate.sh   # gdformat + gdlint + check_gdscript (uses the gdtoolkit
 Look and performance checks without a person at the mouse (not headless):
 
 ```bash
-<GODOT> --path <PROJ> -- --screenshot=/abs/path.png [--yaw=20] [--pitch=-32] [--distance=30]
+<GODOT> --path <PROJ> -- --screenshot=/abs/path.png [--target=22,45] [--yaw=20] [--pitch=-60] [--distance=30]
 <GODOT> --path <PROJ> -- --fps-report=8 [camera options]   # vsync off, logs min/avg FPS
-<GODOT> --path <PROJ> res://scenes/overworld/overworld.tscn -- [--target=22,45] [--screenshot=...|--fps-report=8]
 ```
 
-`--target=<x>,<z>` puts the camera's target at that ground spot in metres; in the overworld the
-cabin is at 50,50 and the river runs near x = 22. There W/A/S/D drive the camera in screen
-directions and the wheel zooms between 18 and 50 m; the target stays inside 20–80 m.
+`--target=<x>,<z>` puts the camera's target at that ground spot in metres: the cabin is at 50,50
+and the river runs near x = 22. W/A/S/D drive the camera in screen
+directions and the wheel zooms between 18 and 50 m; the pitch stays between −70° and −50° and
+the target inside 20–80 m.
 
 Voxel assets (cabin, pines, birches, oaks, bushes, factory hall) are not built at runtime. Their recipes in
 `assets/recipes/` run once through the build tool, which writes `assets/voxel/<name>.vxa`
