@@ -24,7 +24,8 @@ static func build(layout: OverworldLayout, params: OverworldParams) -> Image:
 		var direction := _downstream(layout, z)
 		for texel_x in size:
 			var x := texel_x * CELL + CELL / 2
-			if layout.is_river(x, z):
+			# Past the bank too: filtering would blend the bank voxels towards still water.
+			if absf(layout.river_offset(x, z)) <= params.river_width / 2.0 + 2 * CELL:
 				image.set_pixel(
 					texel_x,
 					texel_z,
@@ -47,7 +48,7 @@ static func _river_texel(
 	stones: Array[Vector2i]
 ) -> Color:
 	var half := params.river_width / 2.0
-	var across := absf(layout.river_offset(cell.x, cell.y)) / half
+	var across := minf(absf(layout.river_offset(cell.x, cell.y)) / half, 1.0)
 	var speed := lerpf(1.0, BANK_SPEED, across * across)
 	var foam := clampf((across * half - (half - BANK_FOAM)) / BANK_FOAM, 0.0, 1.0)
 	for stone in stones:

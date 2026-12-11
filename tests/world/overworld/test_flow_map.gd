@@ -55,3 +55,13 @@ func test_overworld_params_describe_the_overworld() -> void:
 	assert_true(blueprint is OverworldBlueprint)
 	assert_not_null(blueprint.flow_map())
 	assert_null(DioramaParams.new().create_blueprint().flow_map(), "the diorama has no water")
+
+
+## Linear filtering blends the outermost river voxels with the texels beside the river; if those
+## were still water, the banks would show a strip of puddle-like sky tint.
+func test_texels_just_past_the_bank_carry_bank_flow() -> void:
+	for z in range(100, params.map_size - 100, 173):
+		var outside := roundi(layout.river_center(z) + params.river_width / 2.0 + FlowMap.CELL - 1)
+		var texel := _texel(outside, z)
+		assert_gte(texel.b, FlowMap.BANK_SPEED - 0.01, "z %d" % z)
+		assert_gt(texel.a, 0.9, "foam reaches the bank at z %d" % z)
