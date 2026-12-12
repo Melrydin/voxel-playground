@@ -28,12 +28,12 @@ script = ExtResource("3_cam")
 target = Vector3(50, 2, 50)
 distance = 35.0
 yaw_deg = 0.0
-pitch_deg = -55.0
+pitch_deg = -42.0
 tilt_shift = true
-min_pitch = -70.0
-max_pitch = -50.0
-min_distance = 18.0
-max_distance = 50.0
+min_pitch = -65.0
+max_pitch = -35.0
+min_distance = 10.0
+max_distance = 70.0
 bounds = Rect2(20, 20, 60, 60)
 
 [node name="Hud" type="CanvasLayer" parent="."]
