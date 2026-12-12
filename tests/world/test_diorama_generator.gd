@@ -156,17 +156,19 @@ func test_cache_key_covers_builder_code() -> void:
 	assert_ne(
 		key, DioramaGenerator.cache_key_for(params, "other assets"), "placement follows the assets"
 	)
-	assert_true(DioramaGenerator.code_sources().has("res://world/asset_placer.gd"))
+	assert_has(DioramaGenerator.code_sources(), "res://world/assets/asset_placer.gd")
 
 
 ## Every script that can change a mesh must be in the key; a hand-kept list missed some.
 func test_code_sources_cover_all_voxel_and_world_scripts() -> void:
 	var sources := DioramaGenerator.code_sources()
-	for folder in DioramaGenerator.CODE_FOLDERS:
+	for source in AssetLibrary.code_sources():
+		assert_has(sources, source)
+	for section in ["assets", "diorama", "generation", "overworld"]:
+		var folder := "res://world".path_join(section)
 		for file in DirAccess.get_files_at(folder):
-			var path: String = folder.path_join(file)
 			if file.ends_with(".gd") and file != "mesh_cache.gd":
-				assert_has(sources, path)
+				assert_has(sources, folder.path_join(file))
 
 
 ## Each world keeps its own cache root: MeshCache keeps only the newest key per root, so a

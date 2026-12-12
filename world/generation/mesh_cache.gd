@@ -29,6 +29,16 @@ static func clear_all(cache_root: String = "") -> void:
 		_remove_folder(folder_root.path_join(folder))
 
 
+static func collect_scripts(folder: String) -> PackedStringArray:
+	var scripts := PackedStringArray()
+	for file in DirAccess.get_files_at(folder):
+		if file.ends_with(".gd"):
+			scripts.append(folder.path_join(file))
+	for child in DirAccess.get_directories_at(folder):
+		scripts.append_array(collect_scripts(folder.path_join(child)))
+	return scripts
+
+
 func has_all() -> bool:
 	return FileAccess.file_exists(_folder.path_join(MANIFEST))
 

@@ -69,11 +69,7 @@ static func cache_key(
 
 ## Every script in voxel/: the mesher spreads over several files (greedy merging, tables).
 static func code_sources() -> PackedStringArray:
-	var paths := PackedStringArray()
-	for file in DirAccess.get_files_at(VOXEL_CODE_FOLDER):
-		if file.ends_with(".gd"):
-			paths.append(VOXEL_CODE_FOLDER.path_join(file))
-	return paths
+	return MeshCache.collect_scripts(VOXEL_CODE_FOLDER)
 
 
 static func _hash_palette(hashing: HashingContext, palette: VoxelPalette) -> void:

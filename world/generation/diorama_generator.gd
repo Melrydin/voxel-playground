@@ -7,8 +7,8 @@ extends Node3D
 
 signal generated(stats: Dictionary)
 
-const SHADER := preload("res://voxel/voxel.gdshader")
-const WATER_SHADER := preload("res://voxel/water.gdshader")
+const SHADER := preload("res://voxel/shaders/voxel.gdshader")
+const WATER_SHADER := preload("res://voxel/shaders/water.gdshader")
 const WINDOW_EMISSION := 3.0
 ## From the cabin pivot to the ground in front of its door (CabinRecipe.DOOR_CENTER, front
 ## wall plus step); the footpath starts there.
@@ -16,7 +16,7 @@ const CABIN_DOOR_OFFSET := Vector3i(-12, 0, 35)
 ## Folders whose scripts shape the meshes; their source is part of the cache key.
 ## Recipes are not listed: they reach the world only through the asset files, which are in
 ## the key on their own.
-const CODE_FOLDERS: Array[String] = ["res://voxel", "res://world", "res://world/overworld"]
+const CODE_FOLDERS: Array[String] = ["res://voxel", "res://world"]
 const CODE_EXCLUDED: Array[String] = ["mesh_cache.gd"]
 ## Each terrain chunk mesh carries its voxel count, so a cached start still knows it.
 const VOXEL_COUNT_META := &"voxel_count"
@@ -99,9 +99,9 @@ func generate(force: bool = false) -> void:
 static func code_sources() -> PackedStringArray:
 	var paths := PackedStringArray()
 	for folder in CODE_FOLDERS:
-		for file in DirAccess.get_files_at(folder):
-			if file.ends_with(".gd") and not CODE_EXCLUDED.has(file):
-				paths.append(folder.path_join(file))
+		for path in MeshCache.collect_scripts(folder):
+			if not CODE_EXCLUDED.has(path.get_file()):
+				paths.append(path)
 	return paths
 
 
