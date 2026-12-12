@@ -75,10 +75,27 @@ func test_nothing_grows_out_of_the_water() -> void:
 
 func test_puddles_are_recessed_water_on_the_path() -> void:
 	for puddle in layout.puddle_centres():
-		assert_eq(grid.get_voxel(Vector3i(puddle.x, top - 1, puddle.y)), palette.id_of(&"water"))
 		assert_eq(grid.get_voxel(Vector3i(puddle.x, top, puddle.y)), 0)
+		assert_eq(grid.get_voxel(Vector3i(puddle.x, top - 1, puddle.y)), 0)
+		assert_eq(grid.get_voxel(Vector3i(puddle.x, top - 2, puddle.y)), palette.id_of(&"water"))
 	var door := layout.door()
-	assert_has(_ids([&"path", &"path_stone"]), grid.get_voxel(Vector3i(door.x, top, door.z + 2)))
+	var dry := _ids([&"trail_earth", &"trail_earth_light", &"trail_earth_dark", &"trail_pebble"])
+	assert_eq(grid.get_voxel(Vector3i(door.x, top, door.z + 2)), 0)
+	assert_has(dry, grid.get_voxel(Vector3i(door.x, top - 1, door.z + 2)))
+
+
+func test_path_has_dry_earth_and_muddy_puddle_edges() -> void:
+	var colours: Dictionary[StringName, int] = {}
+	for z in range(layout.door().z, params.map_size):
+		var center := roundi(layout.path_center(z))
+		for x in range(center - 25, center + 26):
+			var id := grid.get_voxel(Vector3i(x, top - 1, z))
+			if id == 0 or not layout.is_on_path(x, z):
+				continue
+			var name := palette.get_def(id).name
+			colours[name] = colours.get(name, 0) + 1
+	for material in [&"trail_earth", &"trail_earth_light", &"trail_earth_dark", &"trail_mud"]:
+		assert_gt(colours.get(material, 0), 0, str(material))
 
 
 func test_meadow_and_forest_floor() -> void:
@@ -90,6 +107,20 @@ func test_meadow_and_forest_floor() -> void:
 		var id := grid.get_voxel(Vector3i(params.map_size - 4, top, z))
 		if not layout.is_river(params.map_size - 4, z):
 			assert_has(shade, id, "ref3's forest stands on green, not on bare earth (z %d)" % z)
+
+
+func test_grass_tufts_are_sparse_on_the_meadow() -> void:
+	var meadow := _ids([&"meadow_dark", &"meadow_mid", &"meadow_light"])
+	var grass := palette.id_of(&"grass_tuft")
+	var meadow_cells := 0
+	var grass_cells := 0
+	for z in params.map_size:
+		for x in params.map_size:
+			if grid.get_voxel(Vector3i(x, top, z)) in meadow:
+				meadow_cells += 1
+				if grid.get_voxel(Vector3i(x, top + 1, z)) == grass:
+					grass_cells += 1
+	assert_between(float(grass_cells) / meadow_cells, 0.004, 0.014)
 
 
 func test_deterministic_per_seed() -> void:

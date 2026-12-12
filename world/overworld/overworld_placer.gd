@@ -121,10 +121,10 @@ static func _fits(placing: Placing, asset: StringName, spot: Vector3i) -> bool:
 static func _touches_water_or_path(placing: Placing, spot: Vector3i, reach: int) -> bool:
 	var layout := placing.layout
 	var river_clear := placing.params.river_width / 2.0 + RIVER_MARGIN + reach
-	var path_clear := OverworldLayout.PATH_WIDTH / 2.0 + OverworldLayout.PATH_FRAY + reach
 	for z in [spot.z - reach, spot.z, spot.z + reach]:
 		if absf(layout.river_offset(spot.x, z)) < river_clear:
 			return true
+		var path_clear := layout.path_half_width(z) + OverworldLayout.PATH_FRAY + reach
 		if z >= layout.door().z and absf(spot.x - layout.path_center(z)) < path_clear:
 			return true
 	return false

@@ -77,6 +77,28 @@ func test_puddles_lie_on_the_path() -> void:
 		assert_gte(puddle.y, door.z + 60, "not right at the door")
 
 
+func test_path_opens_out_and_varies_in_width() -> void:
+	var door := layout.door()
+	var entrance := _path_width(door.z)
+	var narrowest := 100
+	var widest := 0
+	for z in range(door.z + 80, params.map_size, 8):
+		var width := _path_width(z)
+		narrowest = mini(narrowest, width)
+		widest = maxi(widest, width)
+	assert_gt(widest, entrance + 10)
+	assert_gte(widest - narrowest, 8)
+
+
+func _path_width(z: int) -> int:
+	var centre := roundi(layout.path_center(z))
+	var width := 0
+	for x in range(centre - 40, centre + 41):
+		if layout.is_on_path(x, z):
+			width += 1
+	return width
+
+
 func test_deterministic_per_seed() -> void:
 	var again := OverworldLayout.new(params)
 	assert_eq(again.river_center(700), layout.river_center(700))

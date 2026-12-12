@@ -6,8 +6,11 @@ class_name OverworldTerrain
 ## into it. The ground is two voxels thick and has no side walls; the edge forest hides the end.
 
 const STONES: Array[StringName] = [&"river_stone", &"river_stone_dark"]
-const PUDDLE_RADIUS := Vector2i(4, 9)
-const PUDDLE_WOBBLE := 0.3
+const TRAIL_DEPTH := 1
+const PUDDLE_WIDTH := Vector2(4.5, 9.0)
+const PUDDLE_LENGTH := Vector2(8.0, 18.0)
+const PUDDLE_WOBBLE := 0.32
+const PUDDLE_MUD_RIM := 0.26
 const STONE_RADIUS := Vector2i(3, 6)
 const STONE_DOME := 3
 
@@ -17,6 +20,8 @@ class OverworldContext:
 	var layout: OverworldLayout
 	var river_centres := PackedFloat32Array()
 	var path_centres := PackedFloat32Array()
+	var path_half_widths := PackedFloat32Array()
+	var path_start: int
 	var wobble := FastNoiseLite.new()
 
 
@@ -27,8 +32,9 @@ static func build(
 	for z in params.map_size:
 		for x in params.map_size:
 			_build_column(context, x, z)
-	for puddle_index in layout.puddle_centres().size():
-		_sink_puddle(context, puddle_index)
+	var puddles := layout.puddle_centres()
+	for index in puddles.size():
+		_sink_puddle(context, puddles[index], index)
 	for stone in layout.river_stones():
 		_add_stone(context, stone)
 
@@ -40,11 +46,13 @@ static func _make_context(
 	var context := OverworldContext.new()
 	context.terrain = TerrainBuilder.make_context(grid, palette, params)
 	context.layout = layout
+	context.path_start = layout.door().z
 	context.wobble.seed = params.world_seed + 41
 	context.wobble.frequency = 0.25
 	for z in params.map_size:
 		context.river_centres.append(layout.river_center(z))
 		context.path_centres.append(layout.path_center(z))
+		context.path_half_widths.append(layout.path_half_width(z))
 	return context
 
 
@@ -60,18 +68,33 @@ static func _build_column(context: OverworldContext, x: int, z: int) -> void:
 			Vector3i(x, top - 1, z), terrain.ids[&"water_deep" if deep else &"water"]
 		)
 		return
-	if context.layout.is_on_path(x, z):
-		var stone := terrain.rng.randf() < 0.15
-		terrain.grid.set_voxel(
-			Vector3i(x, top, z), terrain.ids[&"path_stone" if stone else &"path"]
+	if z >= context.path_start:
+		var margin := context.layout.path_margin(
+			x, z, context.path_centres[z], context.path_half_widths[z]
 		)
-		terrain.grid.set_voxel(Vector3i(x, top - 1, z), terrain.ids[&"path"])
-		return
+		if margin >= 0.0:
+			_build_trail_column(context, x, z, margin)
+			return
 	var strength := context.layout.forest_strength(x, z)
 	var edge_mix := inverse_lerp(TerrainBuilder.EDGE_BAND.x, TerrainBuilder.EDGE_BAND.y, strength)
 	TerrainBuilder.build_meadow_column(terrain, x, z)
 	if terrain.rng.randf() < edge_mix:
 		_shade_column(terrain, x, z)
+
+
+static func _build_trail_column(context: OverworldContext, x: int, z: int, margin: float) -> void:
+	var terrain := context.terrain
+	var top := terrain.params.ground_y - 1 - TRAIL_DEPTH
+	var patch := terrain.speckle.get_noise_2d(x, z) + context.wobble.get_noise_2d(x, z) * 0.25
+	var surface := &"trail_earth"
+	if terrain.rng.randf() < 0.035:
+		surface = &"trail_pebble"
+	elif margin < 1.4 or patch < -0.14:
+		surface = &"trail_earth_dark"
+	elif patch > 0.12:
+		surface = &"trail_earth_light"
+	terrain.grid.set_voxel(Vector3i(x, top, z), terrain.ids[surface])
+	terrain.grid.set_voxel(Vector3i(x, top - 1, z), terrain.ids[&"trail_earth_dark"])
 
 
 ## Under the edge forest the meadow turns into dark grass and undergrowth.
@@ -85,22 +108,32 @@ static func _shade_column(terrain: TerrainBuilder.TerrainContext, x: int, z: int
 	terrain.grid.set_voxel(Vector3i(x, terrain.params.ground_y - 1, z), id)
 
 
-## A puddle is the path's top voxel taken away and water one below, so it sits a little lower
-## than the path around it, like the puddles in ref2.
-static func _sink_puddle(context: OverworldContext, index: int) -> void:
-	var centre: Vector2i = context.layout.puddle_centres()[index]
-	var radius := PUDDLE_RADIUS.x + (index * 7919) % (PUDDLE_RADIUS.y - PUDDLE_RADIUS.x + 1)
-	var terrain := context.terrain
-	var top := terrain.params.ground_y - 1
-	for z in range(centre.y - radius - 3, centre.y + radius + 4):
-		for x in range(centre.x - radius - 3, centre.x + radius + 4):
-			var reach := radius * (1.0 + context.wobble.get_noise_2d(x, z) * PUDDLE_WOBBLE)
-			if Vector2(x - centre.x, z - centre.y).length() > reach:
+## Lower the water by one voxel and leave an uneven rim of wet earth around it.
+static func _sink_puddle(context: OverworldContext, centre: Vector2i, index: int) -> void:
+	var width := lerpf(PUDDLE_WIDTH.x, PUDDLE_WIDTH.y, float((index * 5 + 2) % 7) / 6.0)
+	var length := lerpf(PUDDLE_LENGTH.x, PUDDLE_LENGTH.y, float((index * 3 + 4) % 8) / 7.0)
+	var radii := Vector2(width, length)
+	var reach := Vector2i((radii * (1.0 + PUDDLE_WOBBLE + PUDDLE_MUD_RIM)).ceil())
+	var size := context.layout.params.map_size
+	for z in range(maxi(0, centre.y - reach.y), mini(size, centre.y + reach.y + 1)):
+		for x in range(maxi(0, centre.x - reach.x), mini(size, centre.x + reach.x + 1)):
+			var distance := (Vector2(x - centre.x, z - centre.y) / radii).length()
+			distance -= context.wobble.get_noise_2d(x, z) * PUDDLE_WOBBLE
+			if distance > 1.0 + PUDDLE_MUD_RIM:
 				continue
-			if not context.layout.is_on_path(x, z) and Vector2i(x, z) != centre:
-				continue
-			terrain.grid.set_voxel(Vector3i(x, top, z), 0)
-			terrain.grid.set_voxel(Vector3i(x, top - 1, z), terrain.ids[&"water"])
+			if context.layout.is_on_path(x, z) and not context.layout.is_river(x, z):
+				_paint_puddle_column(context.terrain, x, z, distance <= 1.0)
+
+
+static func _paint_puddle_column(
+	terrain: TerrainBuilder.TerrainContext, x: int, z: int, wet: bool
+) -> void:
+	var top := Vector3i(x, terrain.params.ground_y - 1 - TRAIL_DEPTH, z)
+	if wet:
+		terrain.grid.set_voxel(top, 0)
+		terrain.grid.set_voxel(top + Vector3i.DOWN, terrain.ids[&"water"])
+	elif terrain.grid.get_voxel(top) != 0:
+		terrain.grid.set_voxel(top, terrain.ids[&"trail_mud"])
 
 
 ## A domed boulder rising from the river bed, its highest voxels STONE_DOME above the meadow.

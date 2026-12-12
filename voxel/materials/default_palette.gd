@@ -75,6 +75,11 @@ const ENTRIES: Array = [
 	[&"bush_leaves_dark", "203b20", 0.12, 0.0],
 	[&"bush_leaves", "345724", 0.12, 0.0],
 	[&"bush_leaves_light", "48652c", 0.12, 0.0],
+	[&"trail_earth", "b28a5c", 0.045, 0.0],
+	[&"trail_earth_light", "c8a373", 0.04, 0.0],
+	[&"trail_earth_dark", "947044", 0.055, 0.0],
+	[&"trail_mud", "79533a", 0.045, 0.0],
+	[&"trail_pebble", "978272", 0.06, 0.0],
 ]
 
 

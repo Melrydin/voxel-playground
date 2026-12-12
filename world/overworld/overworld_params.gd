@@ -14,10 +14,11 @@ extends WorldParams
 @export var oak_spacing: int = 150
 @export var forest_oak_spacing: int = 65
 @export var bush_count: int = 450
-@export var puddle_count: int = 7
+@export var puddle_count: int = 11
 
 
 func _init() -> void:
+	grass_tuft_density = 0.006
 	wind_sway = 0.07
 
 

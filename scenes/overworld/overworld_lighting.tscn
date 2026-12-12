@@ -114,6 +114,6 @@ size = Vector3(32, 14, 96)
 material = SubResource("FogMaterial_edge")
 
 [node name="EdgeGround" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, 1.9, 50)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, 1.8, 50)
 cast_shadow = 0
 mesh = SubResource("PlaneMesh_edge_ground")

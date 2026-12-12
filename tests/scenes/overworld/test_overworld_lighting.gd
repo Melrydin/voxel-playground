@@ -93,3 +93,10 @@ func test_ground_reaches_into_the_edge_mist() -> void:
 	assert_gt(plane.size.x, 160.0)
 	assert_lt(ground.position.y, 2.0, "below the meadow top at 2 m")
 	assert_gte(environment.volumetric_fog_length, 110.0, "the mist reaches the walls")
+
+
+func test_edge_ground_clears_the_puddle_surface() -> void:
+	var ground := lighting.get_node("EdgeGround") as MeshInstance3D
+	var params := OverworldParams.new()
+	var surface := (params.ground_y - OverworldTerrain.TRAIL_DEPTH - 1) * params.voxel_size
+	assert_lte(ground.position.y, surface - params.voxel_size, "ground under the puddle voxels")
