@@ -8,7 +8,7 @@ under a WASD camera. Light, colours and models follow the summer references `ref
 `ref8_nah.png`: a procedural terrain with placed voxel assets (log cabin with hipped roof, pines,
 birches, round oaks, bushes). The earlier diorama after `ref1_insel.png` has no scene any more;
 its world (`DioramaParams`, `DioramaBlueprint`) stays in `world/`, covered by the generator tests.
-The factory hall from Dungeon-Factory exists as an asset but is not placed.
+A log workshop with a double gate stands to the left of the cabin in the overworld.
 Whether and how any of this flows into Dungeon-Factory is decided later. Solo project.
 
 Conventions and workflow are taken over from Dungeon-Factory
@@ -26,14 +26,15 @@ Only what applies here is repeated below; Dungeon-Factory's architecture rules (
 | Design and plan | `docs/superpowers/specs/`, `docs/superpowers/plans/` (git-ignored, as in Dungeon-Factory) |
 | Style references | `docs/references/` |
 
-Top-level folders are domains: `voxel/` (grid, palette, mesher with greedy face merging,
-shader, hollower, downsampler, `.vxa` reader and writer, `.gox` writer), `world/` (terrain,
-layout, placement, asset library, generator, cache; `world/overworld/` for the overworld's
-layout, placer, terrain and flow map), `assets/` (`recipes/` that build the voxel
-assets, the built `voxel/*.vxa`, their half-resolution copies `voxel/lod/*.vxa` and
-`gox/*.gox`, all committed), `scenes/` (one folder per scene: `overworld/` (the start scene), `asset_preview/`, and `shared/`
-for lighting, camera, command-line options and `world_view.gd`, the overworld's view script), `core/` (`Log`),
-`tests/` (mirrors the structure), `tools/`, `addons/` (GUT, git-ignored).
+Top-level folders are domains. `voxel/` groups scripts into `data/`, `formats/`, `materials/`,
+`meshing/` and `shaders/`. `world/` keeps shared terrain and caching in `generation/`,
+asset loading and placement in `assets/`, and settings and layout in `overworld/` and
+`diorama/`. The top-level `assets/` holds the recipes, the built `voxel/*.vxa`,
+their half-resolution copies `voxel/lod/*.vxa` and the Goxel exports `gox/*.gox`.
+`scenes/` holds `overworld/` (the start scene), `asset_preview/` and `shared/` for lighting,
+camera, command-line options and `world_view.gd`, the overworld's view script.
+`core/` contains `Log`. `tests/` groups tests by domain, `tools/` contains project utilities,
+and `addons/` contains GUT (git-ignored).
 
 ## Commands
 
@@ -94,7 +95,7 @@ Vertex colours carry the material colour with face shade and AO, `UV.x` the mate
 variation; `voxel.gdshader` gives each cube its brightness from a hash of its cell. Only then
 can the mesher merge equal faces (same material, same AO at all four corners) into rectangles.
 Materials marked `liquid` (`water`, `water_deep`) still cull their neighbours, as the water is
-drawn opaque, but go into a third surface `water`, drawn by `voxel/water.gdshader` with the
+drawn opaque, but go into a third surface `water`, drawn by `voxel/shaders/water.gdshader` with the
 flow map (RG direction, B speed, A foam). Wind is `wind_sway` in `voxel.gdshader` (metres at a
 5 m crown, from `WorldParams.wind_sway`, 0 in the diorama); the cell hash reads the unswayed
 position, and `DioramaGenerator.STILL_ASSETS` (the cabin) never sway. The overworld's map edge
@@ -106,9 +107,9 @@ per world type (no suffix for the diorama, `_overworld` for the overworld), beca
 keeps only its newest key; asset meshes
 under `user://voxel_cache_assets/<hash>/`, their half-resolution copies under
 `user://voxel_cache_assets_lod/<hash>/` (`~/.local/share/godot/app_userdata/voxel-playground/`).
-The terrain key covers every parameter, every script in `DioramaGenerator.CODE_FOLDERS`
-(`voxel/`, `world/`, `world/overworld/`) and the asset key; the asset key covers the `.vxa` files, every script in `voxel/`, the
-voxel size and the palette colours. An uncached build takes about 10 s for the diorama and
+The terrain key covers every parameter, the scripts in `voxel/` and `world/` recursively
+(excluding `mesh_cache.gd`), and the asset key. The asset key covers the `.vxa` files, every
+script under `voxel/`, the voxel size and the palette colours. An uncached build takes about 10 s for the diorama and
 about 25 s for the overworld. Opening the project in
 the editor also builds (the generator is `@tool`); every script it calls must be `@tool` too,
 or it silently builds nothing.
