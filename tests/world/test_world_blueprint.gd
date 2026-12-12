@@ -7,9 +7,6 @@ extends GutTest
 class SlabBlueprint:
 	extends WorldBlueprint
 
-	func place_assets(_footprints: Dictionary[StringName, int]) -> Array[AssetPlacement]:
-		return []
-
 	func build_terrain(
 		grid: VoxelGrid, palette: VoxelPalette, _placements: Array[AssetPlacement]
 	) -> void:

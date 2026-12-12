@@ -8,6 +8,7 @@
 
 [sub_resource type="Resource" id="Resource_overworld"]
 script = ExtResource("5_params")
+factory_hall_offset = Vector2i(-145, -98)
 
 [sub_resource type="LabelSettings" id="LabelSettings_fps"]
 font_size = 18
@@ -25,8 +26,8 @@ params = SubResource("Resource_overworld")
 
 [node name="Camera" type="Camera3D" parent="."]
 script = ExtResource("3_cam")
-target = Vector3(50, 2, 50)
-distance = 35.0
+target = Vector3(46, 2, 48)
+distance = 36.0
 yaw_deg = 0.0
 pitch_deg = -42.0
 tilt_shift = true

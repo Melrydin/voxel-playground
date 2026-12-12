@@ -27,7 +27,7 @@ const SHADOW_ON := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 ## once, these assets cast their own shadow for little cost.
 const OWN_SHADOW_ASSETS: Array[StringName] = [&"cabin"]
 ## Assets that keep still in the wind.
-const STILL_ASSETS: Array[StringName] = [&"cabin"]
+const STILL_ASSETS: Array[StringName] = [&"cabin", &"factory_hall", &"workshop"]
 ## Metres of hysteresis at lod_distance, so a tile on the line does not flip every frame.
 const LOD_RANGE_MARGIN := 1.0
 
@@ -120,9 +120,12 @@ static func plan_world(world: WorldParams, folder: String) -> WorldPlan:
 	plan.blueprint = world.create_blueprint()
 	plan.assets = AssetLibrary.load_folder(folder, plan.palette)
 	var footprints: Dictionary[StringName, int] = {}
+	var bounds: Dictionary[StringName, Rect2i] = {}
 	for asset_name in plan.assets:
-		footprints[asset_name] = AssetPlacer.footprint_of(plan.assets[asset_name])
-	plan.placements = plan.blueprint.place_assets(footprints)
+		var asset := plan.assets[asset_name]
+		footprints[asset_name] = AssetPlacer.footprint_of(asset)
+		bounds[asset_name] = AssetPlacer.footprint_rect_of(asset)
+	plan.placements = plan.blueprint.place_assets(footprints, bounds)
 	plan.asset_key = AssetLibrary.cache_key(folder, world.voxel_size, plan.assets)
 	return plan
 
@@ -266,7 +269,7 @@ func _surface_material(surface_name: String) -> ShaderMaterial:
 
 
 ## One MultiMesh per asset and tile, holding every placement of that asset in the tile;
-## assets without a placement (the factory hall) are neither meshed nor loaded. Near the
+## assets without a placement are not meshed. Near the
 ## camera the half-resolution copies cast the shadows; beyond lod_distance they replace the
 ## full meshes. Returns the triangles drawn by all full instances together.
 func _spawn_assets(plan: WorldPlan) -> int:
@@ -282,7 +285,7 @@ func _spawn_assets(plan: WorldPlan) -> int:
 		asset_folder,
 		asset_cache_root
 	)
-	_keep_still(meshes)
+	_keep_still(meshes, _opaque_material, _emissive_material)
 	var lod_meshes := AssetLibrary.load_meshes(
 		lod_assets,
 		params.voxel_size * 2.0,
@@ -290,6 +293,11 @@ func _spawn_assets(plan: WorldPlan) -> int:
 		_lod_emissive_material,
 		lod_folder,
 		asset_cache_root + AssetLibrary.LOD_CACHE_SUFFIX
+	)
+	_keep_still(
+		lod_meshes,
+		make_material(0.0, params.voxel_size * 2.0),
+		make_material(WINDOW_EMISSION, params.voxel_size * 2.0)
 	)
 	var layers := _asset_layers()
 	var triangles := 0
@@ -315,10 +323,12 @@ static func _lod_assets(
 	return lod_assets
 
 
-func _keep_still(meshes: Dictionary[StringName, ArrayMesh]) -> void:
+func _keep_still(
+	meshes: Dictionary[StringName, ArrayMesh], opaque: ShaderMaterial, emissive: ShaderMaterial
+) -> void:
 	for asset_name in STILL_ASSETS:
 		if meshes.has(asset_name):
-			AssetLibrary.apply_materials(meshes[asset_name], _opaque_material, _emissive_material)
+			AssetLibrary.apply_materials(meshes[asset_name], opaque, emissive)
 
 
 func _asset_layers() -> AssetLayers:

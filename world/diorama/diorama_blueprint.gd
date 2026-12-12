@@ -19,7 +19,9 @@ func _init(diorama: DioramaParams) -> void:
 	path_rect = Rect2i(door.x - PATH_WIDTH / 2, door.z, PATH_WIDTH, length)
 
 
-func place_assets(footprints: Dictionary[StringName, int]) -> Array[AssetPlacement]:
+func place_assets(
+	footprints: Dictionary[StringName, int], _bounds: Dictionary[StringName, Rect2i] = {}
+) -> Array[AssetPlacement]:
 	return AssetPlacer.place(params, layout, footprints)
 
 

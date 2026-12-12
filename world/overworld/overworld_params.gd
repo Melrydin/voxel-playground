@@ -15,6 +15,8 @@ extends WorldParams
 @export var forest_oak_spacing: int = 65
 @export var bush_count: int = 450
 @export var puddle_count: int = 11
+## Offset of the workshop from the cabin in X and Z voxels. Zero leaves the workshop out.
+@export var factory_hall_offset := Vector2i.ZERO
 
 
 func _init() -> void:

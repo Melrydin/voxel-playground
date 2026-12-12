@@ -4,7 +4,9 @@ extends RefCounted
 ## How one world type is laid out: where the assets stand and what the terrain looks like.
 
 
-func place_assets(_footprints: Dictionary[StringName, int]) -> Array[AssetPlacement]:
+func place_assets(
+	_footprints: Dictionary[StringName, int], _bounds: Dictionary[StringName, Rect2i] = {}
+) -> Array[AssetPlacement]:
 	return []
 
 

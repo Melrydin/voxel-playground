@@ -35,6 +35,42 @@ func test_one_cabin_at_the_centre() -> void:
 	assert_eq(cabins[0].position, layout.cabin_position())
 
 
+func test_overworld_scene_places_the_compact_workshop_left_and_behind_the_cabin() -> void:
+	var scene := (load("res://scenes/overworld/overworld.tscn") as PackedScene).instantiate()
+	var generator := scene.get_node("DioramaGenerator") as DioramaGenerator
+	var plan := DioramaGenerator.plan_world(generator.params, generator.asset_folder)
+	var halls := plan.placements.filter(
+		func(placement: AssetPlacement) -> bool: return placement.asset == &"workshop"
+	)
+	assert_eq(halls.size(), 1)
+	if halls.size() == 1:
+		var hall: AssetPlacement = halls[0]
+		assert_lt(hall.position.x, layout.cabin_position().x)
+		assert_lt(hall.position.z, layout.cabin_position().z)
+		assert_eq(hall.position.y, params.ground_y)
+		assert_eq(hall.quarter_turns, 0)
+		var workshop := plan.assets[hall.asset]
+		var cabin_size := plan.assets[&"cabin"].bounds().size
+		assert_between(workshop.bounds().size.x, cabin_size.x * 1.45, cabin_size.x * 2.0)
+		assert_lt(workshop.bounds().size.y, cabin_size.y * 1.2)
+		for material in [
+			&"plaster", &"terracotta_tile", &"factory_brass", &"window_glow", &"brick"
+		]:
+			assert_true(workshop.palette.has(material), str(material))
+		var door_id := workshop.palette.id_of(&"wood_door")
+		for x in [-5, 5]:
+			assert_eq(workshop.grid.get_voxel(Vector3i(x, 20, 39)), door_id, "closed gate")
+		var area := AssetPlacer.footprint_rect_of(workshop)
+		area.position += Vector2i(hall.position.x, hall.position.z)
+		for placement in plan.placements:
+			if placement.asset == hall.asset:
+				continue
+			var reach := AssetPlacer.footprint_of(plan.assets[placement.asset])
+			var center := Vector2i(placement.position.x, placement.position.z)
+			assert_false(area.grow(reach).has_point(center), str(placement.asset))
+	scene.free()
+
+
 func test_no_tree_or_bush_in_the_river_or_on_the_path() -> void:
 	for placement in placements:
 		if placement.asset == &"cabin":

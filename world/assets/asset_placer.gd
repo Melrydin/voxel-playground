@@ -38,10 +38,17 @@ static func place(
 
 ## Widest horizontal reach of any voxel from the pivot; turning by 90° keeps it.
 static func footprint_of(asset: VoxelAsset) -> int:
+	var footprint := footprint_rect_of(asset)
+	return maxi(
+		maxi(-footprint.position.x, footprint.end.x), maxi(-footprint.position.y, footprint.end.y)
+	)
+
+
+static func footprint_rect_of(asset: VoxelAsset) -> Rect2i:
 	var bounds := asset.bounds()
 	var low := Vector3i(bounds.position) - asset.pivot
 	var high := Vector3i(bounds.end) - asset.pivot
-	return maxi(maxi(-low.x, high.x), maxi(-low.z, high.z))
+	return Rect2i(low.x, low.z, high.x - low.x, high.z - low.z)
 
 
 ## Names from `family` that have a footprint, i.e. whose asset file actually loaded.

@@ -13,8 +13,11 @@ func _init(overworld: OverworldParams) -> void:
 	layout = OverworldLayout.new(overworld)
 
 
-func place_assets(footprints: Dictionary[StringName, int]) -> Array[AssetPlacement]:
-	return OverworldPlacer.place(params, layout, footprints)
+func place_assets(
+	footprints: Dictionary[StringName, int], bounds: Dictionary[StringName, Rect2i] = {}
+) -> Array[AssetPlacement]:
+	var hall: Rect2i = bounds.get(OverworldPlacer.HALL_ASSET, Rect2i())
+	return OverworldPlacer.place(params, layout, footprints, hall)
 
 
 func build_terrain(
