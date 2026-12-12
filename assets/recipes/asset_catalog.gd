@@ -3,6 +3,7 @@ class_name AssetCatalog
 ## Every voxel asset the build tool writes, by name. Each variant has a fixed seed, so the
 ## committed .vxa files can be rebuilt bit for bit.
 
+const WORKSHOP_RECIPE := preload("res://assets/recipes/workshop_recipe.gd")
 const PINE_HEIGHTS: Array[int] = [160, 190, 215, 245, 270, 300]
 const BIRCH_HEIGHTS: Array[int] = [150, 180]
 const OAK_HEIGHTS: Array[int] = [70, 85, 100]
@@ -21,6 +22,7 @@ static func names() -> Array[StringName]:
 		result.append(StringName("bush_%d" % (index + 1)))
 	result.append(&"cabin")
 	result.append(&"factory_hall")
+	result.append(&"workshop")
 	return result
 
 
@@ -29,6 +31,8 @@ static func build(asset_name: StringName, palette: VoxelPalette) -> VoxelAsset:
 		return _asset(asset_name, palette, CabinRecipe.new(palette, hash("cabin")).build())
 	if asset_name == &"factory_hall":
 		return _asset(asset_name, palette, HallRecipe.build_asset(palette))
+	if asset_name == &"workshop":
+		return _asset(asset_name, palette, WORKSHOP_RECIPE.new(palette, hash("workshop")).build())
 	var family := String(asset_name).rsplit("_", true, 1)
 	var index := int(family[1]) - 1
 	var trees := TreeRecipes.new(palette, hash(String(asset_name)))

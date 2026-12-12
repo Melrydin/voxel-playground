@@ -21,26 +21,28 @@ const SPLIT_LENGTH := 6
 
 
 ## A plinth one voxel wider than the walls on every side, in blocks of light and dark stone.
-static func build_foundation(
-	grid: VoxelGrid, ids: Dictionary[StringName, int], rng: RandomNumberGenerator
-) -> void:
-	var half := CabinRecipe.HALF
+static func build_foundation(building: CabinRecipe) -> void:
+	var half := building.half
 	var low := Vector3i(-half.x - 1, 0, -half.y - 1)
 	var high := Vector3i(half.x, CabinRecipe.FOUNDATION - 1, half.y)
-	_fill_stone(grid, ids, rng, low, high)
+	_fill_stone(building.grid, building.ids, building.rng, low, high)
 
 
 ## Two stone steps in front of the door; the world's footpath starts where they end.
-static func build_stairs(
-	grid: VoxelGrid, ids: Dictionary[StringName, int], rng: RandomNumberGenerator
-) -> void:
-	var half_door := CabinRecipe.DOOR_SIZE.x / 2
-	var left := CabinRecipe.DOOR_CENTER - half_door - 2
-	var right := CabinRecipe.DOOR_CENTER + half_door + 1
-	var front := CabinRecipe.HALF.y
+static func build_stairs(building: CabinRecipe) -> void:
+	var half_door := building.door_size.x / 2
+	var left := building.door_center - half_door - 2
+	var right := building.door_center + half_door + 1
+	var front := building.half.y
 	var low_step := Vector3i(right, 1, front + CabinRecipe.STAIRS_DEPTH)
-	_fill_stone(grid, ids, rng, Vector3i(left, 0, front), low_step)
-	_fill_stone(grid, ids, rng, Vector3i(left, 2, front), Vector3i(right, 3, front + 3))
+	_fill_stone(building.grid, building.ids, building.rng, Vector3i(left, 0, front), low_step)
+	_fill_stone(
+		building.grid,
+		building.ids,
+		building.rng,
+		Vector3i(left, 2, front),
+		Vector3i(right, 3, front + 3)
+	)
 
 
 ## Fills a box with stone, choosing light or dark per block so it reads as masonry.

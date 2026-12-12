@@ -15,6 +15,9 @@ class RoofSpec:
 	var eave: int
 	var slope: float
 	var overhang: int
+	var tile: StringName = &"slate"
+	var dark_tile: StringName = &"slate_dark"
+	var tile_edge: StringName
 
 	func _init(
 		corner: Vector3i,
@@ -54,9 +57,10 @@ static func _shingle_id(context: HallContext, ridge: int, cross: int, spec: Roof
 	var distance := mini(cross, spec.cross_length - 1 - cross) + spec.overhang
 	var row := distance / SHINGLE_ROW
 	var shingle := floori((ridge + (row % 2) * (SHINGLE_LENGTH / 2)) / float(SHINGLE_LENGTH))
-	if context.cell_roll(row * 7 + int(cross < 0), shingle) < 30:
-		return context.id(&"slate_dark")
-	return context.id(&"slate")
+	var roll := context.cell_roll(row * 7 + int(cross < 0), shingle)
+	if spec.tile_edge != &"" and distance % SHINGLE_ROW == 0 and roll >= 30:
+		return context.id(spec.tile_edge)
+	return context.id(spec.dark_tile if roll < 30 else spec.tile)
 
 
 static func _add_moss(context: HallContext, top: Vector3i) -> void:

@@ -80,6 +80,12 @@ const ENTRIES: Array = [
 	[&"trail_earth_dark", "947044", 0.055, 0.0],
 	[&"trail_mud", "79533a", 0.045, 0.0],
 	[&"trail_pebble", "978272", 0.06, 0.0],
+	[&"terracotta_tile", "a95439", 0.10, 0.0],
+	[&"terracotta_dark", "78372e", 0.09, 0.0],
+	[&"terracotta_edge", "bf704a", 0.09, 0.0],
+	[&"factory_iron", "554d49", 0.08, 0.0],
+	[&"factory_copper", "946242", 0.09, 0.0],
+	[&"factory_brass", "c49651", 0.06, 0.0],
 ]
 
 
