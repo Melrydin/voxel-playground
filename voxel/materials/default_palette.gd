@@ -69,6 +69,12 @@ const ENTRIES: Array = [
 	[&"river_stone", "8d8a80", 0.10, 0.0],
 	[&"river_stone_dark", "5e5c56", 0.10, 0.0],
 	[&"hidden", "000000", 0.0, 0.0, true],
+	[&"bark_fissure", "35251d", 0.07, 0.0],
+	[&"bark_ridge", "76563b", 0.09, 0.0],
+	[&"bark_birch_peel", "afa797", 0.08, 0.0],
+	[&"bush_leaves_dark", "203b20", 0.12, 0.0],
+	[&"bush_leaves", "345724", 0.12, 0.0],
+	[&"bush_leaves_light", "48652c", 0.12, 0.0],
 ]
 
 

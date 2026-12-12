@@ -2,13 +2,17 @@
 class_name TreeRecipes
 extends RefCounted
 ## Tree and bush variants in the style of ref1/ref5: slender green pines with separate
-## needle tufts, white birches with green tufts, round oaks and
+## needle tufts, white birches with green tufts, branching oaks and
 ## bushes with shadow pockets. The pivot is
 ## the middle of the trunk foot on the ground (y = 0).
 
 const TRUNK_HALF := 2
 const SKIN := 3
 const POCKET_THRESHOLD := 0.4
+const OAK_LEAF_SHADES: Array[StringName] = [&"oak_leaves_dark", &"oak_leaves", &"oak_leaves_light"]
+const ROOT_DIRECTIONS: Array[Vector3i] = [
+	Vector3i.LEFT, Vector3i.FORWARD, Vector3i.RIGHT, Vector3i.BACK
+]
 const NEIGHBOURS: Array[Vector3i] = [
 	Vector3i.UP, Vector3i.DOWN, Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK
 ]
@@ -80,7 +84,6 @@ func build_birch(height: int) -> void:
 		)
 
 
-## A short black stroke across one face of the trunk.
 func _birch_mark(y: int) -> void:
 	var width := rng.randi_range(2, 3)
 	var start := rng.randi_range(-TRUNK_HALF, TRUNK_HALF - width)
@@ -88,20 +91,87 @@ func _birch_mark(y: int) -> void:
 	var across_x := rng.randf() < 0.5
 	for step in width:
 		var along := start + step
-		var position := Vector3i(along, y, face) if across_x else Vector3i(face, y, along)
+		var offset := 1 if step == width - 1 else 0
+		if face > 0:
+			offset = -offset
+		var position := (
+			Vector3i(along, y + offset, face) if across_x else Vector3i(face, y + offset, along)
+		)
 		grid.set_voxel(position, ids[&"birch_mark"])
 
 
-## ref6/ref7's round leaf tree: a short trunk under a crown of overlapping balls.
 func build_oak(height: int) -> void:
-	_trunk(roundi(height * 0.45), &"bark")
-	var center := Vector3(0.0, height * 0.65, 0.0)
-	_crown(center, height * 0.3, [&"oak_leaves_dark", &"oak_leaves", &"oak_leaves_light"])
+	var heading := rng.randf() * TAU
+	var lean := Vector2.from_angle(heading) * height * rng.randf_range(0.16, 0.19)
+	var fork := _grow_oak_stem(height, lean)
+	var tips: Array[Vector3] = [Vector3(lean.x, height * 0.72, lean.y)]
+	for branch in 3:
+		tips.append(_grow_oak_branch(height, fork, heading + (branch + 1) * TAU / 4.0))
+	for index in tips.size():
+		var radius := height * (0.18 if index == 0 else rng.randf_range(0.135, 0.17))
+		_grow_oak_lobe(tips[index], radius)
+	var bounds := grid.bounds()
+	var low := Vector3i(bounds.position)
+	low.y = roundi(height * 0.25)
+	_carve_pockets(low, Vector3i(bounds.end) - Vector3i.ONE, OAK_LEAF_SHADES)
+
+
+func _grow_oak_stem(height: int, lean: Vector2) -> Vector3:
+	var stem_height := roundi(height * 0.68)
+	var fork_height := mini(roundi(height * 0.26), 22)
+	var bend := lean.orthogonal() * rng.randf_range(0.21, 0.35)
+	var fork := Vector3.ZERO
+	for y in range(stem_height + 1):
+		var progress := float(y) / stem_height
+		var offset := lean * progress + bend * sin(progress * PI)
+		var center := Vector3(offset.x, y, offset.y)
+		var swell := wobble.get_noise_2d(float(y) * 2.0, 0.0) * 0.7
+		_paint_wood_slice(center, lerpf(3.9, 1.3, pow(progress, 0.72)) + swell)
+		if y == fork_height:
+			fork = center
+	_add_roots(2)
+	return fork
+
+
+func _grow_oak_branch(height: int, fork: Vector3, heading: float) -> Vector3:
+	var reach := height * rng.randf_range(0.18, 0.24)
+	var offset := Vector2.from_angle(heading + rng.randf_range(-0.25, 0.25)) * reach
+	var tip := Vector3(offset.x, roundf(height * rng.randf_range(0.50, 0.65)), offset.y)
+	var rise := int(tip.y - fork.y)
+	for step in range(1, rise + 1):
+		var progress := float(step) / rise
+		var center := fork.lerp(tip, progress)
+		_paint_wood_slice(center, lerpf(2.5, 1.05, progress))
+	return tip
+
+
+func _paint_wood_slice(center: Vector3, radius: float) -> void:
+	var low := Vector3i((center - Vector3.ONE * radius).floor())
+	var high := Vector3i((center + Vector3.ONE * radius).ceil())
+	var y := roundi(center.y)
+	for z in range(low.z, high.z):
+		for x in range(low.x, high.x):
+			var distance := Vector2(x + 0.5 - center.x, z + 0.5 - center.z)
+			if distance.length_squared() <= radius * radius:
+				var position := Vector3i(x, y, z)
+				grid.set_voxel(position, _bark_at(position, &"bark"))
+
+
+func _grow_oak_lobe(center: Vector3, radius: float) -> void:
+	var shape := Vector3(
+		rng.randf_range(0.85, 1.15), rng.randf_range(0.88, 1.22), rng.randf_range(0.85, 1.15)
+	)
+	_clump(center, radius, OAK_LEAF_SHADES, shape)
+	var outward := Vector3(center.x, 0.0, center.z).normalized()
+	var shoulder := center + outward * radius * 0.64 - Vector3.UP * radius * 0.3
+	_clump(shoulder, radius * 0.58, OAK_LEAF_SHADES, shape)
 
 
 func build_bush(size: float) -> void:
 	_crown(
-		Vector3(0.0, size * 0.6, 0.0), size, [&"leaves_dark", &"undergrowth", &"undergrowth_light"]
+		Vector3(0.0, size * 0.6, 0.0),
+		size,
+		[&"bush_leaves_dark", &"bush_leaves", &"bush_leaves_light"]
 	)
 
 
@@ -158,11 +228,40 @@ func _darken_around(position: Vector3i, leaves: Array[int], dark: int) -> void:
 
 
 func _trunk(height: int, material: StringName) -> void:
-	grid.fill_box(
-		Vector3i(-TRUNK_HALF, 0, -TRUNK_HALF),
-		Vector3i(TRUNK_HALF - 1, height, TRUNK_HALF - 1),
-		ids[material]
+	for y in range(height + 1):
+		for z in range(-TRUNK_HALF, TRUNK_HALF):
+			for x in range(-TRUNK_HALF, TRUNK_HALF):
+				var position := Vector3i(x, y, z)
+				grid.set_voxel(position, _bark_at(position, material))
+	if material == &"bark":
+		_add_roots()
+
+
+func _bark_at(position: Vector3i, material: StringName) -> int:
+	# Stretch the grain along the trunk and bend it sideways so the fissures taper and split.
+	var bend := wobble.get_noise_2d(float(position.y) * 2.0, 27.0) * 20.0
+	var grain := wobble.get_noise_3d(
+		position.x * 17.0 + bend, position.y * 5.0, position.z * 17.0 - bend
 	)
+	if material == &"bark_birch":
+		return ids[&"bark_birch_peel"] if grain > 0.22 else ids[material]
+	if grain < -0.15:
+		return ids[&"bark_fissure"]
+	if grain > 0.16:
+		return ids[&"bark_ridge"]
+	return ids[material]
+
+
+func _add_roots(extra_length: int = 0) -> void:
+	for index in ROOT_DIRECTIONS.size():
+		var direction := ROOT_DIRECTIONS[index]
+		var offset := Vector3i(direction.z, 0, direction.x) * posmod(wobble.seed + index, 2)
+		var length := TRUNK_HALF + 1 + posmod(wobble.seed + index, 3) + extra_length
+		for distance in range(1, length + 1):
+			for y in range(length - distance + 1):
+				var position := offset + direction * distance + Vector3i.UP * y
+				if grid.get_voxel(position) == 0:
+					grid.set_voxel(position, _bark_at(position, &"bark"))
 
 
 ## One horizontal disc of the pine cone: hidden inside, dark skin at the rim and underside.
@@ -182,13 +281,14 @@ func _cone_slice(y: int, reach: float, underside: bool) -> void:
 
 ## A round lump of foliage, lit from above: `shades` = [underside, middle, top]. Only empty
 ## or hidden voxels are painted, so trunks and earlier clumps keep their colour.
-func _clump(center: Vector3, radius: float, shades: Array) -> void:
-	var low := Vector3i((center - Vector3.ONE * radius).floor())
-	var high := Vector3i((center + Vector3.ONE * radius).ceil())
+func _clump(center: Vector3, radius: float, shades: Array, shape: Vector3 = Vector3.ONE) -> void:
+	var reach := radius * shape
+	var low := Vector3i((center - reach).floor())
+	var high := Vector3i((center + reach).ceil())
 	for z in range(low.z, high.z + 1):
 		for y in range(maxi(low.y, 0), high.y + 1):
 			for x in range(low.x, high.x + 1):
-				var offset := (Vector3(x, y, z) + Vector3(0.5, 0.5, 0.5) - center) / radius
+				var offset := (Vector3(x, y, z) + Vector3(0.5, 0.5, 0.5) - center) / radius / shape
 				var lump := wobble.get_noise_3d(x * 3, y * 3, z * 3) * 0.25
 				if offset.length_squared() > 1.0 + lump:
 					continue

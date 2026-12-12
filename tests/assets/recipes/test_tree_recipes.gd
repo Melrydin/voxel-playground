@@ -9,7 +9,7 @@ var built: Dictionary[StringName, VoxelAsset] = {}
 func before_all() -> void:
 	palette = DefaultPalette.build()
 	for asset_name in AssetCatalog.names():
-		if not String(asset_name).begins_with("cabin") and asset_name != &"factory_hall":
+		if String(asset_name).get_slice("_", 0) in ["pine", "birch", "oak", "bush"]:
 			built[asset_name] = AssetCatalog.build(asset_name, palette)
 
 
@@ -71,8 +71,29 @@ func test_birches_are_white_with_green_tufts_and_marks() -> void:
 		assert_gt(_count(built[asset_name], &"birch_mark"), 10)
 
 
-## ref6/ref7: short, round leaf trees, wider than half their height.
-func test_oaks_are_round_and_short() -> void:
+func test_brown_trunks_have_both_dark_fissures_and_light_plates() -> void:
+	for material_name in [&"bark_fissure", &"bark_ridge"]:
+		assert_true(palette.has(material_name), str(material_name))
+		if palette.has(material_name):
+			for asset_name in [&"oak_1", &"oak_2", &"oak_3", &"pine_1", &"pine_6"]:
+				assert_gt(_count(built[asset_name], material_name), 0, str(asset_name))
+
+
+func test_birch_marks_break_across_multiple_rows() -> void:
+	var grid := built[&"birch_1"].grid
+	var mark := palette.id_of(&"birch_mark")
+	var stepped_marks := 0
+	for y in range(1, 150):
+		for x in range(-2, 1):
+			if grid.get_voxel(Vector3i(x, y, -2)) != mark:
+				continue
+			for offset in [Vector3i(1, 1, 0), Vector3i(1, -1, 0)]:
+				if grid.get_voxel(Vector3i(x, y, -2) + offset) == mark:
+					stepped_marks += 1
+	assert_gt(stepped_marks, 0)
+
+
+func test_oaks_have_broad_compact_crowns() -> void:
 	for asset_name in [&"oak_1", &"oak_2", &"oak_3"]:
 		var size := built[asset_name].grid.bounds().size
 		assert_lt(size.y, 120.0, str(asset_name))
@@ -84,10 +105,50 @@ func test_oaks_are_round_and_short() -> void:
 		assert_gt(leaves, 1000, str(asset_name))
 
 
+func test_oak_trunks_bend_and_fork_toward_the_crown() -> void:
+	for asset_name in [&"oak_1", &"oak_2", &"oak_3"]:
+		var grid := built[asset_name].grid
+		var lower := _oak_wood_slice(grid, 7)
+		var middle := _oak_wood_slice(grid, 18)
+		var center_shift := lower.get_center().distance_to(middle.get_center())
+		assert_gt(center_shift, 1.5, str(asset_name))
+		var fork := _oak_wood_slice(grid, 30)
+		assert_gt(maxi(fork.size.x, fork.size.y), 8, str(asset_name))
+
+
+func _oak_wood_slice(grid: VoxelGrid, y: int) -> Rect2i:
+	var bounds := grid.bounds()
+	var bark_ids := [
+		palette.id_of(&"bark"), palette.id_of(&"bark_fissure"), palette.id_of(&"bark_ridge")
+	]
+	var slice := Rect2i()
+	for z in range(int(bounds.position.z), int(bounds.end.z)):
+		for x in range(int(bounds.position.x), int(bounds.end.x)):
+			if grid.get_voxel(Vector3i(x, y, z)) in bark_ids:
+				var cell := Rect2i(x, z, 1, 1)
+				slice = slice.merge(cell) if slice.has_area() else cell
+	return slice
+
+
 ## The dark holes in ref6/ref8's crowns are what make them read as leaves, not as balls.
 func test_crowns_have_shadow_pockets() -> void:
 	for asset_name in [&"oak_2", &"bush_2"]:
 		assert_gte(_count_pockets(built[asset_name].grid), 20, str(asset_name))
+
+
+func test_exported_bushes_are_darker_than_the_meadow() -> void:
+	var meadow := palette.get_def(palette.id_of(&"meadow_dark"))
+	var brightness := meadow.color.srgb_to_linear().get_luminance()
+	for folder in [AssetLibrary.ASSET_FOLDER, AssetLibrary.LOD_FOLDER]:
+		for asset_name in AssetPlacer.BUSHES:
+			var path := String(folder).path_join(asset_name + ".vxa")
+			var asset := VoxelAssetFile.load_file(path, palette)
+			assert_not_null(asset, path)
+			if asset == null:
+				continue
+			for material in asset.palette.materials:
+				if not material.hidden:
+					assert_lt(material.color.srgb_to_linear().get_luminance(), brightness, path)
 
 
 func _count_pockets(grid: VoxelGrid) -> int:
