@@ -39,6 +39,37 @@ func test_colours_stay_saturated() -> void:
 	assert_gt(environment.adjustment_saturation, 1.0)
 
 
+func test_daylight_transitions_to_twilight_and_moonlight() -> void:
+	var sun := lighting.get_node("Sun") as DirectionalLight3D
+	var day_colour := environment.background_color
+	var day_ambient := environment.ambient_light_energy
+	var day_energy := sun.light_energy
+	lighting.set("time_of_day", 18.0)
+	assert_gt(environment.background_color.r, environment.background_color.b)
+	assert_lt(sun.light_energy, day_energy)
+	lighting.set("time_of_day", 0.0)
+	var moon := lighting.get_node_or_null("Moon") as DirectionalLight3D
+	assert_not_null(moon)
+	if moon != null:
+		assert_gt(moon.light_energy, 0.0)
+	assert_almost_eq(sun.light_energy, 0.0, 0.001)
+	assert_lt(environment.ambient_light_energy, day_ambient)
+	assert_lt(environment.background_color.get_luminance(), day_colour.get_luminance())
+
+
+func test_clock_wraps_at_midnight_without_a_light_jump() -> void:
+	var sun := lighting.get_node("Sun") as DirectionalLight3D
+	lighting.set("time_of_day", 23.99)
+	var before := sun.basis.z
+	lighting.set("cycle_duration_seconds", 240.0)
+	assert_true(lighting.has_method("_process"))
+	if not lighting.has_method("_process"):
+		return
+	lighting.call("_process", 0.2)
+	assert_almost_eq(lighting.get("time_of_day"), 0.01, 0.0001)
+	assert_lt(before.distance_to(sun.basis.z), 0.01)
+
+
 ## The camera sees up to ~38 m past its target; only dense mist at the map edge hides it
 ## without fogging the middle of the picture. Reaching a little in, it swallows the last trees.
 func test_mist_walls_stand_outside_the_map_on_every_side() -> void:
