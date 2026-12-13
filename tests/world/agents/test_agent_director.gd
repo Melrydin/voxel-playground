@@ -55,3 +55,25 @@ func test_everyone_moves_and_sheep_stay_home() -> void:
 func test_agents_stand_on_the_ground() -> void:
 	var ground := director.ground_at(Vector2(60, 50))
 	assert_almost_eq(ground, params.ground_y * params.voxel_size, 0.001)
+
+
+func test_large_streaming_map_keeps_agent_navigation_local() -> void:
+	var large := params.duplicate() as OverworldParams
+	large.map_size = 20000
+	var plan := DioramaGenerator.plan_world(large, AssetLibrary.ASSET_FOLDER)
+	var area := Rect2i(9000, 9000, 2000, 2000)
+	assert_eq(plan.placement_area, area)
+	assert_true(
+		plan.placements.any(
+			func(placement: AssetPlacement) -> bool: return placement.asset == &"cabin"
+		)
+	)
+	var walk := WalkMap.from_area(plan.blueprint, [], {}, large, area)
+	assert_eq(walk.cells_per_side, 200)
+	assert_false(walk.is_walkable(Vector2(449.9, 500.0)))
+	assert_true(walk.is_walkable(Vector2(500.0, 500.0)))
+	var walker := NpcWalker.new()
+	assert_true(walker.plan(walk.to_astar(), walk, Vector2(500.0, 501.0), Vector2(501.0, 501.0)))
+	var step := walker.advance(0.5)
+	assert_lt(step.distance_to(Vector2(500.0, 501.0)), 0.51)
+	assert_gt(step.x, 500.0)

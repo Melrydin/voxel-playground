@@ -100,3 +100,39 @@ func test_edge_ground_clears_the_puddle_surface() -> void:
 	var params := OverworldParams.new()
 	var surface := (params.ground_y - OverworldTerrain.TRAIL_DEPTH - 1) * params.voxel_size
 	assert_lte(ground.position.y, surface - params.voxel_size, "ground under the puddle voxels")
+
+
+func test_fit_to_map_keeps_100m_layout() -> void:
+	assert_true(lighting.has_method("fit_to_map"))
+	if not lighting.has_method("fit_to_map"):
+		return
+	lighting.call("fit_to_map", 1000.0, 0.3)
+	lighting.call("fit_to_map", 100.0)
+	var meadow := lighting.get_node("GroundMist") as FogVolume
+	assert_eq(meadow.position, Vector3(50, 2.4, 50))
+	assert_eq(meadow.size, Vector3(110, 1.6, 110))
+	var river := lighting.get_node("RiverMist") as FogVolume
+	assert_eq(river.position, Vector3(22, 2.4, 50))
+	assert_eq(river.size, Vector3(16, 1.8, 104))
+	var right := lighting.get_node("EdgeMistRight") as FogVolume
+	assert_eq(right.position, Vector3(112, 5, 50))
+	assert_eq(right.size, Vector3(32, 14, 96))
+
+
+func test_fit_to_map_scales_edges() -> void:
+	assert_true(lighting.has_method("fit_to_map"))
+	if not lighting.has_method("fit_to_map"):
+		return
+	lighting.call("fit_to_map", 1000.0, 0.3)
+	var river := lighting.get_node("RiverMist") as FogVolume
+	assert_eq(river.position, Vector3(300, 2.4, 500))
+	assert_eq(river.size, Vector3(16, 1.8, 1004))
+	var front := lighting.get_node("EdgeMistFront") as FogVolume
+	assert_eq(front.position, Vector3(500, 5, 1012))
+	assert_eq(front.size, Vector3(1060, 14, 32))
+	var right := lighting.get_node("EdgeMistRight") as FogVolume
+	assert_eq(right.position, Vector3(1012, 5, 500))
+	assert_eq(right.size, Vector3(32, 14, 996))
+	var ground := lighting.get_node("EdgeGround") as MeshInstance3D
+	assert_eq(ground.position, Vector3(500, 1.8, 500))
+	assert_eq((ground.mesh as PlaneMesh).size, Vector2(1300, 1300))

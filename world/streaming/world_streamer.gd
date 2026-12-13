@@ -14,6 +14,8 @@ signal region_shown(region: Vector2i)
 ## Metres on the ground (x, z).
 var focus := Vector2.ZERO
 var view_radius := 60.0
+var visible_area := Rect2()
+var prefetch_area := Rect2()
 var tiles: AssetTiles
 var _params: WorldParams
 var _materials: Dictionary = {}
@@ -66,8 +68,9 @@ func setup(
 func _process(_delta: float) -> void:
 	if _regions == null:
 		return
-	_unload_far()
-	var wanted := _regions.wanted(focus, view_radius)
+	var priority := _priority_regions()
+	_unload_far(priority)
+	var wanted := _wanted_regions(priority)
 	_collect_finished(wanted)
 	_spawn_some(wanted)
 	_submit(wanted)
@@ -83,14 +86,40 @@ func loaded_regions() -> Array[Vector2i]:
 	return _loaded.keys()
 
 
-## Regions inside the view circle that are not in the scene yet.
+## Regions still missing from the camera view and the surrounding prefetch area.
 func pending_in_view() -> int:
 	if _regions == null:
 		return 0
+	return _count_missing(_wanted_regions(_priority_regions()))
+
+
+func pending_visible() -> int:
+	if _regions == null:
+		return 0
+	return _count_missing(_regions.covering(visible_area))
+
+
+func _count_missing(regions: Array[Vector2i]) -> int:
 	var missing := 0
-	for region in _regions.wanted(focus, view_radius):
+	for region in regions:
 		missing += int(not _loaded.has(region))
 	return missing
+
+
+func _priority_regions() -> Array[Vector2i]:
+	var priority := _regions.covering(visible_area)
+	for region in _regions.covering(prefetch_area):
+		if not priority.has(region):
+			priority.append(region)
+	return priority
+
+
+func _wanted_regions(priority: Array[Vector2i]) -> Array[Vector2i]:
+	var wanted := priority.duplicate()
+	for region in _regions.wanted(focus, view_radius):
+		if not priority.has(region):
+			wanted.append(region)
+	return wanted
 
 
 ## Whether builds are running or finished regions wait to be spawned.
@@ -108,10 +137,11 @@ func _region_voxels() -> int:
 	return _params.terrain_region_chunks * VoxelGrid.CHUNK_SIZE
 
 
-func _unload_far() -> void:
+func _unload_far(priority: Array[Vector2i]) -> void:
 	for region in _regions.to_unload(_loaded.keys(), focus, view_radius):
-		_loaded[region].queue_free()
-		_loaded.erase(region)
+		if not priority.has(region):
+			_loaded[region].queue_free()
+			_loaded.erase(region)
 
 
 ## Only completed tasks are waited for: waiting is what releases them, and it never blocks.

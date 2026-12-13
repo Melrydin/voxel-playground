@@ -43,7 +43,7 @@ var _step_ms := 0.0
 func start(plan: DioramaGenerator.WorldPlan, params: WorldParams) -> void:
 	_params = params
 	var bounds := _bounds_of(plan.assets)
-	_walk = WalkMap.from_world(plan.blueprint, plan.placements, bounds, params)
+	_walk = _build_walk_map(plan, bounds, params)
 	_astar = _walk.to_astar()
 	_focus = Vector2.ONE * params.world_size() * params.voxel_size * 0.5
 	var home := AgentSpawner.pen_home(plan.placements, bounds, params.voxel_size)
@@ -54,6 +54,16 @@ func start(plan: DioramaGenerator.WorldPlan, params: WorldParams) -> void:
 	for body in VILLAGER_BODIES.size():
 		_add_villagers(body, route)
 	_sync_views()
+
+
+func _build_walk_map(
+	plan: DioramaGenerator.WorldPlan, bounds: Dictionary[StringName, Rect2i], params: WorldParams
+) -> WalkMap:
+	if plan.placement_area.has_area():
+		return WalkMap.from_area(
+			plan.blueprint, plan.placements, bounds, params, plan.placement_area
+		)
+	return WalkMap.from_world(plan.blueprint, plan.placements, bounds, params)
 
 
 func set_focus(focus: Vector2) -> void:

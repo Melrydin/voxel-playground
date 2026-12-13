@@ -52,6 +52,7 @@ albedo_color = Color(0.29, 0.41, 0.17, 1)
 roughness = 1.0
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_edge_ground"]
+resource_local_to_scene = true
 material = SubResource("Material_edge_ground")
 size = Vector2(400, 400)
 

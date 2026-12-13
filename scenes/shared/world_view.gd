@@ -7,14 +7,19 @@ extends Node3D
 ##   -- --agents=<sheep>,<villagers>   overrides the overworld's agent counts
 ##   -- --time=<hour>   starts the overworld's lighting at that hour (e.g. 23 for night)
 ##   -- --season=<value>   0 spring, 1 summer, 2 autumn, 3 winter (fractions blend)
-##   -- --map-size=<voxels>   rebuilds a streaming world at that size (e.g. 20000 for 1 km)
+##   -- --map-size=<voxels>   starts the overworld at that size (e.g. 20000 for 1 km)
 
 const FPS_WARMUP_SECONDS := 3.0
 const DEFAULT_REPORT_SECONDS := 8.0
+const PREFETCH_SECONDS := 1.5
 const BYTES_PER_MEGABYTE := 1_048_576.0
 
 var _options: Dictionary = {}
 var _elapsed := 0.0
+var _started_at := 0
+var _first_view_logged := false
+var _prefetch_logged := false
+var _last_focus := Vector2.INF
 var _sampler := PerfSampler.new()
 
 @onready var _camera: OrbitCamera = $Camera
@@ -23,18 +28,20 @@ var _sampler := PerfSampler.new()
 @onready var _director: AgentDirector = get_node_or_null("AgentDirector")
 
 
-func _ready() -> void:
+func _enter_tree() -> void:
+	_started_at = Time.get_ticks_msec()
 	_options = CliOptions.parse(OS.get_cmdline_user_args())
 	_apply_map_size()
+
+
+func _ready() -> void:
+	_fit_overworld()
 	_apply_camera_options()
 	_apply_time_of_day()
 	_apply_season()
 	_start_agents()
 	if _options.has("screenshot"):
 		_screenshot_when_ready.call_deferred()
-	if _options.has("fps-report"):
-		# Uncapped, so the report shows the headroom above 60 instead of the vsync limit.
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 
 
 func _process(delta: float) -> void:
@@ -43,7 +50,8 @@ func _process(delta: float) -> void:
 	_label.text = "%d FPS · %.1f M triangles · %s" % [fps, triangles / 1_000_000.0, _world_size()]
 	var streamer := _streamer()
 	if streamer != null:
-		streamer.focus = Vector2(_camera.target.x, _camera.target.z)
+		_update_streamer(streamer, delta)
+		_log_first_view(streamer)
 	if _director != null:
 		_director.set_focus(Vector2(_camera.target.x, _camera.target.z))
 	if _options.has("fps-report"):
@@ -93,9 +101,53 @@ func _screenshot_when_ready() -> void:
 
 func _apply_map_size() -> void:
 	var size := int(String(_options.get("map-size", "0")))
-	if size > 0 and "map_size" in _generator.params:
-		_generator.params.set("map_size", size)
-		_generator.generate()
+	var generator: DioramaGenerator = $DioramaGenerator
+	if size > 0 and generator.params is OverworldParams:
+		var params := generator.params.duplicate() as OverworldParams
+		params.map_size = size
+		generator.params = params
+
+
+func _fit_overworld() -> void:
+	var params := _generator.params as OverworldParams
+	var camera := _camera as OverworldCamera
+	if params == null or camera == null:
+		return
+	var size := params.map_size * params.voxel_size
+	var lighting := get_node_or_null("Lighting")
+	if lighting != null and lighting.has_method("fit_to_map"):
+		lighting.call("fit_to_map", size, params.river_x)
+	if int(String(_options.get("map-size", "0"))) > 0 and not _options.has("target"):
+		camera.target = Vector3(size * 0.5, camera.target.y, size * 0.5)
+	camera.fit_to_map(size)
+
+
+func _update_streamer(streamer: WorldStreamer, delta: float) -> void:
+	var focus := Vector2(_camera.target.x, _camera.target.z)
+	streamer.focus = focus
+	var camera := _camera as OverworldCamera
+	if camera != null:
+		streamer.visible_area = camera.ground_view_bounds()
+		streamer.prefetch_area = _predict_view(streamer.visible_area, focus - _last_focus, delta)
+	_last_focus = focus
+
+
+func _predict_view(view: Rect2, step: Vector2, delta: float) -> Rect2:
+	var speed := _camera.distance * OverworldCamera.SPEED_PER_DISTANCE
+	if delta <= 0.0 or step.length() > speed * delta * 1.1 or step.is_zero_approx():
+		return Rect2()
+	var ahead := Rect2(view.position + step * (PREFETCH_SECONDS / delta), view.size)
+	return view.merge(ahead)
+
+
+func _log_first_view(streamer: WorldStreamer) -> void:
+	var seconds := (Time.get_ticks_msec() - _started_at) / 1000.0
+	if not _first_view_logged and streamer.pending_visible() == 0:
+		_first_view_logged = true
+		Log.info("first full view in %.2f s" % seconds, "Streaming")
+	if not _prefetch_logged and streamer.pending_in_view() == 0:
+		_prefetch_logged = true
+		Log.info("initial prefetch complete in %.2f s" % seconds, "Streaming")
 
 
 func _apply_season() -> void:
@@ -150,6 +202,8 @@ static func spot_name(options: Dictionary) -> String:
 func _track_fps(delta: float, duration: float) -> void:
 	if not _view_complete():
 		return
+	if _elapsed == 0.0:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	_elapsed += delta
 	if _elapsed < FPS_WARMUP_SECONDS:
 		return

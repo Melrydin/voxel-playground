@@ -30,6 +30,24 @@ func wanted(focus: Vector2, radius: float) -> Array[Vector2i]:
 	return found
 
 
+func covering(area: Rect2) -> Array[Vector2i]:
+	var found: Array[Vector2i] = []
+	var map_side := regions_per_side * region_metres
+	var clipped := area.intersection(Rect2(0, 0, map_side, map_side))
+	if not clipped.has_area():
+		return found
+	var low := _clamped_region(clipped.position)
+	var high := _clamped_region(clipped.end)
+	for z in range(low.y, high.y + 1):
+		for x in range(low.x, high.x + 1):
+			found.append(Vector2i(x, z))
+	found.sort_custom(
+		func(a: Vector2i, b: Vector2i) -> bool:
+			return _centre_distance(a, area.get_center()) < _centre_distance(b, area.get_center())
+	)
+	return found
+
+
 func to_unload(loaded: Array[Vector2i], focus: Vector2, radius: float) -> Array[Vector2i]:
 	return loaded.filter(
 		func(region: Vector2i) -> bool: return distance_to(region, focus) > radius + region_metres

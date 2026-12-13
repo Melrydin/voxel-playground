@@ -29,6 +29,8 @@ const OWN_SHADOW_ASSETS: Array[StringName] = [&"cabin"]
 const STILL_ASSETS: Array[StringName] = [&"cabin", &"factory_hall", &"workshop", &"sheep_pen"]
 ## Leafless twins swapped in for winter by set_leafless.
 const SEASONAL_VARIANTS := SeasonalAssets.VARIANTS
+## The village population stays within this square on a streaming map.
+const VILLAGE_SIZE_METRES := 100.0
 
 @export var params: WorldParams
 @export var use_cache: bool = true
@@ -58,6 +60,7 @@ class WorldPlan:
 	var footprints: Dictionary[StringName, int]
 	var bounds: Dictionary[StringName, Rect2i]
 	var placements: Array[AssetPlacement]
+	var placement_area: Rect2i
 	var asset_key: String
 
 
@@ -122,9 +125,22 @@ static func plan_world(world: WorldParams, folder: String) -> WorldPlan:
 		var asset := plan.assets[asset_name]
 		plan.footprints[asset_name] = AssetPlacer.footprint_of(asset)
 		plan.bounds[asset_name] = AssetPlacer.footprint_rect_of(asset)
-	plan.placements = plan.blueprint.place_assets(plan.footprints, plan.bounds)
+	_place_for_plan(plan, world)
 	plan.asset_key = AssetLibrary.cache_key(folder, world.voxel_size, plan.assets)
 	return plan
+
+
+static func _place_for_plan(plan: WorldPlan, world: WorldParams) -> void:
+	var size := world.world_size()
+	var village_size := ceili(VILLAGE_SIZE_METRES / world.voxel_size)
+	if world.streaming and size > village_size:
+		var start := (size - village_size) / 2
+		plan.placement_area = Rect2i(start, start, village_size, village_size)
+		plan.placements = plan.blueprint.place_assets_in(
+			plan.footprints, plan.bounds, plan.placement_area
+		)
+	else:
+		plan.placements = plan.blueprint.place_assets(plan.footprints, plan.bounds)
 
 
 func _load_or_build(
@@ -345,7 +361,11 @@ func load_asset_tiles(plan: WorldPlan, selection: Dictionary) -> AssetTiles:
 	var tiles := AssetTiles.new()
 	tiles.voxel_size = params.voxel_size
 	tiles.lod_distance = params.lod_distance
-	tiles.tile_size = params.asset_tile_size
+	tiles.tile_size = (
+		params.terrain_region_chunks * VoxelGrid.CHUNK_SIZE
+		if params.streaming
+		else params.asset_tile_size
+	)
 	tiles.full = AssetLibrary.load_meshes(
 		_selected(plan.assets, selection),
 		params.voxel_size,
@@ -392,7 +412,7 @@ func set_leafless(leafless: bool) -> void:
 
 
 ## Streaming worlds build no terrain here: a WorldStreamer builds the regions around the
-## camera. The plan still places every asset, for the agents and their walk map.
+## camera. The plan keeps the village placements for the agents and their walk map.
 func _start_streaming(plan: WorldPlan, start: int) -> void:
 	for container in ["Chunks", "Assets", "AssetShadows", "AssetsFar", "WorldStreamer"]:
 		_remove_child_named(container)

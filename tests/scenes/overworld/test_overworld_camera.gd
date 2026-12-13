@@ -94,3 +94,30 @@ func test_camera_never_enters_the_edge_mist() -> void:
 							"pitch %s, distance %s, yaw %s at %s" % [pitch, range_m, yaw, corner]
 						)
 	scene.free()
+
+
+func test_camera_bounds_follow_map() -> void:
+	var camera := OverworldCamera.new()
+	add_child_autofree(camera)
+	camera.fit_to_map(1000.0)
+	camera.target = Vector3(997, 2, -10)
+	camera.set_pitch(-55.0)
+	assert_eq(camera.bounds, Rect2(20, 20, 960, 960))
+	assert_eq(camera.target, Vector3(980, 2, 20))
+	camera.fit_to_map(10.0)
+	assert_eq(camera.target, Vector3(5, 2, 5))
+
+
+func test_far_camera_includes_ground_beyond_default_streaming_radius() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(960, 540)
+	add_child_autofree(viewport)
+	var camera := OverworldCamera.new()
+	camera.target = Vector3(50, 2, 78)
+	camera.distance = 70.0
+	camera.pitch_deg = -35.0
+	viewport.add_child(camera)
+	await get_tree().process_frame
+	var area := camera.ground_view_bounds()
+	assert_lt(area.position.y, 13.0)
+	assert_true(area.has_point(Vector2(50, 8)))

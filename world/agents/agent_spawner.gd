@@ -65,11 +65,14 @@ static func _spawn_scattered(herd: Herd, count: int, walk: WalkMap, world_seed: 
 	var attempt := 0
 	while herd.size() < count and attempt < count * SPAWN_TRIES:
 		var point := (
-			Vector2(
-				WorldHash.unit(world_seed, attempt, 0, SALT_SPAWN_X),
-				WorldHash.unit(world_seed, attempt, 0, SALT_SPAWN_Z)
+			walk.origin
+			+ (
+				Vector2(
+					WorldHash.unit(world_seed, attempt, 0, SALT_SPAWN_X),
+					WorldHash.unit(world_seed, attempt, 0, SALT_SPAWN_Z)
+				)
+				* size
 			)
-			* size
 		)
 		attempt += 1
 		if walk.in_main_region(point):

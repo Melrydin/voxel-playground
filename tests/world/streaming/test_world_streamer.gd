@@ -170,3 +170,15 @@ func test_leafless_reaches_loaded_and_new_regions() -> void:
 			streamer.tiles.full if tile.get_parent().name == "Near" else streamer.tiles.half
 		)
 		assert_same(tile.multimesh.mesh, meshes[bare], str(tile.get_path()))
+
+
+func test_visible_regions_are_built_before_prefetch_regions() -> void:
+	var streamer := _streamer()
+	streamer.max_tasks = 1
+	streamer.focus = Vector2(1.0, 1.0)
+	streamer.visible_area = Rect2(22, 22, 1, 1)
+	var shown: Array[Vector2i] = []
+	streamer.region_shown.connect(func(region: Vector2i) -> void: shown.append(region))
+	add_child_autofree(streamer)
+	await _settle(streamer)
+	assert_eq(shown, [Vector2i(3, 3), Vector2i(0, 0)])

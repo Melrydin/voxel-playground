@@ -65,3 +65,13 @@ func test_texels_just_past_the_bank_carry_bank_flow() -> void:
 		var texel := _texel(outside, z)
 		assert_gte(texel.b, FlowMap.BANK_SPEED - 0.01, "z %d" % z)
 		assert_gt(texel.a, 0.9, "foam reaches the bank at z %d" % z)
+
+
+func test_flow_image_stays_small_for_large_map() -> void:
+	var large := OverworldParams.new()
+	large.map_size = 20000
+	assert_eq(FlowMap.cell_for(large.map_size), 20)
+	var flow := FlowMap.build(OverworldLayout.new(large), large)
+	assert_lte(flow.get_width(), 1024)
+	assert_lte(flow.get_height(), 1024)
+	assert_gt(flow.get_pixel(220, 500).b, 0.0, "the river still carries flow")

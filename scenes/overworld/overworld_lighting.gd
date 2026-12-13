@@ -29,6 +29,36 @@ func _process(delta: float) -> void:
 	time_of_day += delta * 24.0 / maxf(cycle_duration_seconds, 1.0)
 
 
+func fit_to_map(size_m: float, river_x: float = 0.22) -> void:
+	var center := size_m * 0.5
+	var meadow: FogVolume = $GroundMist
+	meadow.position = Vector3(center, 2.4, center)
+	meadow.size = Vector3(size_m + 10.0, 1.6, size_m + 10.0)
+	var river: FogVolume = $RiverMist
+	river.position = Vector3(size_m * river_x, 2.4, center)
+	river.size = Vector3(16.0, 1.8, size_m + 4.0)
+	_fit_edges(size_m, center)
+
+
+func _fit_edges(size_m: float, center: float) -> void:
+	var back: FogVolume = $EdgeMistBack
+	var front: FogVolume = $EdgeMistFront
+	var left: FogVolume = $EdgeMistLeft
+	var right: FogVolume = $EdgeMistRight
+	back.position = Vector3(center, 5.0, -12.0)
+	front.position = Vector3(center, 5.0, size_m + 12.0)
+	left.position = Vector3(-12.0, 5.0, center)
+	right.position = Vector3(size_m + 12.0, 5.0, center)
+	back.size = Vector3(size_m + 60.0, 14.0, 32.0)
+	front.size = back.size
+	left.size = Vector3(32.0, 14.0, maxf(1.0, size_m - 4.0))
+	right.size = left.size
+	var ground: MeshInstance3D = $EdgeGround
+	ground.position = Vector3(center, 1.8, center)
+	var plane := ground.mesh as PlaneMesh
+	plane.size = Vector2.ONE * (size_m + 300.0)
+
+
 func _apply_lighting() -> void:
 	var solar_angle := (time_of_day - 6.0) * TAU / 24.0
 	var orbit := Basis(Vector3.UP, deg_to_rad(-40.0)) * Basis(Vector3.FORWARD, deg_to_rad(35.0))

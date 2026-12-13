@@ -10,6 +10,7 @@ const TRUNK_HALF_METRES := 0.5
 const FENCE_REACH_METRES := 0.3
 
 var cell_metres: float
+var origin: Vector2
 var cells_per_side: int
 var _blocked := PackedByteArray()
 ## Metres agents stand at per cell, sampled once from the blueprint.
@@ -19,7 +20,8 @@ var _regions := PackedInt32Array()
 var _main_region := -1
 
 
-func _init(cell_size_metres: float, size_metres: float) -> void:
+func _init(cell_size_metres: float, size_metres: float, origin_metres := Vector2.ZERO) -> void:
+	origin = origin_metres
 	cell_metres = cell_size_metres
 	cells_per_side = ceili(size_metres / cell_size_metres)
 	_blocked.resize(cells_per_side * cells_per_side)
@@ -32,7 +34,19 @@ static func from_world(
 	bounds: Dictionary[StringName, Rect2i],
 	params: WorldParams
 ) -> WalkMap:
-	var walk := WalkMap.new(0.5, params.world_size() * params.voxel_size)
+	var size := params.world_size()
+	return from_area(blueprint, placements, bounds, params, Rect2i(0, 0, size, size))
+
+
+static func from_area(
+	blueprint: WorldBlueprint,
+	placements: Array[AssetPlacement],
+	bounds: Dictionary[StringName, Rect2i],
+	params: WorldParams,
+	area: Rect2i
+) -> WalkMap:
+	var origin_metres := Vector2(area.position) * params.voxel_size
+	var walk := WalkMap.new(0.5, area.size.x * params.voxel_size, origin_metres)
 	walk._sample_ground(blueprint, params)
 	for placement in placements:
 		walk._block_placement(placement, bounds.get(placement.asset, Rect2i()), params.voxel_size)
@@ -41,7 +55,7 @@ static func from_world(
 
 func is_walkable(point: Vector2) -> bool:
 	var cell := cell_of(point)
-	if point.x < 0.0 or point.y < 0.0 or cell.x >= cells_per_side or cell.y >= cells_per_side:
+	if cell.x < 0 or cell.y < 0 or cell.x >= cells_per_side or cell.y >= cells_per_side:
 		return false
 	return _blocked[cell.y * cells_per_side + cell.x] == 0
 
@@ -49,7 +63,7 @@ func is_walkable(point: Vector2) -> bool:
 ## The ground height in metres at point; 0 off the map or where the world did not say.
 func height_at(point: Vector2) -> float:
 	var cell := cell_of(point)
-	if point.x < 0.0 or point.y < 0.0 or cell.x >= cells_per_side or cell.y >= cells_per_side:
+	if cell.x < 0 or cell.y < 0 or cell.x >= cells_per_side or cell.y >= cells_per_side:
 		return 0.0
 	return _heights[cell.y * cells_per_side + cell.x]
 
@@ -66,11 +80,11 @@ func in_main_region(point: Vector2) -> bool:
 
 
 func cell_of(point: Vector2) -> Vector2i:
-	return Vector2i(floori(point.x / cell_metres), floori(point.y / cell_metres))
+	return Vector2i(((point - origin) / cell_metres).floor())
 
 
 func cell_center(cell: Vector2i) -> Vector2:
-	return (Vector2(cell) + Vector2(0.5, 0.5)) * cell_metres
+	return origin + (Vector2(cell) + Vector2(0.5, 0.5)) * cell_metres
 
 
 ## Blocks every cell whose centre lies inside area (metres).
@@ -90,7 +104,7 @@ func to_astar() -> AStarGrid2D:
 	var astar := AStarGrid2D.new()
 	astar.region = Rect2i(0, 0, cells_per_side, cells_per_side)
 	astar.cell_size = Vector2(cell_metres, cell_metres)
-	astar.offset = Vector2(cell_metres, cell_metres) * 0.5
+	astar.offset = cell_center(Vector2i.ZERO)
 	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	astar.update()
 	for index in _blocked.size():

@@ -16,6 +16,36 @@ static func move_step(input: Vector2, yaw: float, speed: float, delta: float) ->
 	return (right * direction.x + up_screen * direction.y) * speed * delta
 
 
+func fit_to_map(size_m: float) -> void:
+	var margin := minf(20.0, size_m * 0.5)
+	bounds = Rect2(Vector2.ONE * margin, Vector2.ONE * (size_m - 2.0 * margin))
+	_apply()
+
+
+## Stream the ground covered by the camera first, including the distant corners at wide zoom.
+func ground_view_bounds() -> Rect2:
+	var viewport_size := get_viewport().get_visible_rect().size
+	var ground := Plane(Vector3.UP, target.y)
+	var area := Rect2(Vector2(target.x, target.z), Vector2.ZERO)
+	for corner in [
+		Vector2.ZERO, Vector2(viewport_size.x, 0), Vector2(0, viewport_size.y), viewport_size
+	]:
+		var point: Variant = ground.intersects_ray(
+			project_ray_origin(corner), project_ray_normal(corner)
+		)
+		if point is Vector3:
+			area = area.expand(Vector2(point.x, point.z))
+	return area
+
+
+func _apply() -> void:
+	# A map narrower than both margins has a single valid target.
+	if bounds.size == Vector2.ZERO and bounds.position != Vector2.ZERO:
+		target.x = bounds.position.x
+		target.z = bounds.position.y
+	super._apply()
+
+
 func _process(delta: float) -> void:
 	var input := Vector2(
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
