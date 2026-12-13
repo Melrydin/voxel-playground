@@ -73,3 +73,18 @@ func test_overworld_region_build_stays_in_area() -> void:
 	var bounds := grid.bounds()
 	assert_eq(Vector2(bounds.position.x, bounds.position.z), Vector2(64, 64))
 	assert_eq(Vector2(bounds.size.x, bounds.size.z), Vector2(16, 16))
+
+
+func test_overworld_places_assets_per_area() -> void:
+	var params := OverworldParams.new()
+	var blueprint := params.create_blueprint()
+	var footprints: Dictionary[StringName, int] = {&"oak_1": 19, &"bush_1": 9, &"cabin": 40}
+	var area := Rect2i(300, 300, 256, 256)
+	var full := blueprint.place_assets(footprints)
+	var inside := full.filter(
+		func(placement: AssetPlacement) -> bool:
+			return area.has_point(Vector2i(placement.position.x, placement.position.z))
+	)
+	var alone := blueprint.place_assets_in(footprints, {}, area)
+	assert_eq(alone.size(), inside.size())
+	assert_gt(alone.size(), 0)

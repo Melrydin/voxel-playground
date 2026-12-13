@@ -10,6 +10,17 @@ func place_assets(
 	return []
 
 
+## The placements whose pivot lies in area. Worlds that cannot place a part alone filter the
+## full placement.
+func place_assets_in(
+	footprints: Dictionary[StringName, int], bounds: Dictionary[StringName, Rect2i], area: Rect2i
+) -> Array[AssetPlacement]:
+	return place_assets(footprints, bounds).filter(
+		func(placement: AssetPlacement) -> bool:
+			return area.has_point(Vector2i(placement.position.x, placement.position.z))
+	)
+
+
 func build_terrain(
 	_grid: VoxelGrid, _palette: VoxelPalette, _placements: Array[AssetPlacement]
 ) -> void:

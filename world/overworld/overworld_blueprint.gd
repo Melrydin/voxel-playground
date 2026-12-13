@@ -20,6 +20,13 @@ func place_assets(
 	return OverworldPlacer.place(params, layout, footprints, hall)
 
 
+func place_assets_in(
+	footprints: Dictionary[StringName, int], bounds: Dictionary[StringName, Rect2i], area: Rect2i
+) -> Array[AssetPlacement]:
+	var hall: Rect2i = bounds.get(OverworldPlacer.HALL_ASSET, Rect2i())
+	return OverworldPlacer.place_in(params, layout, footprints, area, hall)
+
+
 func build_terrain(
 	grid: VoxelGrid, palette: VoxelPalette, _placements: Array[AssetPlacement]
 ) -> void:

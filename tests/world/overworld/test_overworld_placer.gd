@@ -142,3 +142,54 @@ func test_deterministic_per_seed() -> void:
 	other.world_seed = 5
 	var moved := OverworldPlacer.place(other, OverworldLayout.new(other), FOOTPRINTS)
 	assert_ne(moved[5].position, placements[5].position)
+
+
+static func _keys(list: Array) -> PackedStringArray:
+	var keys := PackedStringArray()
+	for placement: AssetPlacement in list:
+		keys.append("%s@%s/%d" % [placement.asset, placement.position, placement.quarter_turns])
+	keys.sort()
+	return keys
+
+
+func _inside(area: Rect2i) -> Array:
+	return placements.filter(
+		func(placement: AssetPlacement) -> bool:
+			return area.has_point(Vector2i(placement.position.x, placement.position.z))
+	)
+
+
+## Streaming asks for one region at a time; it must get exactly what a full placement puts there.
+func test_place_in_matches_full_placement() -> void:
+	var cabin := layout.cabin_position()
+	for area in [
+		Rect2i(cabin.x - 200, cabin.z - 200, 256, 256),
+		Rect2i(roundi(layout.river_center(900)) - 128, 800, 256, 256),
+		Rect2i(0, 0, 256, 256),
+	]:
+		var alone := OverworldPlacer.place_in(params, layout, FOOTPRINTS, area)
+		assert_eq(_keys(alone), _keys(_inside(area)), str(area))
+
+
+func test_near_oak_bush_survives_area_cut() -> void:
+	var cut := 0
+	for bush in _of_family("bush"):
+		var spot := Vector2i(bush.position.x, bush.position.z)
+		var area := Rect2i(spot - Vector2i(2, 2), Vector2i(5, 5))
+		var alone := OverworldPlacer.place_in(params, layout, FOOTPRINTS, area)
+		assert_true(_keys(alone).has(_keys([bush])[0]), str(bush.position))
+		cut += 1
+		if cut >= 25:
+			break
+	assert_gt(cut, 0)
+
+
+func test_empty_or_outside_area_places_nothing() -> void:
+	assert_eq(OverworldPlacer.place_in(params, layout, FOOTPRINTS, Rect2i()).size(), 0)
+	var outside := Rect2i(-500, -500, 100, 100)
+	assert_eq(OverworldPlacer.place_in(params, layout, FOOTPRINTS, outside).size(), 0)
+
+
+func test_bush_count_is_roughly_kept() -> void:
+	var bushes := _of_family("bush").size()
+	assert_between(bushes, roundi(params.bush_count * 0.75), roundi(params.bush_count * 1.25))
