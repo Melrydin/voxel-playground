@@ -125,3 +125,16 @@ func test_step_cost() -> void:
 	var per_step := (Time.get_ticks_usec() - start) / 60.0 / 1000.0
 	gut.p("step_herd: %.2f ms/step for 500 near agents" % per_step)
 	assert_lt(per_step, 2.0)
+
+
+## A far agent is moved straight along its goal line; that line may cross the river.
+func test_far_agent_is_not_parked_in_the_river() -> void:
+	var walk := _open_map()
+	walk.block_rect(Rect2(8, 0, 2, 20))
+	var herd := _herd(1, Vector2(7, 5))
+	herd.goals[0] = Vector2(12, 5)
+	herd.tiers[0] = AgentTiers.FAR
+	_run(herd, walk, 120)
+	herd.tiers[0] = AgentTiers.NEAR
+	_run(herd, walk, 1)
+	assert_true(walk.is_walkable(herd.positions[0]), str(herd.positions[0]))

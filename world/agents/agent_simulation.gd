@@ -29,7 +29,7 @@ static func step_herd(
 		var elapsed := herd.pending[index]
 		herd.pending[index] = 0.0
 		if elapsed > MAX_STEP:
-			project_far(herd, index, elapsed)
+			_catch_up(herd, walk, index, elapsed, frame, world_seed)
 		else:
 			_step_agent(herd, spatial, walk, index, elapsed, frame, world_seed)
 
@@ -38,6 +38,18 @@ static func step_herd(
 static func project_far(herd: Herd, index: int, elapsed: float) -> void:
 	var position := herd.positions[index]
 	herd.positions[index] = position.move_toward(herd.goals[index], herd.walk_speed * elapsed)
+
+
+## project_far, unless the straight line ends somewhere the agent may not stand (across the
+## river): then it stays and turns to a new goal.
+static func _catch_up(
+	herd: Herd, walk: WalkMap, index: int, elapsed: float, frame: int, world_seed: int
+) -> void:
+	var before := herd.positions[index]
+	project_far(herd, index, elapsed)
+	if not _may_stand(herd, walk, herd.positions[index]):
+		herd.positions[index] = before
+		_pick_goal(herd, walk, index, frame, world_seed)
 
 
 static func _step_agent(
