@@ -10,6 +10,7 @@ extends Node
 @export var generator: DioramaGenerator
 
 var _leafless := false
+var _weather_snow := 0.0
 
 
 func _ready() -> void:
@@ -24,10 +25,23 @@ func _process(delta: float) -> void:
 func set_season(value: float) -> void:
 	season = fposmod(value, SeasonState.YEAR)
 	RenderingServer.global_shader_parameter_set(&"season", season)
-	RenderingServer.global_shader_parameter_set(&"snow_cover", SeasonState.snow_cover(season))
+	_apply_snow_cover()
 	var leafless := SeasonState.is_leafless(season)
 	if leafless == _leafless:
 		return
 	_leafless = leafless
 	if generator != null:
 		generator.set_leafless(leafless)
+
+
+func set_weather_snow(amount: float) -> void:
+	_weather_snow = clampf(amount, 0.0, 1.0)
+	_apply_snow_cover()
+
+
+func snow_cover() -> float:
+	return maxf(_weather_snow, SeasonState.snow_cover(season))
+
+
+func _apply_snow_cover() -> void:
+	RenderingServer.global_shader_parameter_set(&"snow_cover", snow_cover())

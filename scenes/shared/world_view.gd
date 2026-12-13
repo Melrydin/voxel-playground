@@ -6,6 +6,7 @@ extends Node3D
 ##      after a warm-up, then quits
 ##   -- --agents=<sheep>,<villagers>   overrides the overworld's agent counts
 ##   -- --time=<hour>   starts the overworld's lighting at that hour (e.g. 23 for night)
+##   -- --weather=<name>   clear, overcast, rain, storm or snow
 ##   -- --season=<value>   0 spring, 1 summer, 2 autumn, 3 winter (fractions blend)
 ##   -- --map-size=<voxels>   starts the overworld at that size (e.g. 20000 for 1 km)
 
@@ -25,6 +26,7 @@ var _sampler := PerfSampler.new()
 @onready var _camera: OrbitCamera = $Camera
 @onready var _label: Label = $Hud/FpsLabel
 @onready var _generator: DioramaGenerator = $DioramaGenerator
+@onready var _weather: WeatherController = get_node_or_null("Weather")
 @onready var _director: AgentDirector = get_node_or_null("AgentDirector")
 
 
@@ -39,6 +41,7 @@ func _ready() -> void:
 	_apply_camera_options()
 	_apply_time_of_day()
 	_apply_season()
+	_start_weather()
 	_start_agents()
 	if _options.has("screenshot"):
 		_screenshot_when_ready.call_deferred()
@@ -52,10 +55,25 @@ func _process(delta: float) -> void:
 	if streamer != null:
 		_update_streamer(streamer, delta)
 		_log_first_view(streamer)
+	if _weather != null:
+		_weather.follow(_camera.target)
 	if _director != null:
 		_director.set_focus(Vector2(_camera.target.x, _camera.target.z))
 	if _options.has("fps-report"):
 		_track_fps(delta, report_seconds(_options))
+
+
+func _start_weather() -> void:
+	if _weather == null:
+		return
+	_weather.set_weather_seed(_generator.params.world_seed)
+	_weather.follow(_camera.target)
+	var streamer := _streamer()
+	if streamer != null:
+		streamer.region_shown.connect(_weather.update_height_field)
+	if _options.has("weather"):
+		_weather.auto_change_seconds = 0.0
+		_weather.set_weather(StringName(_options.weather), 0.0)
 
 
 func _start_agents() -> void:
