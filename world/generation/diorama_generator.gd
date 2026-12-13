@@ -22,9 +22,6 @@ const CODE_EXCLUDED: Array[String] = ["mesh_cache.gd"]
 const CODE_EXCLUDED_FOLDERS: Array[String] = ["res://world/agents/"]
 ## Each terrain region mesh carries its voxel count, so a cached start still knows it.
 const VOXEL_COUNT_META := &"voxel_count"
-const SHADOWS_ONLY := GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-const NO_SHADOW := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-const SHADOW_ON := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 ## One voxel thin details (window frames) vanish from a half-resolution shadow copy; placed
 ## once, these assets cast their own shadow for little cost.
 const OWN_SHADOW_ASSETS: Array[StringName] = [&"cabin"]
@@ -32,8 +29,6 @@ const OWN_SHADOW_ASSETS: Array[StringName] = [&"cabin"]
 const STILL_ASSETS: Array[StringName] = [&"cabin", &"factory_hall", &"workshop", &"sheep_pen"]
 ## Leafless twins swapped in for winter by set_leafless.
 const SEASONAL_VARIANTS := SeasonalAssets.VARIANTS
-## Metres of hysteresis at lod_distance, so a tile on the line does not flip every frame.
-const LOD_RANGE_MARGIN := 1.0
 
 @export var params: WorldParams
 @export var use_cache: bool = true
@@ -53,14 +48,6 @@ var _sway_opaque_material: ShaderMaterial
 var _sway_emissive_material: ShaderMaterial
 var _water_material: ShaderMaterial
 var _seasonal := SeasonalAssets.new()
-
-
-## The three node layers of asset instances: full meshes near the camera, the copies that cast
-## their shadow there, and the copies that replace both further away.
-class AssetLayers:
-	var near: Node3D
-	var shadows: Node3D
-	var far: Node3D
 
 
 ## Everything the terrain and the asset instances are derived from.
@@ -331,25 +318,51 @@ func _surface_material(surface_name: String) -> ShaderMaterial:
 	return _opaque_material
 
 
-## One MultiMesh per asset and tile, holding every placement of that asset in the tile;
-## assets without a placement are not meshed, except the leafless twins of placed trees. Near
-## the camera the half-resolution copies cast the shadows; beyond lod_distance they replace the
-## full meshes. Returns the triangles drawn by all full instances together.
+## Assets without a placement are not meshed, except the leafless twins of placed trees.
+## Returns the triangles drawn by all full instances together.
 func _spawn_assets(plan: WorldPlan) -> int:
-	var tiles := _transforms_by_tile(plan.placements)
-	var placed := SeasonalAssets.with_variants(_only_placed(plan.assets, tiles), plan.assets)
+	var placed_names := {}
+	for placement in plan.placements:
+		placed_names[placement.asset] = true
+	var tiles := load_asset_tiles(plan, placed_names)
+	var near := _container("Assets")
+	var shadows := _container("AssetShadows")
+	var far := _container("AssetsFar")
+	var triangles := tiles.spawn(near, shadows, far, plan.placements)
+	_seasonal.apply(near, shadows, far)
+	return triangles
+
+
+## Meshes (or loads from the cache) the full and half-resolution copies of the named assets
+## and their leafless twins; an empty selection means every asset.
+func load_asset_tiles(plan: WorldPlan, selection: Dictionary) -> AssetTiles:
 	var lod_folder := asset_folder.path_join(AssetLibrary.LOD_SUBFOLDER)
-	var lod_assets := _lod_assets(plan, tiles, lod_folder)
-	var meshes := AssetLibrary.load_meshes(
-		placed,
+	var lod_available := AssetLibrary.load_folder(lod_folder, plan.palette)
+	var tiles := AssetTiles.new()
+	tiles.voxel_size = params.voxel_size
+	tiles.lod_distance = params.lod_distance
+	tiles.tile_size = params.asset_tile_size
+	tiles.full = AssetLibrary.load_meshes(
+		_selected(plan.assets, selection),
 		params.voxel_size,
 		_sway_opaque_material,
 		_sway_emissive_material,
 		asset_folder,
 		asset_cache_root
 	)
-	_keep_still(meshes, _opaque_material, _emissive_material)
-	var lod_meshes := AssetLibrary.load_meshes(
+	_keep_still(tiles.full, _opaque_material, _emissive_material)
+	tiles.half = _load_lod_meshes(_selected(lod_available, selection), lod_folder)
+	_seasonal.remember(tiles.full, tiles.half)
+	return tiles
+
+
+## The half-resolution copies, without those that cast their own shadow.
+func _load_lod_meshes(
+	lod_assets: Dictionary[StringName, VoxelAsset], lod_folder: String
+) -> Dictionary[StringName, ArrayMesh]:
+	for asset_name in OWN_SHADOW_ASSETS:
+		lod_assets.erase(asset_name)
+	var meshes := AssetLibrary.load_meshes(
 		lod_assets,
 		params.voxel_size * 2.0,
 		_lod_opaque_material,
@@ -358,39 +371,11 @@ func _spawn_assets(plan: WorldPlan) -> int:
 		asset_cache_root + AssetLibrary.LOD_CACHE_SUFFIX
 	)
 	_keep_still(
-		lod_meshes,
+		meshes,
 		make_material(0.0, params.voxel_size * 2.0),
 		make_material(WINDOW_EMISSION, params.voxel_size * 2.0)
 	)
-	_seasonal.remember(meshes, lod_meshes)
-	var layers := _asset_layers()
-	var triangles := _spawn_tiles(layers, tiles, meshes, lod_meshes)
-	_seasonal.apply(layers.near, layers.shadows, layers.far)
-	return triangles
-
-
-## Returns the triangles drawn by all full instances together.
-func _spawn_tiles(
-	layers: AssetLayers,
-	tiles: Dictionary[StringName, Dictionary],
-	meshes: Dictionary[StringName, ArrayMesh],
-	lod_meshes: Dictionary[StringName, ArrayMesh]
-) -> int:
-	var triangles := 0
-	for asset_name in meshes:
-		for tile: Vector2i in tiles.get(asset_name, {}):
-			var label := "%s_%d_%d" % [asset_name, tile.x, tile.y]
-			var placed_here: Array = tiles[asset_name][tile]
-			var near := _multimesh_instance(meshes[asset_name], placed_here, label)
-			near.set_meta(&"tile", tile)
-			near.set_meta(SeasonalAssets.ASSET_META, asset_name)
-			layers.near.add_child(near)
-			_add_lod(layers, near, lod_meshes.get(asset_name), placed_here)
-			triangles += (
-				GenerationStats.count_triangles({Vector3i.ZERO: meshes[asset_name]})
-				* placed_here.size()
-			)
-	return triangles
+	return meshes
 
 
 ## Swaps every tree tile in all three layers for its leafless twin, or back; no rebuild.
@@ -398,17 +383,6 @@ func set_leafless(leafless: bool) -> void:
 	_seasonal.leafless = leafless
 	if has_node("Assets"):
 		_seasonal.apply($Assets, $AssetShadows, $AssetsFar)
-
-
-## The half-resolution copies of the placed assets, without those that cast their own shadow.
-static func _lod_assets(
-	plan: WorldPlan, tiles: Dictionary[StringName, Dictionary], lod_folder: String
-) -> Dictionary[StringName, VoxelAsset]:
-	var available := AssetLibrary.load_folder(lod_folder, plan.palette)
-	var lod_assets := SeasonalAssets.with_variants(_only_placed(available, tiles), available)
-	for asset_name in OWN_SHADOW_ASSETS:
-		lod_assets.erase(asset_name)
-	return lod_assets
 
 
 func _keep_still(
@@ -419,71 +393,14 @@ func _keep_still(
 			AssetLibrary.apply_materials(meshes[asset_name], opaque, emissive)
 
 
-func _asset_layers() -> AssetLayers:
-	var layers := AssetLayers.new()
-	layers.near = _container("Assets")
-	layers.shadows = _container("AssetShadows")
-	layers.far = _container("AssetsFar")
-	return layers
-
-
-## Without a copy the full mesh shows at every distance and casts its own shadow.
-func _add_lod(
-	layers: AssetLayers, near: MultiMeshInstance3D, lod_mesh: ArrayMesh, placed: Array
-) -> void:
-	if lod_mesh == null:
-		near.cast_shadow = SHADOW_ON
-		return
-	var shadow := _multimesh_instance(lod_mesh, placed, near.name)
-	var far := _multimesh_instance(lod_mesh, placed, near.name)
-	shadow.set_meta(SeasonalAssets.ASSET_META, near.get_meta(SeasonalAssets.ASSET_META))
-	far.set_meta(SeasonalAssets.ASSET_META, near.get_meta(SeasonalAssets.ASSET_META))
-	near.cast_shadow = NO_SHADOW
-	shadow.cast_shadow = SHADOWS_ONLY
-	far.cast_shadow = SHADOW_ON
-	near.visibility_range_end = params.lod_distance
-	shadow.visibility_range_end = params.lod_distance
-	far.visibility_range_begin = params.lod_distance
-	near.visibility_range_end_margin = LOD_RANGE_MARGIN
-	shadow.visibility_range_end_margin = LOD_RANGE_MARGIN
-	far.visibility_range_begin_margin = LOD_RANGE_MARGIN
-	layers.shadows.add_child(shadow)
-	layers.far.add_child(far)
-
-
-static func _only_placed(
-	assets: Dictionary[StringName, VoxelAsset], transforms: Dictionary[StringName, Dictionary]
+## The selected assets plus their leafless twins; all of them when nothing is selected.
+static func _selected(
+	assets: Dictionary[StringName, VoxelAsset], selection: Dictionary
 ) -> Dictionary[StringName, VoxelAsset]:
-	var placed: Dictionary[StringName, VoxelAsset] = {}
+	if selection.is_empty():
+		return assets.duplicate()
+	var chosen: Dictionary[StringName, VoxelAsset] = {}
 	for asset_name in assets:
-		if transforms.has(asset_name):
-			placed[asset_name] = assets[asset_name]
-	return placed
-
-
-## Asset name → tile → transforms. Turning about the pivot in 90° steps keeps every voxel on
-## the world's voxel grid.
-func _transforms_by_tile(placements: Array[AssetPlacement]) -> Dictionary[StringName, Dictionary]:
-	var tiles: Dictionary[StringName, Dictionary] = {}
-	for placement in placements:
-		var tile := Vector2i(placement.position.x, placement.position.z) / params.asset_tile_size
-		var by_tile: Dictionary = tiles.get_or_add(placement.asset, {})
-		var basis := Basis(Vector3.UP, placement.quarter_turns * PI / 2.0)
-		var origin := Vector3(placement.position) * params.voxel_size
-		by_tile.get_or_add(tile, []).append(Transform3D(basis, origin))
-	return tiles
-
-
-static func _multimesh_instance(
-	mesh: ArrayMesh, placed: Array, instance_name: String
-) -> MultiMeshInstance3D:
-	var multimesh := MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.mesh = mesh
-	multimesh.instance_count = placed.size()
-	for index in placed.size():
-		multimesh.set_instance_transform(index, placed[index])
-	var instance := MultiMeshInstance3D.new()
-	instance.name = instance_name
-	instance.multimesh = multimesh
-	return instance
+		if selection.has(asset_name):
+			chosen[asset_name] = assets[asset_name]
+	return SeasonalAssets.with_variants(chosen, assets)
