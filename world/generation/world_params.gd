@@ -12,6 +12,8 @@ extends Resource
 ## Asset instances are grouped into square tiles of this many voxels, so the camera can skip
 ## tiles outside the view and swap far tiles to the half-resolution copies.
 @export var asset_tile_size: int = 240
+## Terrain chunks along one side of a region; each region is drawn as one mesh.
+@export var terrain_region_chunks: int = 8
 ## Metres from the camera beyond which a tile shows the half-resolution copies.
 @export var lod_distance: float = 70.0
 ## Metres the crown of a 5 m tree sways in the wind; 0 keeps every asset still.

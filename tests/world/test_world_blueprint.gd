@@ -45,7 +45,7 @@ func test_generator_builds_what_the_blueprint_builds() -> void:
 	var stats: Dictionary = get_signal_parameters(generator, "generated")[0]
 	assert_eq(stats.voxels, 64 * 64)
 	assert_eq(stats.placements, 0)
-	assert_eq(generator.get_node("Chunks").get_child_count(), 4)
+	assert_eq(generator.get_node("Chunks").get_child_count(), 1, "four chunks, one region")
 
 
 func test_cache_key_differs_between_world_types() -> void:

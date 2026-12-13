@@ -1,7 +1,7 @@
 @tool
 class_name DioramaGenerator
 extends Node3D
-## Builds a whole world from its WorldParams: the terrain as chunk meshes from the voxel grid,
+## Builds a whole world from its WorldParams: the terrain as region meshes from the voxel grid,
 ## and the voxel assets (cabin, trees, bushes) placed as instances. Generated children have no owner, so
 ## they are never saved into the scene.
 
@@ -18,7 +18,7 @@ const CABIN_DOOR_OFFSET := Vector3i(-12, 0, 35)
 ## the key on their own.
 const CODE_FOLDERS: Array[String] = ["res://voxel", "res://world"]
 const CODE_EXCLUDED: Array[String] = ["mesh_cache.gd"]
-## Each terrain chunk mesh carries its voxel count, so a cached start still knows it.
+## Each terrain region mesh carries its voxel count, so a cached start still knows it.
 const VOXEL_COUNT_META := &"voxel_count"
 const SHADOWS_ONLY := GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 const NO_SHADOW := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -87,7 +87,7 @@ func generate(force: bool = false) -> void:
 	stats.voxels = _count_chunk_voxels(meshes)
 	stats.asset_voxels = _count_asset_voxels(plan)
 	stats.cubes = stats.voxels + stats.asset_voxels
-	stats.chunks = meshes.size()
+	stats.terrain_meshes = meshes.size()
 	stats.placements = plan.placements.size()
 	stats.triangles = _count_triangles(meshes)
 	stats.seconds = (Time.get_ticks_msec() - start) / 1000.0
@@ -214,22 +214,71 @@ static func build_grid(_world: WorldParams, plan: WorldPlan) -> VoxelGrid:
 	return grid
 
 
+## Chunks stay the unit of meshing; each worker meshes one region's chunks and joins them.
 func _mesh_grid(grid: VoxelGrid, palette: VoxelPalette) -> Dictionary[Vector3i, ArrayMesh]:
-	var keys := grid.chunk_keys()
+	var regions := group_by_region(grid.chunk_keys(), params.terrain_region_chunks)
+	var keys: Array[Vector3i] = regions.keys()
 	var results: Array[Dictionary] = []
 	results.resize(keys.size())
 	var voxel_size := params.voxel_size
+	var region_chunks := params.terrain_region_chunks
 	var mesh_one := func(index: int) -> void:
-		results[index] = VoxelMesher.build_chunk_arrays(grid, palette, keys[index], voxel_size)
+		var chunks: Array[Vector3i] = regions[keys[index]]
+		results[index] = mesh_region(grid, palette, keys[index], chunks, region_chunks, voxel_size)
 	var task := WorkerThreadPool.add_group_task(mesh_one, keys.size())
 	WorkerThreadPool.wait_for_group_task_completion(task)
 	var meshes: Dictionary[Vector3i, ArrayMesh] = {}
 	for index in keys.size():
 		var mesh := VoxelMesher.build_mesh(results[index], null, null)
 		if mesh != null:
-			mesh.set_meta(VOXEL_COUNT_META, grid.chunk_voxel_count(keys[index]))
+			mesh.set_meta(VOXEL_COUNT_META, _region_voxel_count(grid, regions[keys[index]]))
 			meshes[keys[index]] = mesh
 	return meshes
+
+
+## The region holding a chunk: a square of region_chunks × region_chunks chunks over the full
+## height, so its key has y = 0. Floors negative keys.
+static func region_of(chunk_key: Vector3i, region_chunks: int) -> Vector3i:
+	return Vector3i(
+		floori(float(chunk_key.x) / region_chunks), 0, floori(float(chunk_key.z) / region_chunks)
+	)
+
+
+static func group_by_region(
+	chunk_keys: Array[Vector3i], region_chunks: int
+) -> Dictionary[Vector3i, Array]:
+	var regions: Dictionary[Vector3i, Array] = {}
+	for key in chunk_keys:
+		var region := region_of(key, region_chunks)
+		if not regions.has(region):
+			regions[region] = [] as Array[Vector3i]
+		regions[region].append(key)
+	return regions
+
+
+## Safe on worker threads: only reads the grid.
+static func mesh_region(
+	grid: VoxelGrid,
+	palette: VoxelPalette,
+	region: Vector3i,
+	chunk_keys: Array[Vector3i],
+	region_chunks: int,
+	voxel_size: float
+) -> Dictionary:
+	var origin := region * region_chunks * VoxelGrid.CHUNK_SIZE
+	var parts: Array[Dictionary] = []
+	var offsets := PackedVector3Array()
+	for key in chunk_keys:
+		parts.append(VoxelMesher.build_chunk_arrays(grid, palette, key, voxel_size))
+		offsets.append(Vector3(key * VoxelGrid.CHUNK_SIZE - origin) * voxel_size)
+	return VoxelMesher.merge_arrays(parts, offsets)
+
+
+static func _region_voxel_count(grid: VoxelGrid, chunk_keys: Array) -> int:
+	var total := 0
+	for key: Vector3i in chunk_keys:
+		total += grid.chunk_voxel_count(key)
+	return total
 
 
 func _container(container_name: String) -> Node3D:
@@ -246,12 +295,12 @@ func _container(container_name: String) -> Node3D:
 
 func _spawn_chunks(meshes: Dictionary[Vector3i, ArrayMesh]) -> void:
 	var container := _container("Chunks")
-	var chunk_length := VoxelGrid.CHUNK_SIZE * params.voxel_size
+	var region_length := params.terrain_region_chunks * VoxelGrid.CHUNK_SIZE * params.voxel_size
 	for key in meshes:
 		var instance := MeshInstance3D.new()
 		instance.name = MeshCache.chunk_name(key)
 		instance.mesh = meshes[key]
-		instance.position = Vector3(key) * chunk_length
+		instance.position = Vector3(key) * region_length
 		for surface in instance.mesh.get_surface_count():
 			instance.set_surface_override_material(
 				surface, _surface_material(instance.mesh.surface_get_name(surface))

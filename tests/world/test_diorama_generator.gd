@@ -47,7 +47,7 @@ func test_generate_creates_terrain_and_asset_instances() -> void:
 	var generator := _generator(_small(), false)
 	watch_signals(generator)
 	add_child_autofree(generator)
-	assert_gt(generator.get_node("Chunks").get_child_count(), 10)
+	assert_gt(generator.get_node("Chunks").get_child_count(), 3)
 	assert_gt(generator.get_node("Assets").get_child_count(), 0)
 	assert_null(generator.get_node_or_null("Lights"), "the ref1 world has no lanterns")
 	var stats: Dictionary = get_signal_parameters(generator, "generated")[0]
@@ -96,13 +96,61 @@ func test_regenerate_does_not_duplicate_children() -> void:
 	assert_eq(generator.get_node("Assets").get_child_count(), asset_count)
 
 
-func test_chunk_positions_scale_with_voxel_size() -> void:
+func test_region_positions_scale_with_voxel_size() -> void:
 	var generator := _generator(_small(), false)
 	add_child_autofree(generator)
-	var chunk: MeshInstance3D = generator.get_node("Chunks").get_child(0)
-	var parts := chunk.name.split("_")
+	var region: MeshInstance3D = generator.get_node("Chunks").get_child(0)
+	var parts := region.name.split("_")
 	var key := Vector3(int(parts[1]), int(parts[2]), int(parts[3]))
-	assert_almost_eq(chunk.position, key * 32 * 0.05, Vector3.ONE * 0.0001)
+	assert_almost_eq(region.position, key * 8 * 32 * 0.05, Vector3.ONE * 0.0001)
+
+
+func test_region_of_floors_negative_keys() -> void:
+	assert_eq(DioramaGenerator.region_of(Vector3i(-1, 3, -9), 8), Vector3i(-1, 0, -2))
+	assert_eq(DioramaGenerator.region_of(Vector3i(7, -2, 8), 8), Vector3i(0, 0, 1))
+	assert_eq(DioramaGenerator.region_of(Vector3i(5, 0, 6), 3), Vector3i(1, 0, 2))
+
+
+## Thousands of 1.6 m chunk nodes cost draw calls and culling; the terrain is drawn per region.
+func test_terrain_is_merged_into_regions() -> void:
+	var params := _small()
+	var generator := _generator(params, false)
+	add_child_autofree(generator)
+	var plan := DioramaGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
+	var regions := {}
+	for key in DioramaGenerator.build_grid(params, plan).chunk_keys():
+		regions[DioramaGenerator.region_of(key, params.terrain_region_chunks)] = true
+	assert_eq(generator.get_node("Chunks").get_child_count(), regions.size())
+	assert_eq(generator.last_stats.terrain_meshes, regions.size())
+
+
+func test_regions_keep_every_triangle() -> void:
+	var single := _small()
+	single.terrain_region_chunks = 1
+	var merged := _small()
+	var first := _generator(single, false)
+	add_child_autofree(first)
+	var second := _generator(merged, false)
+	add_child_autofree(second)
+	assert_gt(first.last_stats.terrain_meshes, second.last_stats.terrain_meshes)
+	assert_eq(second.last_stats.triangles, first.last_stats.triangles)
+	assert_eq(second.last_stats.voxels, first.last_stats.voxels)
+
+
+## voxel.gdshader finds each cube from the instance origin, so regions must sit on the grid
+## and keep their vertices inside their own square.
+func test_region_sits_at_its_origin() -> void:
+	var generator := _generator(_small(), false)
+	add_child_autofree(generator)
+	var side := 8 * 32 * 0.05
+	for region: MeshInstance3D in generator.get_node("Chunks").get_children():
+		var cells := region.position / side
+		assert_almost_eq(
+			Vector2(cells.x, cells.z), Vector2(cells.x, cells.z).round(), Vector2.ONE * 0.0001
+		)
+		var bounds := region.mesh.get_aabb()
+		assert_true(bounds.position.x >= -0.0001 and bounds.end.x <= side + 0.0001, region.name)
+		assert_true(bounds.position.z >= -0.0001 and bounds.end.z <= side + 0.0001, region.name)
 
 
 func test_cache_roundtrip() -> void:
