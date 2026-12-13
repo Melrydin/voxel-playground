@@ -31,7 +31,7 @@ Only what applies here is repeated below; Dungeon-Factory's architecture rules (
 Top-level folders are domains. `voxel/` groups scripts into `data/`, `formats/`, `materials/`,
 `meshing/` and `shaders/`. `world/` keeps shared terrain and caching in `generation/`,
 asset loading and placement in `assets/`, settings and layout in `overworld/` and
-`diorama/`, region streaming in `streaming/`, and animals and villagers in `agents/`. The top-level `assets/` holds the recipes, the built `voxel/*.vxa`,
+`diorama/`, region streaming in `streaming/`, weather in `weather/` and animals and villagers in `agents/`. The top-level `assets/` holds the recipes, the built `voxel/*.vxa`,
 their half-resolution copies `voxel/lod/*.vxa` and the Goxel exports `gox/*.gox`;
 `characters/` holds the rigged villagers (`*.glb`, from `blender/characters/`) and their
 baked copies `characters/baked/*.res`.
@@ -65,8 +65,9 @@ Look and performance checks without a person at the mouse (not headless):
 <GODOT> --path <PROJ> -- --fps-report=8 [--spot=<name>] [camera options]   # vsync off
 <GODOT> --path <PROJ> -- --agents=<sheep>,<villagers>   # overrides the 12 sheep and 2 villagers
 <GODOT> --path <PROJ> -- --season=<value>   # 0 spring, 1 summer (default), 2 autumn, 3 winter
+<GODOT> --path <PROJ> -- --weather=storm   # clear, overcast, rain, storm or snow
 <GODOT> --path <PROJ> -- --map-size=20000 --target=500,500   # a 1 km overworld at 5 cm per voxel
-tools/perf/benchmark.sh [seconds]   # cabin, river, edge, far and crowd (500 + 1000) spots
+tools/perf/benchmark.sh [seconds]   # cabin, river, edge, far, crowd (500 + 1000) and storm
 ```
 
 The perf line holds average, minimum and 1 % low FPS, draw calls, objects, primitives, video
@@ -142,6 +143,21 @@ and `user://voxel_cache_assets_lod/<hash>/`. The asset key covers the `.vxa` fil
 script under `voxel/`, the voxel size and the palette's names, variations and colour columns.
 The editor also builds the world through the `@tool` generator. Its runtime dependencies
 need `@tool` too.
+
+Weather defaults to `clear`. Use `--weather=<name>` for a fixed preset or set
+`WeatherController.auto_change_seconds` above zero to cycle through presets with the world
+seed. `WeatherMix` blends wind, rain, snow, cloud cover, fog and lightning, starting from the
+current mix if a transition is interrupted. Full rain can wet the ground in 30 seconds, and
+soaked ground takes 180 seconds to dry in clear weather. Wetter upward faces darken and get
+smoother. The shader globals `wind_strength`, `weather_wind_offset`, `wetness`, `cloud_cover`
+and `cloud_noise` drive the changes. `SeasonClock` uses whichever is greater, seasonal snow
+cover or the weather's snowfall value.
+
+Rain and snow each use one world-space GPU emitter above the camera target, capped at 6,000
+drops and 4,000 flakes over a 90 m square. A padded heightfield with 2 m movement increments
+covers terrain and roofs. It refreshes when nearby regions appear and the precipitation is
+active. Weather adjusts the existing fog and sun without remeshing terrain. Compare the
+`storm` and `cabin` spots at 1080p in the same sitting.
 
 Agents (`world/agents/`) never touch the scene tree per agent. A `Herd` keeps one species in
 packed arrays; `AgentSimulation` steps it with `SpatialHash` separation, and `WalkMap`
