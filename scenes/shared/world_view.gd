@@ -128,6 +128,8 @@ func _update_streamer(streamer: WorldStreamer, delta: float) -> void:
 	var camera := _camera as OverworldCamera
 	if camera != null:
 		streamer.visible_area = camera.ground_view_bounds()
+		if _director != null:
+			_director.set_view_bounds(streamer.visible_area)
 		streamer.prefetch_area = _predict_view(streamer.visible_area, focus - _last_focus, delta)
 	_last_focus = focus
 
@@ -222,13 +224,15 @@ func _report_line() -> String:
 	var video := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / BYTES_PER_MEGABYTE
 	var static_memory := Performance.get_monitor(Performance.MEMORY_STATIC) / BYTES_PER_MEGABYTE
 	var simulation := _director.last_step_ms() if _director != null else 0.0
+	var views := _director.last_view_sync_ms() if _director != null else 0.0
 	return (
-		"%s | %s | vram %d MB | static %d MB | sim %.2f ms"
+		"%s | %s | vram %d MB | static %d MB | sim %.2f ms | views %.2f ms"
 		% [
 			spot_name(_options),
 			PerfSampler.format(_sampler.summary()),
 			video,
 			static_memory,
-			simulation
+			simulation,
+			views
 		]
 	)

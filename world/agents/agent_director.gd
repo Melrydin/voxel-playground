@@ -16,8 +16,13 @@ const SHEEP_SPEED := 0.45
 const SPATIAL_CELL := 1.0
 ## Metres round the cabin within which extra villagers get their own short loops.
 const VILLAGE_REACH := 25.0
-## Weight of the newest step in last_step_ms(), so the perf line shows a steady value.
+## Weight of the latest physics tick in the performance report.
 const STEP_SMOOTHING := 0.05
+const CROWD_POPULATION := 256
+## Spread near agents over the physics ticks in a large population.
+const CROWD_NEAR_INTERVAL := 3
+## Keep nearby off-screen agents whose silhouettes or shadows can reach the view.
+const CULL_MARGIN_METRES := 6.0
 
 @export var sheep_count: int = 12
 @export var npc_count: int = 2
@@ -35,9 +40,11 @@ var _crowds: Array[VillagerCrowd] = []
 var _walkers: Array[Array] = []
 var _schedules: Array[Array] = []
 var _focus := Vector2.ZERO
+var _view_bounds := Rect2()
 var _frame := 0
 var _hour := START_HOUR
 var _step_ms := 0.0
+var _view_sync_ms := 0.0
 
 
 func start(plan: DioramaGenerator.WorldPlan, params: WorldParams) -> void:
@@ -70,8 +77,16 @@ func set_focus(focus: Vector2) -> void:
 	_focus = focus
 
 
+func set_view_bounds(bounds: Rect2) -> void:
+	_view_bounds = bounds.grow(CULL_MARGIN_METRES) if bounds.has_area() else Rect2()
+
+
 func last_step_ms() -> float:
 	return _step_ms
+
+
+func last_view_sync_ms() -> float:
+	return _view_sync_ms
 
 
 func sheep() -> Herd:
@@ -98,42 +113,58 @@ func step(delta: float) -> void:
 	_hour = fposmod(_hour + delta * HOURS_PER_SECOND, 24.0)
 	AgentTiers.assign(_sheep, _focus, near_metres, mid_metres)
 	_spatial.rebuild(_sheep.positions)
-	AgentSimulation.step_herd(_sheep, _spatial, _walk, delta, _frame, _params.world_seed)
+	var near_interval := CROWD_NEAR_INTERVAL if sheep_count >= CROWD_POPULATION else 1
+	AgentSimulation.step_herd(
+		_sheep, _spatial, _walk, delta, _frame, _params.world_seed, near_interval
+	)
 	for body in _villagers.size():
 		_step_villagers(body, delta)
-	_sync_views()
-	var spent := (Time.get_ticks_usec() - start_time) / 1000.0
+	var simulated_at := Time.get_ticks_usec()
+	var spent := (simulated_at - start_time) / 1000.0
 	_step_ms = spent if _step_ms == 0.0 else lerpf(_step_ms, spent, STEP_SMOOTHING)
+	_update_views()
 
 
 func _step_villagers(body: int, delta: float) -> void:
 	var herd := _villagers[body]
 	AgentTiers.assign(herd, _focus, near_metres, mid_metres)
+	var near_interval := CROWD_NEAR_INTERVAL if npc_count >= CROWD_POPULATION else 1
+	var walkers: Array[NpcWalker] = _walkers[body]
+	var schedules: Array[NpcSchedule] = _schedules[body]
 	for index in herd.size():
 		herd.pending[index] += delta
-		if (
-			not AgentTiers.due(herd.tiers[index], _frame, index)
-			and herd.tiers[index] != AgentTiers.FAR
-		):
+		var tier := herd.tiers[index]
+		if tier != AgentTiers.FAR and not AgentTiers.due(tier, _frame, index, near_interval):
 			continue
 		var elapsed := herd.pending[index]
 		herd.pending[index] = 0.0
-		NpcDriver.step(
-			herd,
-			index,
-			_walkers[body][index],
-			_schedules[body][index],
-			_walk,
-			_astar,
-			elapsed,
-			_hour
-		)
+		NpcDriver.step(herd, index, walkers[index], schedules[index], _walk, _astar, elapsed, _hour)
+
+
+func _update_views() -> void:
+	var start := Time.get_ticks_usec()
+	if _has_large_population():
+		_sync_crowd_view()
+	else:
+		_sync_views()
+	var spent := (Time.get_ticks_usec() - start) / 1000.0
+	_view_sync_ms = lerpf(_view_sync_ms, spent, STEP_SMOOTHING)
+
+
+## Upload one of the sheep, man and woman buffers each tick to spread the main-thread cost.
+func _sync_crowd_view() -> void:
+	var layer := _frame % (_crowds.size() + 1)
+	if layer == 0:
+		_sheep_view.sync(_view_bounds)
+	else:
+		_crowds[layer - 1].sync(_view_bounds)
 
 
 func _sync_views() -> void:
-	_sheep_view.sync()
+	var bounds := _view_bounds if _has_large_population() else Rect2()
+	_sheep_view.sync(bounds)
 	for crowd in _crowds:
-		crowd.sync()
+		crowd.sync(bounds)
 
 
 func _bounds_of(assets: Dictionary[StringName, VoxelAsset]) -> Dictionary[StringName, Rect2i]:
@@ -149,9 +180,12 @@ func _make_sheep_view(plan: DioramaGenerator.WorldPlan) -> HerdView:
 	view.capacity = maxi(sheep_count, 1)
 	add_child(view)
 	var meshes := _sheep_meshes(plan)
-	view.bind(_sheep, meshes[0], meshes[1], ground_at)
 	var size := _params.voxel_size
-	view.set_materials(_creature_material(size), _creature_material(size * 2.0))
+	var coarse := sheep_count >= CROWD_POPULATION
+	view.bind(_sheep, meshes[1] if coarse else meshes[0], meshes[1], ground_at, not coarse)
+	view.set_materials(
+		_creature_material(size * 2.0 if coarse else size), _creature_material(size * 2.0)
+	)
 	return view
 
 
@@ -247,5 +281,9 @@ func _make_crowd(herd: Herd) -> VillagerCrowd:
 	crowd.capacity = maxi(herd.size(), 1)
 	add_child(crowd)
 	var baked: BakedVillager = load(BAKED_FOLDER.path_join(String(herd.species) + ".res"))
-	crowd.bind(herd, baked, ground_at)
+	crowd.bind(herd, baked, ground_at, npc_count >= CROWD_POPULATION)
 	return crowd
+
+
+func _has_large_population() -> bool:
+	return sheep_count + npc_count >= CROWD_POPULATION

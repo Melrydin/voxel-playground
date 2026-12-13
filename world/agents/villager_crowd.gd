@@ -28,17 +28,20 @@ var _buffer := PackedFloat32Array()
 var _offsets := PackedFloat32Array()
 
 
-func bind(herd: Herd, baked: BakedVillager, ground: Callable) -> void:
+func bind(herd: Herd, baked: BakedVillager, ground: Callable, use_crowd_mesh: bool = false) -> void:
 	_herd = herd
 	_baked = baked
 	_ground = ground
+	var coarse := use_crowd_mesh and baked.crowd_mesh != null
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_custom_data = true
-	multimesh.mesh = baked.mesh
+	multimesh.mesh = baked.crowd_mesh if coarse else baked.mesh
 	multimesh.instance_count = capacity
 	multimesh.visible_instance_count = 0
 	_layer = MultiMeshInstance3D.new()
+	if coarse:
+		_layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_layer.multimesh = multimesh
 	_layer.material_override = make_material(baked)
 	add_child(_layer)
@@ -65,18 +68,21 @@ func buffer() -> PackedFloat32Array:
 	return _buffer
 
 
-func sync() -> void:
-	var count := mini(_herd.size(), capacity)
-	for index in count:
-		_write(index)
+func sync(bounds: Rect2 = Rect2()) -> void:
+	var count := 0
+	for index in mini(_herd.size(), capacity):
+		if bounds.has_area() and not bounds.has_point(_herd.positions[index]):
+			continue
+		_write(count, index)
+		count += 1
 	_layer.multimesh.buffer = _buffer
 	_layer.multimesh.visible_instance_count = count
 
 
-func _write(index: int) -> void:
+func _write(slot: int, index: int) -> void:
 	var position := _herd.positions[index]
 	var heading := _herd.headings[index]
-	var at := index * HerdView.STRIDE
+	var at := slot * HerdView.STRIDE
 	_buffer[at] = cos(heading)
 	_buffer[at + 2] = sin(heading)
 	_buffer[at + 3] = position.x

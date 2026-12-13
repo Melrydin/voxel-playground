@@ -33,13 +33,15 @@ func near(point: Vector2, radius: float, limit: int = 0) -> PackedInt32Array:
 	var radius_squared := radius * radius
 	for cell_z in range(low.y, high.y + 1):
 		for cell_x in range(low.x, high.x + 1):
-			var members: PackedInt32Array = _cells.get(Vector2i(cell_x, cell_z), PackedInt32Array())
-			for index in members:
-				if limit > 0 and found.size() >= limit:
-					return found
+			var cell := Vector2i(cell_x, cell_z)
+			if not _cells.has(cell):
+				continue
+			for index in _cells[cell]:
 				last_query_checks += 1
 				if _positions[index].distance_squared_to(point) <= radius_squared:
 					found.append(index)
+					if limit > 0 and found.size() >= limit:
+						return found
 	return found
 
 

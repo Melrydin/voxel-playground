@@ -91,3 +91,10 @@ func test_closed_in_cells_are_not_in_the_main_region() -> void:
 	assert_false(walk.in_main_region(Vector2(15, 5)), "inside the fence")
 	assert_true(walk.in_main_region(Vector2(4, 15)))
 	assert_false(walk.in_main_region(Vector2(12.1, 5)), "on the fence")
+
+
+func test_walkable_segment_does_not_skip_a_blocked_corner() -> void:
+	var walk := WalkMap.new(0.5, 5.0)
+	walk.block_rect(Rect2(1, 1, 0.5, 0.5))
+	assert_false(walk.is_walkable_segment(Vector2(0.8, 1.27), Vector2(1.8, 2.38)))
+	assert_true(walk.is_walkable_segment(Vector2(0.8, 1.4), Vector2(1.8, 2.38)))

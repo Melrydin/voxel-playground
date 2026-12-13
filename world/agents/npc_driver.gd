@@ -55,8 +55,9 @@ static func _walk(herd: Herd, index: int, walker: NpcWalker, delta: float) -> vo
 	var after := walker.advance(herd.walk_speed * delta)
 	herd.positions[index] = after
 	var moved := after - before
-	if moved.length() > 0.0001:
-		herd.speeds[index] = moved.length() / maxf(delta, 0.0001)
+	var distance := moved.length()
+	if distance > 0.0001:
+		herd.speeds[index] = distance / maxf(delta, 0.0001)
 		var facing := atan2(moved.x, moved.y)
 		herd.headings[index] = lerp_angle(
 			herd.headings[index], facing, minf(1.0, delta * TURN_RATE)

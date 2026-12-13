@@ -3,15 +3,15 @@ class_name BoneBake
 ## from the Animation resources and applied to the Skeleton3D by hand, so baking needs no
 ## scene tree and no AnimationPlayer processing.
 
+const VILLAGER_DETAIL := preload("res://world/agents/villager_detail.gd")
+
 
 static func bake(scene: PackedScene, fps: int) -> BakedVillager:
 	var root := scene.instantiate()
 	var skeleton: Skeleton3D = root.find_children("*", "Skeleton3D", true, false)[0]
 	var body: MeshInstance3D = root.find_children("*", "MeshInstance3D", true, false)[0]
 	var player: AnimationPlayer = root.find_children("*", "AnimationPlayer", true, false)[0]
-	var baked := BakedVillager.new()
-	baked.fps = fps
-	baked.mesh = unskinned_mesh(body.mesh as ArrayMesh, _is_srgb(body.mesh))
+	var baked := _bake_meshes(body.mesh as ArrayMesh, fps)
 	var bind_bones := _bind_bones(body.skin, skeleton)
 	var rows: Array[PackedFloat32Array] = []
 	for clip in player.get_animation_list():
@@ -24,6 +24,15 @@ static func bake(scene: PackedScene, fps: int) -> BakedVillager:
 			rows.append(_frame_row(skeleton, body.skin, bind_bones))
 	baked.bones = _texture(rows, body.skin.get_bind_count())
 	root.free()
+	return baked
+
+
+static func _bake_meshes(source: ArrayMesh, fps: int) -> BakedVillager:
+	var baked := BakedVillager.new()
+	baked.fps = fps
+	var mesh := unskinned_mesh(source, _is_srgb(source))
+	baked.mesh = mesh
+	baked.crowd_mesh = VILLAGER_DETAIL.build_crowd_mesh(mesh)
 	return baked
 
 

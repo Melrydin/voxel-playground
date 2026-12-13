@@ -138,3 +138,28 @@ func test_far_agent_is_not_parked_in_the_river() -> void:
 	herd.tiers[0] = AgentTiers.NEAR
 	_run(herd, walk, 1)
 	assert_true(walk.is_walkable(herd.positions[0]), str(herd.positions[0]))
+
+
+func test_far_agent_does_not_cross_a_river_even_if_the_end_is_walkable() -> void:
+	var walk := _open_map()
+	walk.block_rect(Rect2(8, 0, 2, 20))
+	var herd := _herd(1, Vector2(7, 5))
+	herd.goals[0] = Vector2(12, 5)
+	herd.tiers[0] = AgentTiers.FAR
+	_run(herd, walk, 600, 0.1)
+	herd.tiers[0] = AgentTiers.NEAR
+	AgentSimulation.step_herd(herd, SpatialHash.new(1.0), walk, 0.0, 600, SEED)
+	assert_lt(herd.positions[0].x, 8.0)
+
+
+func test_crowd_near_steps_keep_elapsed_movement() -> void:
+	var herd := _herd(1, Vector2(5, 5))
+	herd.goals[0] = Vector2(10, 5)
+	var spatial := SpatialHash.new(1.0)
+	var walk := _open_map()
+	for frame in 4:
+		spatial.rebuild(herd.positions)
+		AgentSimulation.step_herd(herd, spatial, walk, 0.1, frame, SEED, 3)
+		if frame in [1, 2]:
+			assert_almost_eq(herd.positions[0].x, 5.05, 0.001)
+	assert_almost_eq(herd.positions[0].x, 5.2, 0.001)

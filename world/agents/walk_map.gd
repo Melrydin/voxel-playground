@@ -54,10 +54,39 @@ static func from_area(
 
 
 func is_walkable(point: Vector2) -> bool:
-	var cell := cell_of(point)
+	return _is_walkable_cell(cell_of(point))
+
+
+func _is_walkable_cell(cell: Vector2i) -> bool:
 	if cell.x < 0 or cell.y < 0 or cell.x >= cells_per_side or cell.y >= cells_per_side:
 		return false
 	return _blocked[cell.y * cells_per_side + cell.x] == 0
+
+
+## Check every cell the segment enters, including cells it barely clips at a corner.
+func is_walkable_segment(from: Vector2, to: Vector2) -> bool:
+	var cell := cell_of(from)
+	var destination := cell_of(to)
+	var movement := to - from
+	var step := Vector2i(movement.sign())
+	if not _is_walkable_cell(cell):
+		return false
+	while cell != destination:
+		var across := (
+			_exit_fraction(from.x, movement.x, cell.x, origin.x) if cell.x != destination.x else INF
+		)
+		var forward := (
+			_exit_fraction(from.y, movement.y, cell.y, origin.y) if cell.y != destination.y else INF
+		)
+		cell += Vector2i(step.x if across <= forward else 0, step.y if forward <= across else 0)
+		if not _is_walkable_cell(cell):
+			return false
+	return true
+
+
+func _exit_fraction(start: float, movement: float, cell: int, axis_origin: float) -> float:
+	var edge := axis_origin + (cell + int(movement > 0.0)) * cell_metres
+	return (edge - start) / movement
 
 
 ## The ground height in metres at point; 0 off the map or where the world did not say.

@@ -22,11 +22,17 @@ const SALT_WAIT := 3
 
 
 static func step_herd(
-	herd: Herd, spatial: SpatialHash, walk: WalkMap, delta: float, frame: int, world_seed: int
+	herd: Herd,
+	spatial: SpatialHash,
+	walk: WalkMap,
+	delta: float,
+	frame: int,
+	world_seed: int,
+	near_interval: int = 1
 ) -> void:
 	for index in herd.size():
 		herd.pending[index] += delta
-		if not AgentTiers.due(herd.tiers[index], frame, index):
+		if not AgentTiers.due(herd.tiers[index], frame, index, near_interval):
 			continue
 		var elapsed := herd.pending[index]
 		herd.pending[index] = 0.0
@@ -42,14 +48,14 @@ static func project_far(herd: Herd, index: int, elapsed: float) -> void:
 	herd.positions[index] = position.move_toward(herd.goals[index], herd.walk_speed * elapsed)
 
 
-## project_far, unless the straight line ends somewhere the agent may not stand (across the
-## river): then it stays and turns to a new goal.
+## A projected step can cross the river even if its endpoint is on dry ground.
 static func _catch_up(
 	herd: Herd, walk: WalkMap, index: int, elapsed: float, frame: int, world_seed: int
 ) -> void:
 	var before := herd.positions[index]
 	project_far(herd, index, elapsed)
-	if not _may_stand(herd, walk, herd.positions[index]):
+	var after := herd.positions[index]
+	if not _may_stand(herd, walk, after) or not walk.is_walkable_segment(before, after):
 		herd.positions[index] = before
 		_pick_goal(herd, walk, index, frame, world_seed)
 
@@ -73,8 +79,9 @@ static func _step_agent(
 			_pick_goal(herd, walk, index, frame, world_seed)
 		return
 	herd.positions[index] = next
-	herd.speeds[index] = move.length() / maxf(delta, 0.0001)
-	herd.phases[index] += move.length() * GAIT
+	var distance := move.length()
+	herd.speeds[index] = distance / maxf(delta, 0.0001)
+	herd.phases[index] += distance * GAIT
 	var facing := atan2(move.x, move.y)
 	herd.headings[index] = lerp_angle(herd.headings[index], facing, minf(1.0, delta * TURN_RATE))
 
@@ -104,8 +111,9 @@ static func _push(herd: Herd, spatial: SpatialHash, index: int) -> Vector2:
 		var away := position - herd.positions[other]
 		var distance := away.length()
 		if distance < 0.001:
-			away = Vector2.from_angle(index * 2.399)
-		push += away.normalized() * (SEPARATION - distance) / SEPARATION
+			push += Vector2.from_angle(index * 2.399) * (SEPARATION - distance) / SEPARATION
+		else:
+			push += away * ((SEPARATION - distance) / (SEPARATION * distance))
 	return push
 
 

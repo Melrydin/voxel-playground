@@ -19,11 +19,16 @@ var _near_buffer := PackedFloat32Array()
 var _far_buffer := PackedFloat32Array()
 
 
-func bind(herd: Herd, mesh: Mesh, lod_mesh: Mesh, ground: Callable) -> void:
+func bind(
+	herd: Herd, mesh: Mesh, lod_mesh: Mesh, ground: Callable, cast_shadows: bool = true
+) -> void:
 	_herd = herd
 	_ground = ground
 	_near = _make_layer(mesh, "Near")
 	_far = _make_layer(lod_mesh, "Far")
+	if not cast_shadows:
+		_near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_near_buffer.resize(capacity * STRIDE)
 	_far_buffer.resize(capacity * STRIDE)
 
@@ -47,10 +52,12 @@ func set_materials(near_material: Material, far_material: Material) -> void:
 	_far.material_override = far_material
 
 
-func sync() -> void:
+func sync(bounds: Rect2 = Rect2()) -> void:
 	var near_count := 0
 	var far_count := 0
 	for index in mini(_herd.size(), capacity):
+		if bounds.has_area() and not bounds.has_point(_herd.positions[index]):
+			continue
 		if _herd.tiers[index] == AgentTiers.FAR:
 			_write(_far_buffer, far_count, index)
 			far_count += 1

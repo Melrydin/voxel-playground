@@ -62,3 +62,16 @@ func test_offsets_differ_between_villagers() -> void:
 	var crowd := _crowd(herd)
 	crowd.sync()
 	assert_ne(crowd.buffer()[14], crowd.buffer()[HerdView.STRIDE + 14])
+
+
+func test_crowd_compacts_visible_instances_without_changing_their_animation_offsets() -> void:
+	var herd := Herd.new(&"villager_man")
+	herd.add(Vector2(1, 1), 0.0)
+	herd.add(Vector2(9, 9), 0.0)
+	var crowd := _crowd(herd)
+	crowd.sync()
+	var visible_offset := crowd.buffer()[HerdView.STRIDE + 14]
+	crowd.sync(Rect2(8, 8, 2, 2))
+	assert_eq(crowd.multimesh().visible_instance_count, 1)
+	assert_eq(crowd.buffer()[3], 9.0)
+	assert_eq(crowd.buffer()[14], visible_offset)

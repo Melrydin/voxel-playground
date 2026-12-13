@@ -21,9 +21,9 @@ static func assign(herd: Herd, focus: Vector2, near_m: float, mid_m: float) -> v
 			herd.tiers[index] = FAR
 
 
-static func due(tier: int, frame: int, index: int) -> bool:
+static func due(tier: int, frame: int, index: int, near_interval: int = 1) -> bool:
 	if tier == NEAR:
-		return true
+		return (frame + index) % near_interval == 0
 	if tier == MID:
 		return (frame + index) % MID_INTERVAL == 0
 	return false

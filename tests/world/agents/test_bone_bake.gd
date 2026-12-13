@@ -73,3 +73,22 @@ func test_every_vertex_has_a_bone_index_below_20() -> void:
 		assert_true(value.x >= 0.0 and value.x < 20.0 and value.x == floorf(value.x), str(value))
 		if not (value.x >= 0.0 and value.x < 20.0):
 			return
+
+
+func test_crowd_mesh_preserves_rigid_bones_at_lower_detail() -> void:
+	var coarse := baked.crowd_mesh as ArrayMesh
+	assert_not_null(coarse)
+	if coarse == null:
+		return
+	var full := baked.mesh as ArrayMesh
+	assert_lt(coarse.surface_get_array_index_len(0), full.surface_get_array_index_len(0) * 0.15)
+	assert_almost_eq(coarse.get_aabb().size.y, full.get_aabb().size.y, 0.21)
+	var arrays := coarse.surface_get_arrays(0)
+	var bones: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	for vertex in range(0, indices.size(), 3):
+		var bone := bones[indices[vertex]].x
+		assert_between(bone, 0.0, 19.0)
+		assert_eq(bone, floorf(bone))
+		assert_eq(bones[indices[vertex + 1]].x, bone)
+		assert_eq(bones[indices[vertex + 2]].x, bone)

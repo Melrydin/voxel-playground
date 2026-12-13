@@ -50,6 +50,7 @@ func test_everyone_moves_and_sheep_stay_home() -> void:
 	assert_gt(moved, 3, "sheep wander")
 	assert_gt(director.villagers()[0].positions[0].distance_to(man_start), 2.0, "the man walks")
 	assert_gt(director.last_step_ms(), 0.0)
+	assert_gt(director.last_view_sync_ms(), 0.0)
 
 
 func test_agents_stand_on_the_ground() -> void:

@@ -5,6 +5,7 @@ extends Resource
 
 ## Bind-pose surface without skin; UV.x is the bone (skin bind) index, the weight is 1.
 @export var mesh: Mesh
+@export var crowd_mesh: Mesh
 ## FORMAT_RGBAF. Three texels per bone hold the rows of its 3 × 4 skinning matrix; one row of
 ## texels per frame, the clips one after another.
 @export var bones: ImageTexture
