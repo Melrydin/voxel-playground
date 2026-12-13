@@ -64,6 +64,7 @@ Look and performance checks without a person at the mouse (not headless):
 <GODOT> --path <PROJ> -- --screenshot=/abs/path.png [--target=22,45] [--yaw=20] [--pitch=-60] [--distance=30]
 <GODOT> --path <PROJ> -- --fps-report=8 [--spot=<name>] [camera options]   # vsync off
 <GODOT> --path <PROJ> -- --agents=<sheep>,<villagers>   # overrides the 12 sheep and 2 villagers
+<GODOT> --path <PROJ> -- --season=<value>   # 0 spring, 1 summer (default), 2 autumn, 3 winter
 tools/perf/benchmark.sh [seconds]   # cabin, river, edge, far and crowd (500 + 1000) spots
 ```
 
@@ -75,7 +76,7 @@ and the river runs near x = 22. W/A/S/D drive the camera in screen
 directions and the wheel zooms between 18 and 50 m; the pitch stays between −70° and −50° and
 the target inside 20–80 m.
 
-Voxel assets (cabin, pines, birches, oaks, bushes, factory hall, sheep, sheep pen) are not built at runtime. Their recipes in
+Voxel assets (cabin, pines, birches, oaks and their bare winter twins, bushes, factory hall, sheep, sheep pen) are not built at runtime. Their recipes in
 `assets/recipes/` run once through the build tool, which writes `assets/voxel/<name>.vxa`
 (loaded by the game), `assets/voxel/lod/<name>.vxa` (half resolution) and
 `assets/gox/<name>.gox` (opens in Goxel, any size). The build tool hollows every asset: the
@@ -100,9 +101,17 @@ Placed assets are MultiMeshes per asset and 240-voxel tile (`asset_tile_size`). 
 the full mesh shows and the half-resolution copy casts its shadow; beyond `lod_distance` (70 m,
 in `WorldParams`) the copy replaces both. The cabin keeps its own full shadow
 (`DioramaGenerator.OWN_SHADOW_ASSETS`), because its one-voxel window frames vanish in the copy.
-Vertex colours carry the material colour with face shade and AO, `UV.x` the material's
-variation; `voxel.gdshader` gives each cube its brightness from a hash of its cell. Only then
-can the mesher merge equal faces (same material, same AO at all four corners) into rectangles.
+Vertex colours carry only face shade × AO as grey (white for glowing and water faces), `UV.x`
+the material's variation and `UV.y` its column in the season palette; `voxel.gdshader` gives
+each cube its brightness from a hash of its cell. Only then can the mesher merge equal faces
+(same material, same AO at all four corners) into rectangles. The colours come from the global
+shader texture `voxel_palette` (`SeasonPalette`, 256 × 4, linear; rows spring, summer, autumn,
+winter from `DefaultPalette.SEASONS`), set by `DioramaGenerator.apply_palette`; the shaders
+blend two rows by the global `season`, and `snow_cover` whitens a share of the upward faces.
+A loaded `.vxa` keeps its file-local ids, so its palette's `color_ids` name the world column.
+`SeasonClock` in `overworld.tscn` (`year_seconds` 0 = frozen) sets both globals from
+`SeasonState` and calls `DioramaGenerator.set_leafless`, which swaps every oak tile in all three
+layers for its `oak_<n>_bare` twin (`SeasonalAssets`); a season change rebuilds nothing.
 Materials marked `liquid` (`water`, `water_deep`) still cull their neighbours, as the water is
 drawn opaque, but go into a third surface `water`, drawn by `voxel/shaders/water.gdshader` with the
 flow map (RG direction, B speed, A foam). Wind is `wind_sway` in `voxel.gdshader` (metres at a
@@ -121,7 +130,8 @@ under `user://voxel_cache_assets/<hash>/`, their half-resolution copies under
 `user://voxel_cache_assets_lod/<hash>/` (`~/.local/share/godot/app_userdata/voxel-playground/`).
 The terrain key covers every parameter, the scripts in `voxel/` and `world/` recursively
 (excluding `mesh_cache.gd`), and the asset key. The asset key covers the `.vxa` files, every
-script under `voxel/`, the voxel size and the palette colours. An uncached build takes about 10 s for the diorama and
+script under `voxel/`, the voxel size and the palette's names, variations and colour columns
+(colours are looked up in the shader, so editing one needs no rebuild). An uncached build takes about 10 s for the diorama and
 about 25 s for the overworld. Opening the project in
 the editor also builds (the generator is `@tool`); every script it calls must be `@tool` too,
 or it silently builds nothing.
