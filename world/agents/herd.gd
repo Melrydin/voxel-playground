@@ -17,6 +17,8 @@ var tiers := PackedByteArray()
 var waits := PackedFloat32Array()
 ## Seconds not yet simulated: mid and far agents collect them until they are stepped.
 var pending := PackedFloat32Array()
+## What an agent does besides walking; villagers play VillagerCrowd.ACTION_WORK at a stop.
+var actions := PackedByteArray()
 ## Where the herd may roam, in metres; an empty rect means the whole map.
 var home := Rect2()
 var walk_speed := 0.5
@@ -35,6 +37,7 @@ func add(position: Vector2, heading: float) -> int:
 	tiers.append(0)
 	waits.append(0.0)
 	pending.append(0.0)
+	actions.append(0)
 	return positions.size() - 1
 
 

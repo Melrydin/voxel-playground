@@ -1,0 +1,13 @@
+class_name BakedVillager
+extends Resource
+## One villager body baked for villager.gdshader: the mesh in bind pose with each vertex's
+## bone in UV.x, and every animation frame's bone matrices in a float texture.
+
+## Bind-pose surface without skin; UV.x is the bone (skin bind) index, the weight is 1.
+@export var mesh: Mesh
+## FORMAT_RGBAF. Three texels per bone hold the rows of its 3 × 4 skinning matrix; one row of
+## texels per frame, the clips one after another.
+@export var bones: ImageTexture
+## Clip name to Vector3i(first row, frame count, loops ? 1 : 0).
+@export var clips: Dictionary = {}
+@export var fps: int = 30
