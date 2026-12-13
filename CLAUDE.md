@@ -8,7 +8,9 @@ under a WASD camera. Light, colours and models follow the summer references `ref
 `ref8_nah.png`: a procedural terrain with placed voxel assets (log cabin with hipped roof, pines,
 birches, round oaks, bushes). The earlier diorama after `ref1_insel.png` has no scene any more;
 its world (`DioramaParams`, `DioramaBlueprint`) stays in `world/`, covered by the generator tests.
-A log workshop with a double gate stands to the left of the cabin in the overworld.
+A log workshop with a double gate stands to the left of the cabin in the overworld, a fenced
+sheep pen with twelve sheep to its right, and a man and a woman walk round the cabin and down
+the path.
 Whether and how any of this flows into Dungeon-Factory is decided later. Solo project.
 
 Conventions and workflow are taken over from Dungeon-Factory
@@ -28,9 +30,11 @@ Only what applies here is repeated below; Dungeon-Factory's architecture rules (
 
 Top-level folders are domains. `voxel/` groups scripts into `data/`, `formats/`, `materials/`,
 `meshing/` and `shaders/`. `world/` keeps shared terrain and caching in `generation/`,
-asset loading and placement in `assets/`, and settings and layout in `overworld/` and
-`diorama/`. The top-level `assets/` holds the recipes, the built `voxel/*.vxa`,
-their half-resolution copies `voxel/lod/*.vxa` and the Goxel exports `gox/*.gox`.
+asset loading and placement in `assets/`, settings and layout in `overworld/` and
+`diorama/`, and animals and villagers in `agents/`. The top-level `assets/` holds the recipes, the built `voxel/*.vxa`,
+their half-resolution copies `voxel/lod/*.vxa` and the Goxel exports `gox/*.gox`;
+`characters/` holds the rigged villagers (`*.glb`, from `blender/characters/`) and their
+baked copies `characters/baked/*.res`.
 `scenes/` holds `overworld/` (the start scene), `asset_preview/` and `shared/` for lighting,
 camera, command-line options and `world_view.gd`, the overworld's view script.
 `core/` contains `Log`. `tests/` groups tests by domain, `tools/` contains project utilities,
@@ -59,18 +63,19 @@ Look and performance checks without a person at the mouse (not headless):
 ```bash
 <GODOT> --path <PROJ> -- --screenshot=/abs/path.png [--target=22,45] [--yaw=20] [--pitch=-60] [--distance=30]
 <GODOT> --path <PROJ> -- --fps-report=8 [--spot=<name>] [camera options]   # vsync off
-tools/perf/benchmark.sh [seconds]   # cabin, river, edge and far spots after one warm-up run
+<GODOT> --path <PROJ> -- --agents=<sheep>,<villagers>   # overrides the 12 sheep and 2 villagers
+tools/perf/benchmark.sh [seconds]   # cabin, river, edge, far and crowd (500 + 1000) spots
 ```
 
 The perf line holds average, minimum and 1 % low FPS, draw calls, objects, primitives, video
-and static memory. The benchmark script exits non-zero when a spot logs no perf line.
+and static memory, and `sim`, the agents' step time in milliseconds. The benchmark script exits non-zero when a spot logs no perf line.
 
 `--target=<x>,<z>` puts the camera's target at that ground spot in metres: the cabin is at 50,50
 and the river runs near x = 22. W/A/S/D drive the camera in screen
 directions and the wheel zooms between 18 and 50 m; the pitch stays between −70° and −50° and
 the target inside 20–80 m.
 
-Voxel assets (cabin, pines, birches, oaks, bushes, factory hall) are not built at runtime. Their recipes in
+Voxel assets (cabin, pines, birches, oaks, bushes, factory hall, sheep, sheep pen) are not built at runtime. Their recipes in
 `assets/recipes/` run once through the build tool, which writes `assets/voxel/<name>.vxa`
 (loaded by the game), `assets/voxel/lod/<name>.vxa` (half resolution) and
 `assets/gox/<name>.gox` (opens in Goxel, any size). The build tool hollows every asset: the
@@ -120,6 +125,27 @@ script under `voxel/`, the voxel size and the palette colours. An uncached build
 about 25 s for the overworld. Opening the project in
 the editor also builds (the generator is `@tool`); every script it calls must be `@tool` too,
 or it silently builds nothing.
+
+Agents (`world/agents/`) never touch the scene tree per agent. A `Herd` keeps one species in
+packed arrays; `AgentSimulation` steps it with `SpatialHash` separation, and `WalkMap`
+(0.5 m cells, built from the blueprint and the placements) keeps it out of the river, the
+buildings, tree trunks and the pen's fence. Sheep roam the pen's inside (`Herd.home`).
+`AgentTiers` steps agents within 30 m of the camera's focus every physics frame, those
+within 60 m every 15th, and parks the rest. Far villagers stand at their `NpcSchedule` stop.
+Near ones walk the stops with `AStarGrid2D` (`NpcWalker`, `NpcDriver`) and work a few seconds
+at each. `AgentDirector` in `overworld.tscn` owns them all; `world_view.gd` starts it after
+the generator and feeds it the camera target. Agent scripts stay out of the terrain cache
+key. Each species is drawn as one MultiMesh, allocated once; only `visible_instance_count`
+moves. Sheep use `HerdView` with `voxel/shaders/creature.gdshader`. It swings every vertex
+below `SheepRecipe.LEG_TOP` by the gait phase in `INSTANCE_CUSTOM`, and shares the cell hash
+with `voxel.gdshader` through `voxel_common.gdshaderinc`. Villagers use `VillagerCrowd` with
+`villager.gdshader`, which poses each vertex from a baked bone texture: the vertex's bone in
+`UV.x`, one row of 3 × 4 matrices per frame. After changing a villager `.glb`, bake again and
+commit the `.res` files:
+
+```bash
+<GODOT> --headless --path <PROJ> -s tools/assets/bake_villagers.gd
+```
 
 `docs/screenshots/` holds the accepted look; compare against it and `docs/references/`.
 
