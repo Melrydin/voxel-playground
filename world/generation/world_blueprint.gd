@@ -16,6 +16,13 @@ func build_terrain(
 	pass
 
 
+## Only the columns inside area, for worlds that can build a part alone; the others build
+## everything.
+func build_terrain_region(grid: VoxelGrid, palette: VoxelPalette, _area: Rect2i) -> void:
+	var no_placements: Array[AssetPlacement] = []
+	build_terrain(grid, palette, no_placements)
+
+
 ## Flow of the world's water for the water shader; null when the world has none.
 func flow_map() -> Image:
 	return null

@@ -50,3 +50,26 @@ func test_generator_builds_what_the_blueprint_builds() -> void:
 
 func test_cache_key_differs_between_world_types() -> void:
 	assert_ne(SlabParams.new().cache_key(), DioramaParams.new().cache_key())
+
+
+## Worlds that cannot build a part alone (the diorama) still build everything when asked for
+## a region; the overworld builds only the region.
+func test_region_build_falls_back_to_full_build() -> void:
+	var grid := VoxelGrid.new()
+	SlabBlueprint.new().build_terrain_region(grid, DefaultPalette.build(), Rect2i(0, 0, 8, 8))
+	assert_eq(grid.voxel_count(), 64 * 64)
+
+
+func test_overworld_region_build_stays_in_area() -> void:
+	var params := OverworldParams.new()
+	params.map_size = 128
+	params.forest_band = 20
+	params.river_width = 12
+	params.river_meander = 6
+	var grid := VoxelGrid.new()
+	params.create_blueprint().build_terrain_region(
+		grid, DefaultPalette.build(), Rect2i(64, 64, 16, 16)
+	)
+	var bounds := grid.bounds()
+	assert_eq(Vector2(bounds.position.x, bounds.position.z), Vector2(64, 64))
+	assert_eq(Vector2(bounds.size.x, bounds.size.z), Vector2(16, 16))

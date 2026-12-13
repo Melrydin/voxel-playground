@@ -26,5 +26,9 @@ func build_terrain(
 	OverworldTerrain.build(grid, palette, params, layout)
 
 
+func build_terrain_region(grid: VoxelGrid, palette: VoxelPalette, area: Rect2i) -> void:
+	OverworldTerrain.build_region(grid, palette, params, layout, area)
+
+
 func flow_map() -> Image:
 	return FlowMap.build(layout, params)

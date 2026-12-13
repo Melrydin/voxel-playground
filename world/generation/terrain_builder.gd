@@ -12,6 +12,14 @@ const FERN_DENSITY := 0.06
 const NEEDLE_SPOT_RADIUS := 12
 ## Between these forest strengths meadow and forest floor mix, so the edge is not a line.
 const EDGE_BAND := Vector2(0.3, 0.5)
+## WorldHash salts, one per random decision, so the decisions never correlate.
+const SALT_PATH_STONE := 1
+const SALT_EDGE := 2
+const SALT_FERN := 3
+const SALT_FERN_HEIGHT := 4
+const SALT_PLANT := 5
+const SALT_FLOWER := 6
+const SALT_TUFT := 7
 const FLOWERS: Array[StringName] = [
 	&"flower_white", &"flower_yellow", &"flower_red", &"flower_purple"
 ]
@@ -22,7 +30,6 @@ class TerrainContext:
 	var params: WorldParams
 	var layout: WorldLayout
 	var path_rect: Rect2i
-	var rng := RandomNumberGenerator.new()
 	var patches := FastNoiseLite.new()
 	var speckle := FastNoiseLite.new()
 	var fray := FastNoiseLite.new()
@@ -55,13 +62,17 @@ static func make_context(
 	context.grid = grid
 	context.params = params
 	context.path_rect = path_rect
-	context.rng.seed = params.world_seed
 	_configure_noise(context.patches, params.world_seed, 0.004)
 	_configure_noise(context.speckle, params.world_seed + 1, 0.06)
 	_configure_noise(context.fray, params.world_seed + 2, 0.05)
 	for material in palette.materials:
 		context.ids[material.name] = palette.id_of(material.name)
 	return context
+
+
+## The column's random number in [0, 1) for one decision.
+static func roll(context: TerrainContext, x: int, z: int, salt: int) -> float:
+	return WorldHash.unit(context.params.world_seed, x, z, salt)
 
 
 static func _configure_noise(noise: FastNoiseLite, noise_seed: int, frequency: float) -> void:
@@ -73,14 +84,14 @@ static func _configure_noise(noise: FastNoiseLite, noise_seed: int, frequency: f
 static func _build_column(context: TerrainContext, x: int, z: int) -> void:
 	var top := context.params.ground_y - 1
 	if _is_on_path(context, x, z):
-		var stone := context.rng.randf() < 0.15
+		var stone := roll(context, x, z, SALT_PATH_STONE) < 0.15
 		var path_id := context.ids[&"path_stone"] if stone else context.ids[&"path"]
 		context.grid.set_voxel(Vector3i(x, top, z), path_id)
 		context.grid.set_voxel(Vector3i(x, top - 1, z), context.ids[&"path"])
 		return
 	var strength := context.layout.forest_strength(x, z)
 	var edge_mix := inverse_lerp(EDGE_BAND.x, EDGE_BAND.y, strength)
-	if context.rng.randf() < edge_mix:
+	if roll(context, x, z, SALT_EDGE) < edge_mix:
 		build_forest_column(context, x, z)
 	else:
 		build_meadow_column(context, x, z)
@@ -106,8 +117,10 @@ static func build_forest_column(context: TerrainContext, x: int, z: int) -> void
 		id = context.ids[&"forest_floor_dark"]
 	context.grid.set_voxel(Vector3i(x, top, z), id)
 	context.grid.set_voxel(Vector3i(x, top - 1, z), context.ids[&"forest_floor_dark"])
-	if value > 0.15 and context.rng.randf() < FERN_DENSITY:
-		var height := context.rng.randi_range(FERN_HEIGHT.x, FERN_HEIGHT.y)
+	if value > 0.15 and roll(context, x, z, SALT_FERN) < FERN_DENSITY:
+		var height := WorldHash.range_int(
+			context.params.world_seed, x, z, SALT_FERN_HEIGHT, FERN_HEIGHT.x, FERN_HEIGHT.y
+		)
 		var base := Vector3i(x, top + 1, z)
 		context.grid.fill_box(base, base + Vector3i(0, height - 1, 0), context.ids[&"undergrowth"])
 
@@ -131,14 +144,19 @@ static func _meadow_id(context: TerrainContext, x: int, z: int) -> int:
 
 
 static func _maybe_add_plant(context: TerrainContext, base: Vector3i) -> void:
-	var roll := context.rng.randf()
+	var chance := roll(context, base.x, base.z, SALT_PLANT)
 	var params := context.params
-	if roll < params.flower_density:
+	if chance < params.flower_density:
 		context.grid.fill_box(base, base + Vector3i(0, 1, 0), context.ids[&"grass_tuft"])
-		var flower: StringName = FLOWERS[context.rng.randi_range(0, FLOWERS.size() - 1)]
+		var pick := WorldHash.range_int(
+			params.world_seed, base.x, base.z, SALT_FLOWER, 0, FLOWERS.size() - 1
+		)
+		var flower: StringName = FLOWERS[pick]
 		context.grid.set_voxel(base + Vector3i(0, 2, 0), context.ids[flower])
-	elif roll < params.flower_density + params.grass_tuft_density:
-		var height := context.rng.randi_range(1, TUFT_MAX_HEIGHT)
+	elif chance < params.flower_density + params.grass_tuft_density:
+		var height := WorldHash.range_int(
+			params.world_seed, base.x, base.z, SALT_TUFT, 1, TUFT_MAX_HEIGHT
+		)
 		context.grid.fill_box(base, base + Vector3i(0, height - 1, 0), context.ids[&"grass_tuft"])
 
 

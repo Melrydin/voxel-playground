@@ -127,3 +127,39 @@ func test_deterministic_per_seed() -> void:
 	var again := _build(params)
 	for key in grid.chunk_keys():
 		assert_eq(again.get_chunk(key), grid.get_chunk(key), str(key))
+
+
+static func _build_region(world: OverworldParams, area: Rect2i) -> VoxelGrid:
+	var built := VoxelGrid.new()
+	OverworldTerrain.build_region(
+		built, DefaultPalette.build(), world, OverworldLayout.new(world), area
+	)
+	return built
+
+
+func _assert_region_matches(area: Rect2i) -> void:
+	var region := _build_region(params, area)
+	var mismatches := 0
+	var outside := 0
+	for z in range(area.position.y - 2, area.end.y + 2):
+		for x in range(area.position.x - 2, area.end.x + 2):
+			for y in range(0, params.ground_y + 8):
+				var position := Vector3i(x, y, z)
+				if area.has_point(Vector2i(x, z)):
+					mismatches += int(region.get_voxel(position) != grid.get_voxel(position))
+				else:
+					outside += int(region.get_voxel(position) != 0)
+	assert_eq(mismatches, 0, "voxels inside %s differ from the full build" % area)
+	assert_eq(outside, 0, "nothing is written outside %s" % area)
+
+
+## Streaming builds regions alone; cutting through a puddle or a boulder must still give
+## exactly the voxels a full build puts there.
+func test_region_through_puddle_matches_full_build() -> void:
+	var centre := layout.puddle_centres()[0]
+	_assert_region_matches(Rect2i(centre - Vector2i(30, 30), Vector2i(60, 60)))
+
+
+func test_region_through_stone_matches_full_build() -> void:
+	var stone := layout.river_stones()[0]
+	_assert_region_matches(Rect2i(stone - Vector2i(40, 40), Vector2i(40, 80)))
