@@ -6,6 +6,8 @@ extends Resource
 @export var name: StringName
 ## sRGB base colour.
 @export var color: Color = Color.WHITE
+## Empty, or four sRGB colours: spring, summer, autumn, winter. Empty means summer all year.
+@export var season_colors: PackedColorArray = PackedColorArray()
 ## Maximum relative brightness deviation per voxel (0..1).
 @export_range(0.0, 1.0) var variation: float = 0.08
 @export var emissive: bool = false

@@ -92,6 +92,29 @@ const ENTRIES: Array = [
 	[&"hoof", "2a2420", 0.05, 0.0],
 ]
 
+# name -> [spring, autumn, winter] sRGB hex; summer is the entry's own colour.
+const SEASONS: Dictionary[StringName, Array] = {
+	&"oak_leaves": ["5a9a34", "b5642a", "5d5a3a"],
+	&"oak_leaves_light": ["86bf48", "d08a32", "77704a"],
+	&"oak_leaves_dark": ["3f7a2a", "8a3e22", "46442e"],
+	&"leaves": ["5a9a3c", "b07a2c", "5c5a3c"],
+	&"leaves_dark": ["3f7a30", "8a5022", "45452e"],
+	&"bush_leaves_dark": ["2c5428", "5a3020", "34342a"],
+	&"bush_leaves": ["4a7a30", "8a5a26", "4a4a34"],
+	&"bush_leaves_light": ["62903a", "a8782e", "5e5a3e"],
+	&"birch_leaves": ["7ec048", "e0b040", "7a7450"],
+	&"birch_leaves_light": ["a6d660", "f0cc58", "8e8660"],
+	&"birch_leaves_dark": ["5a9a36", "c08a2a", "5e5a3e"],
+	&"meadow_light": ["9cc450", "b8a050", "9a9070"],
+	&"meadow_mid": ["84b044", "9c8a44", "857c60"],
+	&"meadow_dark": ["6c9a38", "806e38", "6c6650"],
+	&"grass_tuft": ["5e9a34", "8a6e30", "6a6248"],
+	&"pine": ["2f5a3c", "2f5a3c", "284e34"],
+	&"pine_green": ["4f7f5a", "4f7f5a", "44704e"],
+	&"pine_green_dark": ["3a6145", "3a6145", "32553c"],
+	&"pine_green_light": ["6d9a6f", "6d9a6f", "5e8862"],
+}
+
 
 static func build() -> VoxelPalette:
 	var palette := VoxelPalette.new()
@@ -109,4 +132,9 @@ static func _make_definition(entry: Array) -> VoxelMaterialDef:
 	definition.emissive = entry[3] > 0.0
 	definition.hidden = entry.size() > 4 and entry[4]
 	definition.liquid = entry.size() > 5 and entry[5]
+	if SEASONS.has(definition.name):
+		var seasons: Array = SEASONS[definition.name]
+		definition.season_colors = PackedColorArray(
+			[Color(seasons[0]), definition.color, Color(seasons[1]), Color(seasons[2])]
+		)
 	return definition
