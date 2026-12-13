@@ -219,6 +219,12 @@ func test_code_sources_cover_all_voxel_and_world_scripts() -> void:
 				assert_has(sources, folder.path_join(file))
 
 
+## Agents walk on the terrain but never shape it; their edits must not cost a 25 s rebuild.
+func test_code_sources_skip_agent_scripts() -> void:
+	for source in DioramaGenerator.code_sources():
+		assert_false(source.begins_with("res://world/agents/"), source)
+
+
 ## Each world keeps its own cache root: MeshCache keeps only the newest key per root, so a
 ## shared root would rebuild the overworld (minutes) after every look at the diorama.
 func test_two_worlds_keep_their_own_terrain_cache() -> void:

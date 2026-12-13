@@ -18,6 +18,8 @@ const CABIN_DOOR_OFFSET := Vector3i(-12, 0, 35)
 ## the key on their own.
 const CODE_FOLDERS: Array[String] = ["res://voxel", "res://world"]
 const CODE_EXCLUDED: Array[String] = ["mesh_cache.gd"]
+## Agents walk on the terrain but never shape it.
+const CODE_EXCLUDED_FOLDERS: Array[String] = ["res://world/agents/"]
 ## Each terrain region mesh carries its voxel count, so a cached start still knows it.
 const VOXEL_COUNT_META := &"voxel_count"
 const SHADOWS_ONLY := GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
@@ -100,9 +102,13 @@ static func code_sources() -> PackedStringArray:
 	var paths := PackedStringArray()
 	for folder in CODE_FOLDERS:
 		for path in MeshCache.collect_scripts(folder):
-			if not CODE_EXCLUDED.has(path.get_file()):
+			if not CODE_EXCLUDED.has(path.get_file()) and not _in_excluded_folder(path):
 				paths.append(path)
 	return paths
+
+
+static func _in_excluded_folder(path: String) -> bool:
+	return CODE_EXCLUDED_FOLDERS.any(func(folder: String) -> bool: return path.begins_with(folder))
 
 
 ## The asset key belongs in it too: asset sizes move the placements, and those shape the
