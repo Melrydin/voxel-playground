@@ -34,6 +34,11 @@ func build_terrain_region(grid: VoxelGrid, palette: VoxelPalette, _area: Rect2i)
 	build_terrain(grid, palette, no_placements)
 
 
+## Whether agents may stand on the ground column at (x, z) in voxels; water is not ground.
+func is_walkable_ground(_x: int, _z: int) -> bool:
+	return true
+
+
 ## Flow of the world's water for the water shader; null when the world has none.
 func flow_map() -> Image:
 	return null

@@ -13,8 +13,13 @@ var speeds := PackedFloat32Array()
 var phases := PackedFloat32Array()
 var goals := PackedVector2Array()
 var tiers := PackedByteArray()
+## Seconds the agent still stands, grazing or looking around, before it walks on.
+var waits := PackedFloat32Array()
+## Seconds not yet simulated: mid and far agents collect them until they are stepped.
+var pending := PackedFloat32Array()
 ## Where the herd may roam, in metres; an empty rect means the whole map.
 var home := Rect2()
+var walk_speed := 0.5
 
 
 func _init(species_name: StringName) -> void:
@@ -28,6 +33,8 @@ func add(position: Vector2, heading: float) -> int:
 	phases.append(0.0)
 	goals.append(position)
 	tiers.append(0)
+	waits.append(0.0)
+	pending.append(0.0)
 	return positions.size() - 1
 
 

@@ -9,7 +9,9 @@ func test_add_grows_all_arrays_together() -> void:
 	var second := herd.add(Vector2(3, 4), 1.0)
 	assert_eq([first, second], [0, 1])
 	assert_eq(herd.size(), 2)
-	for values: Variant in [herd.headings, herd.speeds, herd.phases, herd.goals, herd.tiers]:
+	for values: Variant in [
+		herd.headings, herd.speeds, herd.phases, herd.goals, herd.tiers, herd.waits, herd.pending
+	]:
 		assert_eq(values.size(), 2)
 	assert_eq(herd.positions[1], Vector2(3, 4))
 	assert_eq(herd.goals[1], Vector2(3, 4))

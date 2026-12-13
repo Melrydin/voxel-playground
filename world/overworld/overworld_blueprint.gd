@@ -37,5 +37,9 @@ func build_terrain_region(grid: VoxelGrid, palette: VoxelPalette, area: Rect2i) 
 	OverworldTerrain.build_region(grid, palette, params, layout, area)
 
 
+func is_walkable_ground(x: int, z: int) -> bool:
+	return not layout.is_river(x, z)
+
+
 func flow_map() -> Image:
 	return FlowMap.build(layout, params)
