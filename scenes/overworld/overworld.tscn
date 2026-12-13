@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" path="res://scenes/overworld/overworld_lighting.tscn" id="4_light"]
 [ext_resource type="Script" path="res://world/overworld/overworld_params.gd" id="5_params"]
 [ext_resource type="Script" path="res://world/agents/agent_director.gd" id="6_agents"]
+[ext_resource type="Script" path="res://scenes/overworld/season_clock.gd" id="7_season"]
 
 [sub_resource type="Resource" id="Resource_overworld"]
 script = ExtResource("5_params")
@@ -28,6 +29,10 @@ params = SubResource("Resource_overworld")
 
 [node name="AgentDirector" type="Node3D" parent="."]
 script = ExtResource("6_agents")
+
+[node name="SeasonClock" type="Node" parent="." node_paths=PackedStringArray("generator")]
+script = ExtResource("7_season")
+generator = NodePath("../DioramaGenerator")
 
 [node name="Camera" type="Camera3D" parent="."]
 script = ExtResource("3_cam")

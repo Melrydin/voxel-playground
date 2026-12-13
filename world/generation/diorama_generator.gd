@@ -30,6 +30,8 @@ const SHADOW_ON := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 const OWN_SHADOW_ASSETS: Array[StringName] = [&"cabin"]
 ## Assets that keep still in the wind.
 const STILL_ASSETS: Array[StringName] = [&"cabin", &"factory_hall", &"workshop", &"sheep_pen"]
+## Leafless twins swapped in for winter by set_leafless.
+const SEASONAL_VARIANTS := SeasonalAssets.VARIANTS
 ## Metres of hysteresis at lod_distance, so a tile on the line does not flip every frame.
 const LOD_RANGE_MARGIN := 1.0
 
@@ -50,6 +52,7 @@ var _lod_emissive_material: ShaderMaterial
 var _sway_opaque_material: ShaderMaterial
 var _sway_emissive_material: ShaderMaterial
 var _water_material: ShaderMaterial
+var _seasonal := SeasonalAssets.new()
 
 
 ## The three node layers of asset instances: full meshes near the camera, the copies that cast
@@ -90,7 +93,7 @@ func generate(force: bool = false) -> void:
 	_water_material = make_water_material(plan.blueprint.flow_map(), params)
 	_spawn_chunks(meshes)
 	stats.asset_triangles = _spawn_assets(plan)
-	_count_into(stats, meshes, plan)
+	GenerationStats.count_into(stats, meshes, plan)
 	stats.seconds = (Time.get_ticks_msec() - start) / 1000.0
 	Log.info("diorama ready: %s" % stats, "Generator")
 	last_stats = stats
@@ -329,12 +332,12 @@ func _surface_material(surface_name: String) -> ShaderMaterial:
 
 
 ## One MultiMesh per asset and tile, holding every placement of that asset in the tile;
-## assets without a placement are not meshed. Near the
-## camera the half-resolution copies cast the shadows; beyond lod_distance they replace the
+## assets without a placement are not meshed, except the leafless twins of placed trees. Near
+## the camera the half-resolution copies cast the shadows; beyond lod_distance they replace the
 ## full meshes. Returns the triangles drawn by all full instances together.
 func _spawn_assets(plan: WorldPlan) -> int:
 	var tiles := _transforms_by_tile(plan.placements)
-	var placed := _only_placed(plan.assets, tiles)
+	var placed := SeasonalAssets.with_variants(_only_placed(plan.assets, tiles), plan.assets)
 	var lod_folder := asset_folder.path_join(AssetLibrary.LOD_SUBFOLDER)
 	var lod_assets := _lod_assets(plan, tiles, lod_folder)
 	var meshes := AssetLibrary.load_meshes(
@@ -359,25 +362,50 @@ func _spawn_assets(plan: WorldPlan) -> int:
 		make_material(0.0, params.voxel_size * 2.0),
 		make_material(WINDOW_EMISSION, params.voxel_size * 2.0)
 	)
+	_seasonal.remember(meshes, lod_meshes)
 	var layers := _asset_layers()
+	var triangles := _spawn_tiles(layers, tiles, meshes, lod_meshes)
+	_seasonal.apply(layers.near, layers.shadows, layers.far)
+	return triangles
+
+
+## Returns the triangles drawn by all full instances together.
+func _spawn_tiles(
+	layers: AssetLayers,
+	tiles: Dictionary[StringName, Dictionary],
+	meshes: Dictionary[StringName, ArrayMesh],
+	lod_meshes: Dictionary[StringName, ArrayMesh]
+) -> int:
 	var triangles := 0
 	for asset_name in meshes:
-		for tile: Vector2i in tiles[asset_name]:
+		for tile: Vector2i in tiles.get(asset_name, {}):
 			var label := "%s_%d_%d" % [asset_name, tile.x, tile.y]
 			var placed_here: Array = tiles[asset_name][tile]
 			var near := _multimesh_instance(meshes[asset_name], placed_here, label)
 			near.set_meta(&"tile", tile)
+			near.set_meta(SeasonalAssets.ASSET_META, asset_name)
 			layers.near.add_child(near)
 			_add_lod(layers, near, lod_meshes.get(asset_name), placed_here)
-			triangles += _count_triangles({Vector3i.ZERO: meshes[asset_name]}) * placed_here.size()
+			triangles += (
+				GenerationStats.count_triangles({Vector3i.ZERO: meshes[asset_name]})
+				* placed_here.size()
+			)
 	return triangles
+
+
+## Swaps every tree tile in all three layers for its leafless twin, or back; no rebuild.
+func set_leafless(leafless: bool) -> void:
+	_seasonal.leafless = leafless
+	if has_node("Assets"):
+		_seasonal.apply($Assets, $AssetShadows, $AssetsFar)
 
 
 ## The half-resolution copies of the placed assets, without those that cast their own shadow.
 static func _lod_assets(
 	plan: WorldPlan, tiles: Dictionary[StringName, Dictionary], lod_folder: String
 ) -> Dictionary[StringName, VoxelAsset]:
-	var lod_assets := _only_placed(AssetLibrary.load_folder(lod_folder, plan.palette), tiles)
+	var available := AssetLibrary.load_folder(lod_folder, plan.palette)
+	var lod_assets := SeasonalAssets.with_variants(_only_placed(available, tiles), available)
 	for asset_name in OWN_SHADOW_ASSETS:
 		lod_assets.erase(asset_name)
 	return lod_assets
@@ -408,6 +436,8 @@ func _add_lod(
 		return
 	var shadow := _multimesh_instance(lod_mesh, placed, near.name)
 	var far := _multimesh_instance(lod_mesh, placed, near.name)
+	shadow.set_meta(SeasonalAssets.ASSET_META, near.get_meta(SeasonalAssets.ASSET_META))
+	far.set_meta(SeasonalAssets.ASSET_META, near.get_meta(SeasonalAssets.ASSET_META))
 	near.cast_shadow = NO_SHADOW
 	shadow.cast_shadow = SHADOWS_ONLY
 	far.cast_shadow = SHADOW_ON
@@ -457,40 +487,3 @@ static func _multimesh_instance(
 	instance.name = instance_name
 	instance.multimesh = multimesh
 	return instance
-
-
-static func _count_into(
-	stats: Dictionary, meshes: Dictionary[Vector3i, ArrayMesh], plan: WorldPlan
-) -> void:
-	stats.voxels = _count_chunk_voxels(meshes)
-	stats.asset_voxels = _count_asset_voxels(plan)
-	stats.cubes = stats.voxels + stats.asset_voxels
-	stats.terrain_meshes = meshes.size()
-	stats.placements = plan.placements.size()
-	stats.triangles = _count_triangles(meshes)
-
-
-static func _count_chunk_voxels(meshes: Dictionary[Vector3i, ArrayMesh]) -> int:
-	var total := 0
-	for mesh: ArrayMesh in meshes.values():
-		total += mesh.get_meta(VOXEL_COUNT_META, 0)
-	return total
-
-
-static func _count_asset_voxels(plan: WorldPlan) -> int:
-	var per_asset: Dictionary[StringName, int] = {}
-	var total := 0
-	for placement in plan.placements:
-		if not per_asset.has(placement.asset):
-			var asset := plan.assets[placement.asset]
-			per_asset[placement.asset] = asset.grid.drawn_voxel_count(asset.palette)
-		total += per_asset[placement.asset]
-	return total
-
-
-static func _count_triangles(meshes: Dictionary[Vector3i, ArrayMesh]) -> int:
-	var total := 0
-	for mesh: ArrayMesh in meshes.values():
-		for surface in mesh.get_surface_count():
-			total += mesh.surface_get_array_index_len(surface) / 3
-	return total

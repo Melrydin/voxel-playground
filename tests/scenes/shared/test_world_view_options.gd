@@ -30,3 +30,10 @@ func test_time_of_day_option() -> void:
 	assert_eq(WorldView.time_of_day({"time": "23"}), 23.0)
 	assert_eq(WorldView.time_of_day({"time": "x"}), -1.0)
 	assert_eq(WorldView.time_of_day({}), -1.0)
+
+
+## Season screenshots need a fixed season; without --season the clock keeps its own.
+func test_season_option() -> void:
+	assert_eq(WorldView.season_of({"season": "3.1"}), 3.1)
+	assert_eq(WorldView.season_of({"season": "winter"}), -1.0)
+	assert_eq(WorldView.season_of({}), -1.0)

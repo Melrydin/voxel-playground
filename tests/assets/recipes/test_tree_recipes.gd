@@ -204,3 +204,27 @@ func test_hidden_filler_never_touches_air() -> void:
 					if grid.get_voxel(position + step) == 0:
 						exposed += 1
 		assert_eq(exposed, 0, str(asset_name))
+
+
+## In winter the generator swaps each oak for its bare twin; any difference in the wood would
+## make the trunk jump at the swap.
+func test_bare_oak_has_no_leaves_and_same_trunk() -> void:
+	var leaves: Array[int] = []
+	for shade in TreeRecipes.OAK_LEAF_SHADES:
+		leaves.append(palette.id_of(shade))
+	for index in AssetCatalog.OAK_HEIGHTS.size():
+		var full := built[StringName("oak_%d" % (index + 1))].grid
+		var bare := built[StringName("oak_%d_bare" % (index + 1))].grid
+		var wood := 0
+		for key in full.chunk_keys():
+			var full_chunk := full.get_chunk(key)
+			var bare_chunk := bare.get_chunk(key)
+			for voxel in full_chunk.size():
+				var expected := 0 if full_chunk[voxel] in leaves else full_chunk[voxel]
+				var actual := 0 if bare_chunk.is_empty() else bare_chunk[voxel]
+				if actual != expected:
+					fail_test("oak_%d_bare differs in chunk %s" % [index + 1, key])
+					return
+				wood += int(expected != 0)
+		assert_eq(bare.voxel_count(), wood, "oak_%d_bare has nothing extra" % (index + 1))
+		assert_gt(wood, 100)

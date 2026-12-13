@@ -342,3 +342,35 @@ func test_diorama_has_no_wind() -> void:
 		var material := child.multimesh.mesh.surface_get_material(0) as ShaderMaterial
 		var sway: Variant = material.get_shader_parameter(&"wind_sway")
 		assert_true(sway == null or is_zero_approx(float(sway)), child.name)
+
+
+func _tile_meshes(generator: DioramaGenerator) -> Dictionary[String, Mesh]:
+	var meshes: Dictionary[String, Mesh] = {}
+	for layer in ["Assets", "AssetShadows", "AssetsFar"]:
+		for child in generator.get_node(layer).get_children():
+			meshes["%s/%s" % [layer, child.name]] = (child as MultiMeshInstance3D).multimesh.mesh
+	return meshes
+
+
+## Winter must cost one mesh assignment per oak tile, never a rebuild; bushes and pines keep
+## their leaves and needles, and spring brings the very same leafy meshes back.
+func test_set_leafless_swaps_oak_tiles_only() -> void:
+	var generator := _generator(_small(), false)
+	add_child_autofree(generator)
+	var summer := _tile_meshes(generator)
+	generator.set_leafless(true)
+	var winter := _tile_meshes(generator)
+	var oaks := 0
+	for path in summer:
+		if path.get_file().begins_with("oak_"):
+			oaks += 1
+			assert_ne(winter[path], summer[path], path)
+			var leafy: int = summer[path].surface_get_array_len(0)
+			assert_lt(winter[path].surface_get_array_len(0), leafy, path + " is bare")
+		else:
+			assert_same(winter[path], summer[path], path)
+	assert_gt(oaks, 2, "the small diorama places oaks in all three layers")
+	generator.set_leafless(false)
+	var spring := _tile_meshes(generator)
+	for path in summer:
+		assert_same(spring[path], summer[path], path)

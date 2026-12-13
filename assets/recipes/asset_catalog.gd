@@ -8,6 +8,8 @@ const PINE_HEIGHTS: Array[int] = [160, 190, 215, 245, 270, 300]
 const BIRCH_HEIGHTS: Array[int] = [150, 180]
 const OAK_HEIGHTS: Array[int] = [70, 85, 100]
 const BUSH_SIZES: Array[float] = [9.0, 12.0, 15.0]
+## A leafless twin of a tree, built from the same seed; the generator swaps it in for winter.
+const BARE_SUFFIX := "_bare"
 
 
 static func names() -> Array[StringName]:
@@ -18,6 +20,8 @@ static func names() -> Array[StringName]:
 		result.append(StringName("birch_%d" % (index + 1)))
 	for index in OAK_HEIGHTS.size():
 		result.append(StringName("oak_%d" % (index + 1)))
+	for index in OAK_HEIGHTS.size():
+		result.append(StringName("oak_%d%s" % [index + 1, BARE_SUFFIX]))
 	for index in BUSH_SIZES.size():
 		result.append(StringName("bush_%d" % (index + 1)))
 	result.append(&"cabin")
@@ -32,16 +36,18 @@ static func build(asset_name: StringName, palette: VoxelPalette) -> VoxelAsset:
 	var single := _build_single(asset_name, palette)
 	if single != null:
 		return _asset(asset_name, palette, single)
-	var family := String(asset_name).rsplit("_", true, 1)
+	var base := String(asset_name).trim_suffix(BARE_SUFFIX)
+	var bare := base != String(asset_name)
+	var family := base.rsplit("_", true, 1)
 	var index := int(family[1]) - 1
-	var trees := TreeRecipes.new(palette, hash(String(asset_name)))
+	var trees := TreeRecipes.new(palette, hash(base))
 	match family[0]:
 		"pine":
 			trees.build_pine(PINE_HEIGHTS[index])
 		"birch":
 			trees.build_birch(BIRCH_HEIGHTS[index])
 		"oak":
-			trees.build_oak(OAK_HEIGHTS[index])
+			trees.build_oak(OAK_HEIGHTS[index], bare)
 		"bush":
 			trees.build_bush(BUSH_SIZES[index])
 		_:

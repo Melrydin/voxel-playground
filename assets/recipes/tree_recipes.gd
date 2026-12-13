@@ -100,7 +100,9 @@ func _birch_mark(y: int) -> void:
 		grid.set_voxel(position, ids[&"birch_mark"])
 
 
-func build_oak(height: int) -> void:
+## A bare oak is the same tree with every leaf removed, so the generator can swap the two in
+## winter without the trunk moving.
+func build_oak(height: int, bare: bool = false) -> void:
 	var heading := rng.randf() * TAU
 	var lean := Vector2.from_angle(heading) * height * rng.randf_range(0.16, 0.19)
 	var fork := _grow_oak_stem(height, lean)
@@ -114,6 +116,23 @@ func build_oak(height: int) -> void:
 	var low := Vector3i(bounds.position)
 	low.y = roundi(height * 0.25)
 	_carve_pockets(low, Vector3i(bounds.end) - Vector3i.ONE, OAK_LEAF_SHADES)
+	if bare:
+		_strip(OAK_LEAF_SHADES)
+
+
+func _strip(shades: Array[StringName]) -> void:
+	var removed: Array[int] = []
+	for shade in shades:
+		removed.append(ids[shade])
+	for key in grid.chunk_keys():
+		var data := grid.get_chunk(key)
+		for index in data.size():
+			if data[index] in removed:
+				data[index] = 0
+		if data.count(0) == data.size():
+			grid.erase_chunk(key)
+		else:
+			grid.set_chunk(key, data)
 
 
 func _grow_oak_stem(height: int, lean: Vector2) -> Vector3:

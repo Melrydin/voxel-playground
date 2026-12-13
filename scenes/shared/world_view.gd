@@ -6,6 +6,7 @@ extends Node3D
 ##      after a warm-up, then quits
 ##   -- --agents=<sheep>,<villagers>   overrides the overworld's agent counts
 ##   -- --time=<hour>   starts the overworld's lighting at that hour (e.g. 23 for night)
+##   -- --season=<value>   0 spring, 1 summer, 2 autumn, 3 winter (fractions blend)
 
 const FPS_WARMUP_SECONDS := 3.0
 const DEFAULT_REPORT_SECONDS := 8.0
@@ -25,6 +26,7 @@ func _ready() -> void:
 	_options = CliOptions.parse(OS.get_cmdline_user_args())
 	_apply_camera_options()
 	_apply_time_of_day()
+	_apply_season()
 	_start_agents()
 	if _options.has("screenshot"):
 		CliOptions.save_screenshot_and_quit.call_deferred(
@@ -63,6 +65,19 @@ func _apply_time_of_day() -> void:
 	var lighting := get_node_or_null("Lighting")
 	if hour >= 0.0 and lighting != null and "time_of_day" in lighting:
 		lighting.set("time_of_day", hour)
+
+
+func _apply_season() -> void:
+	var value := season_of(_options)
+	var clock := get_node_or_null("SeasonClock") as SeasonClock
+	if value >= 0.0 and clock != null:
+		clock.set_season(value)
+
+
+## The season from --season=<value>; -1 when absent or not a number.
+static func season_of(options: Dictionary) -> float:
+	var value := String(options.get("season", ""))
+	return float(value) if value.is_valid_float() else -1.0
 
 
 ## The hour from --time=<hour>; -1 when absent or not a number.
