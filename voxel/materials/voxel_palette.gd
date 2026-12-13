@@ -6,6 +6,9 @@ extends Resource
 const MAX_MATERIALS := 255
 
 @export var materials: Array[VoxelMaterialDef] = []
+## The season palette column each id reads, index 0 included; empty when the ids are the world
+## palette's own. An asset loaded from a file keeps its local ids and fills this.
+@export var color_ids: PackedInt32Array = PackedInt32Array()
 
 var _ids_by_name: Dictionary[StringName, int] = {}
 
@@ -32,6 +35,10 @@ func has(material_name: StringName) -> bool:
 	if _ids_by_name.size() != materials.size():
 		_rebuild_index()
 	return _ids_by_name.has(material_name)
+
+
+func color_id_of(id: int) -> int:
+	return color_ids[id] if id < color_ids.size() else id
 
 
 func get_def(id: int) -> VoxelMaterialDef:

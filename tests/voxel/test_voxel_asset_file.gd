@@ -128,3 +128,17 @@ func test_loaded_bounds_come_from_the_header() -> void:
 
 func test_built_asset_bounds_follow_the_grid() -> void:
 	assert_eq(_sample_asset().bounds(), _sample_asset().grid.bounds())
+
+
+## The shaders look colours up by the world palette's id; a loaded asset keeps file-local ids,
+## so its palette must say which world column each local id reads.
+func test_loaded_palette_maps_local_ids_to_world_columns() -> void:
+	var path := FOLDER.path_join("columns.vxa")
+	VoxelAssetFile.save_file(_sample_asset(), path)
+	var loaded := VoxelAssetFile.load_file(path, palette)
+	assert_not_null(loaded)
+	if loaded == null:
+		return
+	for local_id in range(1, loaded.palette.materials.size() + 1):
+		var material_name := loaded.palette.get_def(local_id).name
+		assert_eq(loaded.palette.color_id_of(local_id), palette.id_of(material_name), material_name)

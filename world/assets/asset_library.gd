@@ -49,8 +49,8 @@ static func load_meshes(
 	return meshes
 
 
-## Covers file contents, the voxel code, voxel size and palette colours: all four end up in the
-## baked vertex colours or positions.
+## Covers file contents, the voxel code, voxel size and the palette's names, variations and
+## colour columns: all of them end up in the mesh. Colours do not; the shaders look them up.
 static func cache_key(
 	folder: String, voxel_size: float, assets: Dictionary[StringName, VoxelAsset]
 ) -> String:
@@ -73,11 +73,12 @@ static func code_sources() -> PackedStringArray:
 
 
 static func _hash_palette(hashing: HashingContext, palette: VoxelPalette) -> void:
+	hashing.update(var_to_bytes(palette.color_ids))
 	for definition in palette.materials:
 		var values := [
-			definition.name, definition.color, definition.variation, definition.emission_energy
+			definition.name, definition.variation, definition.emission_energy, definition.hidden
 		]
-		hashing.update(var_to_bytes(values + [definition.hidden]))
+		hashing.update(var_to_bytes(values + [definition.liquid]))
 
 
 static func _asset_files(folder: String) -> PackedStringArray:

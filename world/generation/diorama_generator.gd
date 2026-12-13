@@ -84,6 +84,7 @@ func generate(force: bool = false) -> void:
 	var start := Time.get_ticks_msec()
 	var stats := {"voxels": 0, "from_cache": false}
 	var plan := plan_world(params, asset_folder)
+	apply_palette(plan.palette)
 	last_plan = plan
 	var meshes := _load_or_build(force, stats, plan)
 	_water_material = make_water_material(plan.blueprint.flow_map(), params)
@@ -189,6 +190,12 @@ static func make_material(
 	if emission_energy > 0.0:
 		material.set_shader_parameter(&"emission_energy", emission_energy)
 	return material
+
+
+## The shaders read every material colour from this global texture, the asset preview too.
+static func apply_palette(palette: VoxelPalette) -> void:
+	var texture := ImageTexture.create_from_image(SeasonPalette.build_image(palette))
+	RenderingServer.global_shader_parameter_set(&"voxel_palette", texture)
 
 
 ## A world without water still gets a material, so a stray water voxel shows instead of failing.

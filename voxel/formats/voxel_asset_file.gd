@@ -119,6 +119,7 @@ static func _signed(value: int) -> int:
 static func _read_materials(file: FileAccess, palette: VoxelPalette) -> VoxelPalette:
 	var count := file.get_8()
 	var local := VoxelPalette.new()
+	local.color_ids.append(0)
 	for index in count:
 		var length := file.get_8()
 		if _remaining(file) < length:
@@ -128,6 +129,7 @@ static func _read_materials(file: FileAccess, palette: VoxelPalette) -> VoxelPal
 			Log.error("unknown voxel material in asset: %s" % material_name, "VoxelAsset")
 			return null
 		local.add(palette.get_def(palette.id_of(material_name)))
+		local.color_ids.append(palette.id_of(material_name))
 	return local
 
 

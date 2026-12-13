@@ -280,3 +280,57 @@ func test_build_mesh_names_water_surface() -> void:
 	var mesh := VoxelMesher.build_mesh(_mesh(grid), null, null)
 	assert_eq(mesh.get_surface_count(), 2)
 	assert_eq(mesh.surface_get_name(1), "water")
+
+
+## Colours come from the season palette in the shader; a material colour baked into COLOR
+## would tint every season twice. The plate with a cube on top has both merged and single faces.
+func test_vertex_colour_is_grey_shade() -> void:
+	var grid := VoxelGrid.new()
+	grid.fill_box(Vector3i(0, 0, 0), Vector3i(7, 0, 7), palette.id_of(&"brick"))
+	grid.set_voxel(Vector3i(4, 1, 4), palette.id_of(&"oak_leaves"))
+	var colors: PackedColorArray = _mesh(grid).opaque[Mesh.ARRAY_COLOR]
+	for color in colors:
+		assert_almost_eq(color.r, color.g, 0.0001)
+		assert_almost_eq(color.g, color.b, 0.0001)
+		assert_lt(color.r, 1.0001)
+
+
+func test_uv_y_carries_material_id() -> void:
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i.ONE, palette.id_of(&"bark"))
+	var uvs: PackedVector2Array = _mesh(grid).opaque[Mesh.ARRAY_TEX_UV]
+	for uv in uvs:
+		assert_eq(uv.y, float(palette.id_of(&"bark")))
+
+
+## Windows and lanterns glow in their own colour: COLOR must not darken them by face shade.
+func test_emissive_colour_is_white() -> void:
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i.ONE, palette.id_of(&"window_glow"))
+	var surface: Array = _mesh(grid).emissive
+	for color: Color in surface[Mesh.ARRAY_COLOR]:
+		assert_eq(color, Color.WHITE)
+	for uv: Vector2 in surface[Mesh.ARRAY_TEX_UV]:
+		assert_eq(uv.y, float(palette.id_of(&"window_glow")))
+
+
+func test_water_colour_is_white() -> void:
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i.ONE, palette.id_of(&"water"))
+	var surface: Array = _mesh(grid).water
+	for color: Color in surface[Mesh.ARRAY_COLOR]:
+		assert_eq(color, Color.WHITE)
+	for uv: Vector2 in surface[Mesh.ARRAY_TEX_UV]:
+		assert_eq(uv.y, float(palette.id_of(&"water")))
+
+
+## An asset's grid uses file-local ids; UV.y must carry the world palette column instead.
+func test_uv_y_uses_the_palette_colour_column() -> void:
+	var local := VoxelPalette.new()
+	local.add(palette.get_def(palette.id_of(&"bark")))
+	local.color_ids = PackedInt32Array([0, palette.id_of(&"bark")])
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i.ONE, 1)
+	var arrays := VoxelMesher.build_chunk_arrays(grid, local, Vector3i.ZERO, 0.05)
+	for uv: Vector2 in arrays.opaque[Mesh.ARRAY_TEX_UV]:
+		assert_eq(uv.y, float(palette.id_of(&"bark")))

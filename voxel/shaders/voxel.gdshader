@@ -1,7 +1,7 @@
 shader_type spatial;
-// Vertex colours carry the linear material colour with face shade and AO baked in; UV.x the
-// material's brightness variation. Each cube gets its own brightness from a hash of its cell,
-// so faces merged across several cubes still show every cube.
+// Vertex colours carry face shade and AO as grey (white for glowing faces); UV.x is the
+// material's brightness variation and UV.y its id in the season palette. Each cube gets its own
+// brightness from a hash of its cell, so faces merged across several cubes still show every cube.
 
 uniform float emission_energy = 0.0;
 uniform float voxel_size = 0.05;
@@ -39,7 +39,10 @@ void vertex() {
 void fragment() {
 	vec3 local = (world_position - instance_origin) / voxel_size - world_normal * 0.5;
 	ivec3 cell = ivec3(floor(local + 0.0001)) + ivec3(round(instance_origin / voxel_size));
-	vec3 color = cell_color(COLOR.rgb, UV.x, cell);
+	vec3 color = cell_color(COLOR.rgb, UV, cell);
+	if (emission_energy <= 0.0) {
+		color = snowed(color, COLOR.rgb, world_normal, cell);
+	}
 	ALBEDO = color;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;

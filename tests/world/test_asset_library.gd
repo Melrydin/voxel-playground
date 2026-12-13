@@ -96,13 +96,18 @@ func test_missing_folder_gives_no_assets() -> void:
 	assert_eq(AssetLibrary.load_folder("user://no_such_asset_folder", palette).size(), 0)
 
 
-## Colours are baked into vertex colours, so a palette edit must miss the cache.
-func test_cache_key_changes_with_palette_colours() -> void:
+## Colours come from the season palette in the shader, so a colour edit keeps the meshes;
+## the variation still sits in UV.x and must miss the cache.
+func test_cache_key_ignores_palette_colours_but_not_variation() -> void:
 	_write("a", [Vector3i.ZERO], Vector3i.ZERO)
 	var before := AssetLibrary.cache_key(FOLDER, 0.05, AssetLibrary.load_folder(FOLDER, palette))
 	var recoloured := DefaultPalette.build()
 	recoloured.get_def(recoloured.id_of(&"brick")).color = Color.WHITE
 	var assets := AssetLibrary.load_folder(FOLDER, recoloured)
+	assert_eq(AssetLibrary.cache_key(FOLDER, 0.05, assets), before)
+	var jittered := DefaultPalette.build()
+	jittered.get_def(jittered.id_of(&"brick")).variation = 0.5
+	assets = AssetLibrary.load_folder(FOLDER, jittered)
 	assert_ne(AssetLibrary.cache_key(FOLDER, 0.05, assets), before)
 
 

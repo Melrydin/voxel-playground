@@ -79,14 +79,14 @@ func _emit(
 	context: VoxelMesher.ChunkContext, face: int, local: Vector3i, size: Vector2i, cell: int
 ) -> void:
 	var id := cell >> 2
-	var color := context.palette.linear[id]
+	var color := Color.WHITE
 	var target := context.emissive
 	if context.palette.liquid[id] != 0:
 		target = context.water
 	elif context.palette.emissive[id] == 0:
 		target = context.opaque
-		color *= context.faces.shades[face] * context.faces.ao_curve[cell & 3]
-		color.a = 1.0
+		var shade := context.faces.shades[face] * context.faces.ao_curve[cell & 3]
+		color = Color(shade, shade, shade)
 	var stretch_u := Vector3.ZERO
 	stretch_u[_u_axis[face]] = size.x - 1
 	var stretch_v := Vector3.ZERO
@@ -96,7 +96,7 @@ func _emit(
 		context.faces,
 		face,
 		color,
-		context.palette.variations[id],
+		Vector2(context.palette.variations[id], context.palette.color_ids[id]),
 		stretch_u,
 		stretch_v
 	)

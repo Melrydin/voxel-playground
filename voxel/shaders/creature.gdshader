@@ -36,7 +36,7 @@ void vertex() {
 void fragment() {
 	vec3 local = model_position / voxel_size - model_normal * 0.5;
 	ivec3 cell = ivec3(floor(local + 0.0001)) + ivec3(seed * 64, 0, 0);
-	ALBEDO = cell_color(COLOR.rgb, UV.x, cell);
+	ALBEDO = cell_color(COLOR.rgb, UV, cell);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	METALLIC = 0.0;

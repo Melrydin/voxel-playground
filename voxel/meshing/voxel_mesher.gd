@@ -1,9 +1,10 @@
 @tool
 class_name VoxelMesher
 extends RefCounted
-## Turns one chunk of a VoxelGrid into surface arrays: only faces next to empty space, the
-## material colour with baked per-vertex ambient occlusion, and the material's brightness
-## variation in UV.x; voxel.gdshader jitters each cube's brightness by its position.
+## Turns one chunk of a VoxelGrid into surface arrays: only faces next to empty space, face
+## shade × ambient occlusion as a grey vertex colour (white for glowing and water faces), the
+## material's brightness variation in UV.x and its id in UV.y. The shaders look the colour up
+## in the season palette and jitter each cube's brightness by its position.
 ## build_chunk_arrays only reads, so it is safe to run on worker threads.
 
 const AO_CURVE: Array[float] = [0.45, 0.65, 0.83, 1.0]
@@ -57,20 +58,21 @@ class FaceTable:
 
 ## Palette as packed arrays indexed by voxel id.
 class PaletteTable:
-	var linear := PackedColorArray()
+	var color_ids := PackedInt32Array()
 	var variations := PackedFloat32Array()
 	var emissive := PackedByteArray()
 	var hidden := PackedByteArray()
 	var liquid := PackedByteArray()
 
 	func _init(palette: VoxelPalette) -> void:
-		linear.append(Color.BLACK)
+		color_ids.append(0)
 		variations.append(0.0)
 		emissive.append(0)
 		hidden.append(0)
 		liquid.append(0)
-		for definition in palette.materials:
-			linear.append(definition.color.srgb_to_linear())
+		for index in palette.materials.size():
+			var definition := palette.materials[index]
+			color_ids.append(palette.color_id_of(index + 1))
 			variations.append(definition.variation)
 			emissive.append(int(definition.emissive))
 			hidden.append(int(definition.hidden))
@@ -90,14 +92,14 @@ class SurfaceBuilder:
 		face: int,
 		normal: Vector3,
 		quad_colors: PackedColorArray,
-		variation: float,
+		uv: Vector2,
 		flip: bool
 	) -> void:
 		var first := vertices.size()
 		for i in 4:
 			vertices.append(base + corners[face * 4 + i])
 			normals.append(normal)
-			uvs.append(Vector2(variation, 0.0))
+			uvs.append(uv)
 		colors.append_array(quad_colors)
 		if flip:
 			indices.append_array([first + 1, first + 2, first + 3, first + 1, first + 3, first])
@@ -110,7 +112,7 @@ class SurfaceBuilder:
 		faces: FaceTable,
 		face: int,
 		color: Color,
-		variation: float,
+		uv: Vector2,
 		stretch_u: Vector3,
 		stretch_v: Vector3
 	) -> void:
@@ -120,7 +122,7 @@ class SurfaceBuilder:
 			vertices.append(base + faces.corners[face * 4 + i] + stretches[i])
 			normals.append(faces.normals[face])
 			colors.append(color)
-			uvs.append(Vector2(variation, 0.0))
+			uvs.append(uv)
 		indices.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
 
 	func to_arrays() -> Array:
@@ -354,7 +356,7 @@ static func _emit_shaded_face(
 	if levels.count(levels[0]) == 4:
 		context.greedy.add(face, local, id, levels[0])
 		return
-	var quad_colors := _corner_colors(context.palette.linear[id], faces.shades[face], faces, levels)
+	var quad_colors := _corner_colors(faces.shades[face], faces, levels)
 	var flip := levels[0] + levels[2] < levels[1] + levels[3]
 	context.opaque.add_quad(
 		Vector3(local),
@@ -362,16 +364,16 @@ static func _emit_shaded_face(
 		face,
 		faces.normals[face],
 		quad_colors,
-		context.palette.variations[id],
+		Vector2(context.palette.variations[id], context.palette.color_ids[id]),
 		flip
 	)
 
 
 static func _corner_colors(
-	color: Color, shade: float, faces: FaceTable, levels: PackedInt32Array
+	shade: float, faces: FaceTable, levels: PackedInt32Array
 ) -> PackedColorArray:
 	var quad_colors := PackedColorArray()
 	for level in levels:
 		var factor := shade * faces.ao_curve[level]
-		quad_colors.append(Color(color.r * factor, color.g * factor, color.b * factor))
+		quad_colors.append(Color(factor, factor, factor))
 	return quad_colors

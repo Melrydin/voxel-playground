@@ -15,6 +15,8 @@ uniform vec3 sky_color : source_color = vec3(0.62, 0.77, 0.88);
 
 varying vec3 world_position;
 
+#include "res://voxel/shaders/voxel_common.gdshaderinc"
+
 float hash(vec2 cell) {
 	return fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
 }
@@ -55,7 +57,7 @@ void fragment() {
 	);
 	// Like voxel.gdshader: each cube keeps its own brightness, so the water reads as voxels.
 	float grain = hash(cell) * 2.0 - 1.0;
-	vec3 color = COLOR.rgb * (0.75 + 0.55 * wave * wave + 0.08 * grain);
+	vec3 color = palette_color(UV.y) * COLOR.rgb * (0.75 + 0.55 * wave * wave + 0.08 * grain);
 	color += vec3(0.08, 0.1, 0.12) * smoothstep(0.82, 0.95, wave) * speed;
 	float churn = value_noise(cell * 0.5 + vec2(0.0, -TIME * 2.0 * speed));
 	float foam = smoothstep(0.45, 0.85, flow.a * (0.55 + 0.6 * churn));
