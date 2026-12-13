@@ -193,3 +193,61 @@ func test_empty_or_outside_area_places_nothing() -> void:
 func test_bush_count_is_roughly_kept() -> void:
 	var bushes := _of_family("bush").size()
 	assert_between(bushes, roundi(params.bush_count * 0.75), roundi(params.bush_count * 1.25))
+
+
+static func _real_footprints() -> Dictionary[StringName, int]:
+	var footprints: Dictionary[StringName, int] = {}
+	var assets := AssetLibrary.load_folder(AssetLibrary.ASSET_FOLDER, DefaultPalette.build())
+	for asset_name in assets:
+		footprints[asset_name] = AssetPlacer.footprint_of(assets[asset_name])
+	return footprints
+
+
+## With few bushes a bush cell is wide; its early attempts must see the same oaks in a region
+## as in the full map, or bushes pop in and out at region seams.
+func test_tiles_match_full_placement_with_few_bushes() -> void:
+	var sparse := OverworldParams.new()
+	sparse.map_size = 1000
+	sparse.forest_band = 110
+	sparse.bush_count = 40
+	var sparse_layout := OverworldLayout.new(sparse)
+	var footprints := _real_footprints()
+	var full := OverworldPlacer.place(sparse, sparse_layout, footprints)
+	var tiled: Array[AssetPlacement] = []
+	for z in range(0, 1000, 250):
+		for x in range(0, 1000, 250):
+			tiled.append_array(
+				OverworldPlacer.place_in(sparse, sparse_layout, footprints, Rect2i(x, z, 250, 250))
+			)
+	assert_eq(_keys(tiled), _keys(full))
+
+
+## The real assets are larger than FOOTPRINTS; with them the meadow must still get its
+## bushes, about half of them gathered around oaks as in ref3.
+func test_real_assets_keep_bush_count_and_clusters() -> void:
+	var real := OverworldPlacer.place(params, layout, _real_footprints())
+	var oaks := real.filter(
+		func(p: AssetPlacement) -> bool: return String(p.asset).begins_with("oak")
+	)
+	var bushes := real.filter(
+		func(p: AssetPlacement) -> bool: return String(p.asset).begins_with("bush")
+	)
+	assert_gte(bushes.size(), params.bush_count * 0.8)
+	var near := 0
+	for bush: AssetPlacement in bushes:
+		for oak: AssetPlacement in oaks:
+			if (
+				Vector2(bush.position.x - oak.position.x, bush.position.z - oak.position.z).length()
+				<= 46
+			):
+				near += 1
+				break
+	assert_gte(float(near) / bushes.size(), 0.5, "share of bushes next to an oak")
+
+
+func test_no_bushes_when_bush_count_is_zero() -> void:
+	var bare := OverworldParams.new()
+	bare.bush_count = 0
+	var placed := OverworldPlacer.place(bare, OverworldLayout.new(bare), FOOTPRINTS)
+	for placement in placed:
+		assert_false(String(placement.asset).begins_with("bush"), str(placement.position))

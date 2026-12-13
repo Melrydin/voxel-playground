@@ -18,7 +18,7 @@ const RIVER_MARGIN := 6
 const BUSH_NEAR_OAK := Vector2i(25, 45)
 ## Spots a bush cell or an oak tries before it gives up on a bush.
 const BUSH_ATTEMPTS := 8
-const BUSHES_PER_OAK := 1
+const BUSHES_PER_OAK := 2
 ## Bush cells per bush_count; the rest of the bushes gather around the oaks.
 const MEADOW_BUSH_SHARE := 1.75
 ## bush_count means bushes on a map this wide; larger maps keep the density.
@@ -84,9 +84,9 @@ static func place_in(
 ) -> Array[AssetPlacement]:
 	var placing := _make_placing(params, layout, footprints, hall)
 	var placed := _landmarks(placing)
-	var near_reach := 4 * placing.reach + BUSH_NEAR_OAK.y
-	var oak_candidates := _oak_candidates(placing, area.grow(near_reach + 2 * placing.reach))
-	var oaks := _winners(oak_candidates, area.grow(near_reach), placing.reach)
+	var oak_margin := _oak_margin(placing)
+	var oak_candidates := _oak_candidates(placing, area.grow(oak_margin + 2 * placing.reach))
+	var oaks := _winners(oak_candidates, area.grow(oak_margin), placing.reach)
 	var bush_candidates := _bush_candidates(placing, oaks, area.grow(2 * placing.reach))
 	for candidate in oaks + _winners(bush_candidates, area, placing.reach):
 		placed.append(_placement(placing, candidate))
@@ -94,6 +94,14 @@ static func place_in(
 		func(placement: AssetPlacement) -> bool:
 			return area.has_point(Vector2i(placement.position.x, placement.position.z))
 	)
+
+
+## How far beyond the area oaks must be decided: a bush in the area yields to bush candidates
+## up to 2 R away; each of those tried earlier spots across its whole bush cell (or both sides
+## of its oak) before it settled; and each tried spot is checked against oaks up to 2 R away.
+static func _oak_margin(placing: Placing) -> int:
+	var attempt_spread := maxi(_bush_cell_size(placing.params), 2 * BUSH_NEAR_OAK.y + 2)
+	return 2 * placing.reach + attempt_spread + 2 * placing.reach
 
 
 static func _make_placing(
@@ -258,7 +266,7 @@ static func _bush_candidates(
 	placing: Placing, oaks: Array[Candidate], area: Rect2i
 ) -> Array[Candidate]:
 	var found: Array[Candidate] = []
-	if _available(placing, AssetPlacer.BUSHES).is_empty():
+	if _available(placing, AssetPlacer.BUSHES).is_empty() or placing.params.bush_count <= 0:
 		return found
 	var oak_buckets := _buckets(oaks, placing.reach)
 	found.append_array(_cell_bushes(placing, oak_buckets, area))
