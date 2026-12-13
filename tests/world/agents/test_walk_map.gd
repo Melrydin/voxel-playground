@@ -10,6 +10,10 @@ class RiverBlueprint:
 	func is_walkable_ground(x: int, _z: int) -> bool:
 		return x < 80 or x >= 120
 
+	## A path sunk one voxel along z = 0..1 m.
+	func ground_height(_x: int, z: int) -> int:
+		return 39 if z < 20 else 40
+
 
 class SmallParams:
 	extends WorldParams
@@ -69,3 +73,11 @@ func test_astar_avoids_blocked_cells() -> void:
 	var astar := walk.to_astar()
 	assert_true(astar.is_point_solid(walk.cell_of(Vector2(5, 10))))
 	assert_false(astar.is_point_solid(walk.cell_of(Vector2(2, 10))))
+
+
+## Agents read their height every frame; sampling the path noise per agent cost 5 ms at 500.
+func test_ground_heights_are_sampled_once() -> void:
+	var walk := _map([], {})
+	assert_almost_eq(walk.height_at(Vector2(2, 10)), 2.0, 0.0001)
+	assert_almost_eq(walk.height_at(Vector2(2, 0.4)), 1.95, 0.0001)
+	assert_almost_eq(walk.height_at(Vector2(-3, 10)), 0.0, 0.0001, "off the map")

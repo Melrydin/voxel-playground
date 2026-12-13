@@ -12,6 +12,8 @@ const FOOTPRINTS: Dictionary[StringName, int] = {
 	&"cabin": 40,
 }
 
+const OVERWORLD_SCENE := preload("res://scenes/overworld/overworld.tscn")
+
 var params: OverworldParams
 var layout: OverworldLayout
 var placements: Array[AssetPlacement]
@@ -36,7 +38,7 @@ func test_one_cabin_at_the_centre() -> void:
 
 
 func test_overworld_scene_places_the_compact_workshop_left_and_behind_the_cabin() -> void:
-	var scene := (load("res://scenes/overworld/overworld.tscn") as PackedScene).instantiate()
+	var scene := OVERWORLD_SCENE.instantiate()
 	var generator := scene.get_node("DioramaGenerator") as DioramaGenerator
 	var plan := DioramaGenerator.plan_world(generator.params, generator.asset_folder)
 	var halls := plan.placements.filter(
@@ -69,6 +71,36 @@ func test_overworld_scene_places_the_compact_workshop_left_and_behind_the_cabin(
 			var center := Vector2i(placement.position.x, placement.position.z)
 			assert_false(area.grow(reach).has_point(center), str(placement.asset))
 	scene.free()
+
+
+## The sheep pen stands right of the cabin, clear of it, and nothing grows inside the fence.
+func test_overworld_scene_places_the_sheep_pen_right_of_the_cabin() -> void:
+	var scene := OVERWORLD_SCENE.instantiate()
+	var generator := scene.get_node("DioramaGenerator") as DioramaGenerator
+	var plan := DioramaGenerator.plan_world(generator.params, generator.asset_folder)
+	var pens := plan.placements.filter(
+		func(placement: AssetPlacement) -> bool: return placement.asset == &"sheep_pen"
+	)
+	assert_eq(pens.size(), 1)
+	if pens.size() == 1:
+		var pen: AssetPlacement = pens[0]
+		var area := AssetPlacer.footprint_rect_of(plan.assets[pen.asset])
+		area.position += Vector2i(pen.position.x, pen.position.z)
+		var cabin := AssetPlacer.footprint_rect_of(plan.assets[&"cabin"])
+		cabin.position += Vector2i(layout.cabin_position().x, layout.cabin_position().z)
+		assert_gt(area.position.x, cabin.end.x + 10, "a walkway between cabin and pen")
+		assert_eq(pen.position.y, params.ground_y)
+		for placement in plan.placements:
+			if placement == pen:
+				continue
+			var reach := AssetPlacer.footprint_of(plan.assets[placement.asset])
+			var center := Vector2i(placement.position.x, placement.position.z)
+			assert_false(area.grow(reach).has_point(center), str(placement.asset))
+	scene.free()
+
+
+func test_no_pen_without_offset() -> void:
+	assert_eq(_of_family("sheep_pen").size(), 0)
 
 
 func test_no_tree_or_bush_in_the_river_or_on_the_path() -> void:

@@ -34,6 +34,12 @@ func build_terrain_region(grid: VoxelGrid, palette: VoxelPalette, _area: Rect2i)
 	build_terrain(grid, palette, no_placements)
 
 
+## The voxel layer agents stand on at (x, z): the first empty one above the ground. Worlds
+## that do not know their ground say 0.
+func ground_height(_x: int, _z: int) -> int:
+	return 0
+
+
 ## Whether agents may stand on the ground column at (x, z) in voxels; water is not ground.
 func is_walkable_ground(_x: int, _z: int) -> bool:
 	return true

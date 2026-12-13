@@ -15,3 +15,11 @@ func test_report_value_is_read() -> void:
 func test_spot_defaults_to_default() -> void:
 	assert_eq(WorldView.spot_name({}), "default")
 	assert_eq(WorldView.spot_name({"spot": "river"}), "river")
+
+
+## The crowd benchmark spot relies on --agents; a typo must fall back, not spawn zero agents.
+func test_agent_counts_from_options() -> void:
+	assert_eq(WorldView.agent_counts({"agents": "500,1000"}, Vector2i(12, 2)), Vector2i(500, 1000))
+	assert_eq(WorldView.agent_counts({}, Vector2i(12, 2)), Vector2i(12, 2))
+	assert_eq(WorldView.agent_counts({"agents": "500"}, Vector2i(12, 2)), Vector2i(12, 2))
+	assert_eq(WorldView.agent_counts({"agents": "a,b"}, Vector2i(12, 2)), Vector2i(12, 2))

@@ -23,6 +23,9 @@ var _baked: BakedVillager
 var _ground: Callable
 var _layer: MultiMeshInstance3D
 var _buffer := PackedFloat32Array()
+## Each villager's clip offset, hashed once: the hash per villager per frame cost a millisecond
+## at a thousand.
+var _offsets := PackedFloat32Array()
 
 
 func bind(herd: Herd, baked: BakedVillager, ground: Callable) -> void:
@@ -40,6 +43,9 @@ func bind(herd: Herd, baked: BakedVillager, ground: Callable) -> void:
 	_layer.material_override = make_material(baked)
 	add_child(_layer)
 	_buffer.resize(capacity * HerdView.STRIDE)
+	_offsets.resize(capacity)
+	for index in capacity:
+		_offsets[index] = WorldHash.unit(0, index, 0, SALT_OFFSET) * OFFSET_SPREAD
 
 
 static func make_material(baked: BakedVillager) -> ShaderMaterial:
@@ -83,7 +89,7 @@ func _write(index: int) -> void:
 	var rows: Vector3i = _baked.clips.get(clip, Vector3i(0, 1, 1))
 	_buffer[at + 12] = rows.x
 	_buffer[at + 13] = rows.y
-	_buffer[at + 14] = WorldHash.unit(0, index, 0, SALT_OFFSET) * OFFSET_SPREAD
+	_buffer[at + 14] = _offsets[index]
 	_buffer[at + 15] = playback_speed(clip, _herd.speeds[index])
 
 

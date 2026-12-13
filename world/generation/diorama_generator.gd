@@ -29,7 +29,7 @@ const SHADOW_ON := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 ## once, these assets cast their own shadow for little cost.
 const OWN_SHADOW_ASSETS: Array[StringName] = [&"cabin"]
 ## Assets that keep still in the wind.
-const STILL_ASSETS: Array[StringName] = [&"cabin", &"factory_hall", &"workshop"]
+const STILL_ASSETS: Array[StringName] = [&"cabin", &"factory_hall", &"workshop", &"sheep_pen"]
 ## Metres of hysteresis at lod_distance, so a tile on the line does not flip every frame.
 const LOD_RANGE_MARGIN := 1.0
 
@@ -41,6 +41,8 @@ const LOD_RANGE_MARGIN := 1.0
 
 ## The stats of the last generate(); the main scene reads them after the signal has fired.
 var last_stats: Dictionary = {}
+## The plan of the last generate(), for nodes that place more on the same world.
+var last_plan: WorldPlan
 var _opaque_material: ShaderMaterial
 var _emissive_material: ShaderMaterial
 var _lod_opaque_material: ShaderMaterial
@@ -82,16 +84,12 @@ func generate(force: bool = false) -> void:
 	var start := Time.get_ticks_msec()
 	var stats := {"voxels": 0, "from_cache": false}
 	var plan := plan_world(params, asset_folder)
+	last_plan = plan
 	var meshes := _load_or_build(force, stats, plan)
 	_water_material = make_water_material(plan.blueprint.flow_map(), params)
 	_spawn_chunks(meshes)
 	stats.asset_triangles = _spawn_assets(plan)
-	stats.voxels = _count_chunk_voxels(meshes)
-	stats.asset_voxels = _count_asset_voxels(plan)
-	stats.cubes = stats.voxels + stats.asset_voxels
-	stats.terrain_meshes = meshes.size()
-	stats.placements = plan.placements.size()
-	stats.triangles = _count_triangles(meshes)
+	_count_into(stats, meshes, plan)
 	stats.seconds = (Time.get_ticks_msec() - start) / 1000.0
 	Log.info("diorama ready: %s" % stats, "Generator")
 	last_stats = stats
@@ -452,6 +450,17 @@ static func _multimesh_instance(
 	instance.name = instance_name
 	instance.multimesh = multimesh
 	return instance
+
+
+static func _count_into(
+	stats: Dictionary, meshes: Dictionary[Vector3i, ArrayMesh], plan: WorldPlan
+) -> void:
+	stats.voxels = _count_chunk_voxels(meshes)
+	stats.asset_voxels = _count_asset_voxels(plan)
+	stats.cubes = stats.voxels + stats.asset_voxels
+	stats.terrain_meshes = meshes.size()
+	stats.placements = plan.placements.size()
+	stats.triangles = _count_triangles(meshes)
 
 
 static func _count_chunk_voxels(meshes: Dictionary[Vector3i, ArrayMesh]) -> int:

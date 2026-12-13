@@ -17,14 +17,16 @@ func place_assets(
 	footprints: Dictionary[StringName, int], bounds: Dictionary[StringName, Rect2i] = {}
 ) -> Array[AssetPlacement]:
 	var hall: Rect2i = bounds.get(OverworldPlacer.HALL_ASSET, Rect2i())
-	return OverworldPlacer.place(params, layout, footprints, hall)
+	var pen: Rect2i = bounds.get(OverworldPlacer.PEN_ASSET, Rect2i())
+	return OverworldPlacer.place(params, layout, footprints, hall, pen)
 
 
 func place_assets_in(
 	footprints: Dictionary[StringName, int], bounds: Dictionary[StringName, Rect2i], area: Rect2i
 ) -> Array[AssetPlacement]:
 	var hall: Rect2i = bounds.get(OverworldPlacer.HALL_ASSET, Rect2i())
-	return OverworldPlacer.place_in(params, layout, footprints, area, hall)
+	var pen: Rect2i = bounds.get(OverworldPlacer.PEN_ASSET, Rect2i())
+	return OverworldPlacer.place_in(params, layout, footprints, area, hall, pen)
 
 
 func build_terrain(
@@ -35,6 +37,12 @@ func build_terrain(
 
 func build_terrain_region(grid: VoxelGrid, palette: VoxelPalette, area: Rect2i) -> void:
 	OverworldTerrain.build_region(grid, palette, params, layout, area)
+
+
+func ground_height(x: int, z: int) -> int:
+	if layout.is_on_path(x, z):
+		return params.ground_y - OverworldTerrain.TRAIL_DEPTH
+	return params.ground_y
 
 
 func is_walkable_ground(x: int, z: int) -> bool:

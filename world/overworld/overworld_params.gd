@@ -17,6 +17,8 @@ extends WorldParams
 @export var puddle_count: int = 11
 ## Offset of the workshop from the cabin in X and Z voxels. Zero leaves the workshop out.
 @export var factory_hall_offset := Vector2i.ZERO
+## Offset of the sheep pen from the cabin in X and Z voxels. Zero leaves the pen out.
+@export var sheep_pen_offset := Vector2i.ZERO
 
 
 func _init() -> void:

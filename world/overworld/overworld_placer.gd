@@ -24,6 +24,7 @@ const MEADOW_BUSH_SHARE := 1.75
 ## bush_count means bushes on a map this wide; larger maps keep the density.
 const BUSH_REFERENCE_MAP := 2000
 const HALL_ASSET := &"workshop"
+const PEN_ASSET := &"sheep_pen"
 const FOREST_RANK := 2 << 31
 const MEADOW_RANK := 1 << 31
 ## WorldHash salts; ScatterGrid takes three from its base.
@@ -43,6 +44,7 @@ class Placing:
 	var layout: OverworldLayout
 	var footprints: Dictionary[StringName, int]
 	var hall_area: Rect2i
+	var pen_area: Rect2i
 	## The largest reach of any oak or bush.
 	var reach: int
 
@@ -68,10 +70,11 @@ static func place(
 	params: OverworldParams,
 	layout: OverworldLayout,
 	footprints: Dictionary[StringName, int],
-	hall: Rect2i = Rect2i()
+	hall: Rect2i = Rect2i(),
+	pen: Rect2i = Rect2i()
 ) -> Array[AssetPlacement]:
 	var whole := Rect2i(0, 0, params.map_size, params.map_size)
-	return place_in(params, layout, footprints, whole, hall)
+	return place_in(params, layout, footprints, whole, hall, pen)
 
 
 ## The placements whose pivot lies in area.
@@ -80,9 +83,10 @@ static func place_in(
 	layout: OverworldLayout,
 	footprints: Dictionary[StringName, int],
 	area: Rect2i,
-	hall: Rect2i = Rect2i()
+	hall: Rect2i = Rect2i(),
+	pen: Rect2i = Rect2i()
 ) -> Array[AssetPlacement]:
-	var placing := _make_placing(params, layout, footprints, hall)
+	var placing := _make_placing(params, layout, footprints, hall, pen)
 	var placed := _landmarks(placing)
 	var oak_margin := _oak_margin(placing)
 	var oak_candidates := _oak_candidates(placing, area.grow(oak_margin + 2 * placing.reach))
@@ -108,7 +112,8 @@ static func _make_placing(
 	params: OverworldParams,
 	layout: OverworldLayout,
 	footprints: Dictionary[StringName, int],
-	hall: Rect2i
+	hall: Rect2i,
+	pen: Rect2i
 ) -> Placing:
 	var placing := Placing.new()
 	placing.params = params
@@ -117,7 +122,8 @@ static func _make_placing(
 	placing.reach = 1
 	for asset in _available(placing, AssetPlacer.OAKS + AssetPlacer.BUSHES):
 		placing.reach = maxi(placing.reach, footprints[asset])
-	placing.hall_area = _hall_area(placing, hall)
+	placing.hall_area = _landmark_area(placing, placing.params.factory_hall_offset, hall)
+	placing.pen_area = _landmark_area(placing, placing.params.sheep_pen_offset, pen)
 	return placing
 
 
@@ -129,22 +135,26 @@ static func _landmarks(placing: Placing) -> Array[AssetPlacement]:
 	if placing.hall_area.has_area():
 		var offset := placing.params.factory_hall_offset
 		placed.append(AssetPlacement.new(HALL_ASSET, cabin + Vector3i(offset.x, 0, offset.y), 0))
+	if placing.pen_area.has_area():
+		var offset := placing.params.sheep_pen_offset
+		placed.append(AssetPlacement.new(PEN_ASSET, cabin + Vector3i(offset.x, 0, offset.y), 0))
 	return placed
 
 
-static func _hall_area(placing: Placing, footprint: Rect2i) -> Rect2i:
-	var offset := placing.params.factory_hall_offset
+## Where a landmark at offset from the cabin stands; empty when it is left out or would
+## not fit beside the cabin, river and path.
+static func _landmark_area(placing: Placing, offset: Vector2i, footprint: Rect2i) -> Rect2i:
 	if offset == Vector2i.ZERO or not footprint.has_area():
 		return Rect2i()
 	var spot := placing.layout.cabin_position() + Vector3i(offset.x, 0, offset.y)
 	var area := Rect2i(footprint.position + Vector2i(spot.x, spot.z), footprint.size)
 	var size := placing.params.map_size
-	if not Rect2i(0, 0, size, size).encloses(area) or _hall_obstructs_landmarks(placing, area):
+	if not Rect2i(0, 0, size, size).encloses(area) or _obstructs_landmarks(placing, area):
 		return Rect2i()
 	return area
 
 
-static func _hall_obstructs_landmarks(placing: Placing, area: Rect2i) -> bool:
+static func _obstructs_landmarks(placing: Placing, area: Rect2i) -> bool:
 	var layout := placing.layout
 	var cabin := layout.cabin_position()
 	var cabin_reach: int = placing.footprints.get(&"cabin", 0)
@@ -380,7 +390,7 @@ static func _placement(placing: Placing, candidate: Candidate) -> AssetPlacement
 	return AssetPlacement.new(candidate.asset, candidate.spot, turns)
 
 
-## On the map, off the river and path, out of the clearing and the hall's area.
+## On the map, off the river and path, out of the clearing and the landmarks' areas.
 static func _is_valid(placing: Placing, asset: StringName, spot: Vector3i) -> bool:
 	var reach: int = placing.footprints.get(asset, 0)
 	var size := placing.params.map_size
@@ -392,10 +402,10 @@ static func _is_valid(placing: Placing, asset: StringName, spot: Vector3i) -> bo
 	var keep_out := placing.layout.clearing_radius() + reach
 	if Vector2(spot.x - cabin.x, spot.z - cabin.z).length() < keep_out:
 		return false
-	return not (
-		placing.hall_area.has_area()
-		and placing.hall_area.grow(reach).has_point(Vector2i(spot.x, spot.z))
-	)
+	for landmark in [placing.hall_area, placing.pen_area]:
+		if landmark.has_area() and landmark.grow(reach).has_point(Vector2i(spot.x, spot.z)):
+			return false
+	return true
 
 
 ## The river and path bend slowly, so checking the footprint's front, middle and back row is

@@ -12,6 +12,7 @@ SPOTS=(
     "river|--target=22,45"
     "edge|--target=78,78"
     "far|--target=50,50 --distance=50 --pitch=-50"
+    "crowd|--target=50,50 --agents=500,1000"
 )
 
 run_spot() {

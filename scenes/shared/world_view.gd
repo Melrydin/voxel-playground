@@ -4,6 +4,7 @@ extends Node3D
 ##   -- --screenshot=<png> [--yaw=<deg>] [--pitch=<deg>] [--distance=<m>] [--target=<x>,<z>]
 ##   -- --fps-report=<seconds> [--spot=<name>]   logs FPS, draw calls and memory (vsync off)
 ##      after a warm-up, then quits
+##   -- --agents=<sheep>,<villagers>   overrides the overworld's agent counts
 
 const FPS_WARMUP_SECONDS := 3.0
 const DEFAULT_REPORT_SECONDS := 8.0
@@ -16,11 +17,13 @@ var _sampler := PerfSampler.new()
 @onready var _camera: OrbitCamera = $Camera
 @onready var _label: Label = $Hud/FpsLabel
 @onready var _generator: DioramaGenerator = $DioramaGenerator
+@onready var _director: AgentDirector = get_node_or_null("AgentDirector")
 
 
 func _ready() -> void:
 	_options = CliOptions.parse(OS.get_cmdline_user_args())
 	_apply_camera_options()
+	_start_agents()
 	if _options.has("screenshot"):
 		CliOptions.save_screenshot_and_quit.call_deferred(
 			get_tree(), get_viewport(), _options.screenshot
@@ -38,8 +41,27 @@ func _process(delta: float) -> void:
 		"%d FPS · %.1f M triangles · %.1f M cubes"
 		% [fps, triangles / 1_000_000.0, cubes / 1_000_000.0]
 	)
+	if _director != null:
+		_director.set_focus(Vector2(_camera.target.x, _camera.target.z))
 	if _options.has("fps-report"):
 		_track_fps(delta, report_seconds(_options))
+
+
+func _start_agents() -> void:
+	if _director == null or _generator.last_plan == null:
+		return
+	var counts := agent_counts(_options, Vector2i(_director.sheep_count, _director.npc_count))
+	_director.sheep_count = counts.x
+	_director.npc_count = counts.y
+	_director.start(_generator.last_plan, _generator.params)
+
+
+## Sheep and villagers from --agents=<sheep>,<villagers>, else the scene's counts.
+static func agent_counts(options: Dictionary, default: Vector2i) -> Vector2i:
+	var parts := String(options.get("agents", "")).split(",")
+	if parts.size() != 2 or not parts[0].is_valid_int() or not parts[1].is_valid_int():
+		return default
+	return Vector2i(int(parts[0]), int(parts[1]))
 
 
 func _apply_camera_options() -> void:
@@ -82,7 +104,14 @@ func _track_fps(delta: float, duration: float) -> void:
 func _report_line() -> String:
 	var video := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / BYTES_PER_MEGABYTE
 	var static_memory := Performance.get_monitor(Performance.MEMORY_STATIC) / BYTES_PER_MEGABYTE
+	var simulation := _director.last_step_ms() if _director != null else 0.0
 	return (
-		"%s | %s | vram %d MB | static %d MB"
-		% [spot_name(_options), PerfSampler.format(_sampler.summary()), video, static_memory]
+		"%s | %s | vram %d MB | static %d MB | sim %.2f ms"
+		% [
+			spot_name(_options),
+			PerfSampler.format(_sampler.summary()),
+			video,
+			static_memory,
+			simulation
+		]
 	)

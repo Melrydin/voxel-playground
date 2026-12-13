@@ -12,12 +12,15 @@ const FENCE_REACH_METRES := 0.3
 var cell_metres: float
 var cells_per_side: int
 var _blocked := PackedByteArray()
+## Metres agents stand at per cell, sampled once from the blueprint.
+var _heights := PackedFloat32Array()
 
 
 func _init(cell_size_metres: float, size_metres: float) -> void:
 	cell_metres = cell_size_metres
 	cells_per_side = ceili(size_metres / cell_size_metres)
 	_blocked.resize(cells_per_side * cells_per_side)
+	_heights.resize(cells_per_side * cells_per_side)
 
 
 static func from_world(
@@ -27,7 +30,7 @@ static func from_world(
 	params: WorldParams
 ) -> WalkMap:
 	var walk := WalkMap.new(0.5, params.world_size() * params.voxel_size)
-	walk._block_ground(blueprint, params.voxel_size)
+	walk._sample_ground(blueprint, params)
 	for placement in placements:
 		walk._block_placement(placement, bounds.get(placement.asset, Rect2i()), params.voxel_size)
 	return walk
@@ -38,6 +41,14 @@ func is_walkable(point: Vector2) -> bool:
 	if point.x < 0.0 or point.y < 0.0 or cell.x >= cells_per_side or cell.y >= cells_per_side:
 		return false
 	return _blocked[cell.y * cells_per_side + cell.x] == 0
+
+
+## The ground height in metres at point; 0 off the map or where the world did not say.
+func height_at(point: Vector2) -> float:
+	var cell := cell_of(point)
+	if point.x < 0.0 or point.y < 0.0 or cell.x >= cells_per_side or cell.y >= cells_per_side:
+		return 0.0
+	return _heights[cell.y * cells_per_side + cell.x]
 
 
 func cell_of(point: Vector2) -> Vector2i:
@@ -84,12 +95,14 @@ func _block_where(area: Rect2, blocks: Callable) -> void:
 				_blocked[cell_z * cells_per_side + cell_x] = 1
 
 
-func _block_ground(blueprint: WorldBlueprint, voxel_size: float) -> void:
+func _sample_ground(blueprint: WorldBlueprint, params: WorldParams) -> void:
 	for index in _blocked.size():
 		var center := cell_center(Vector2i(index % cells_per_side, index / cells_per_side))
-		var voxel := Vector2i((center / voxel_size).floor())
+		var voxel := Vector2i((center / params.voxel_size).floor())
 		if not blueprint.is_walkable_ground(voxel.x, voxel.y):
 			_blocked[index] = 1
+		var height := blueprint.ground_height(voxel.x, voxel.y)
+		_heights[index] = (height if height > 0 else params.ground_y) * params.voxel_size
 
 
 func _block_placement(placement: AssetPlacement, footprint: Rect2i, voxel_size: float) -> void:

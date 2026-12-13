@@ -40,10 +40,10 @@ func near_buffer() -> PackedFloat32Array:
 	return _near_buffer
 
 
-## Sets the material on both layers; the meshes keep their own surface materials otherwise.
-func set_material(material: Material) -> void:
-	_near.material_override = material
-	_far.material_override = material
+## The half-resolution copy needs its own material: the cell hash counts its doubled voxels.
+func set_materials(near_material: Material, far_material: Material) -> void:
+	_near.material_override = near_material
+	_far.material_override = far_material
 
 
 func sync() -> void:

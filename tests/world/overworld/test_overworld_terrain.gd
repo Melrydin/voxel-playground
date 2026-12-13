@@ -163,3 +163,22 @@ func test_region_through_puddle_matches_full_build() -> void:
 func test_region_through_stone_matches_full_build() -> void:
 	var stone := layout.river_stones()[0]
 	_assert_region_matches(Rect2i(stone - Vector2i(40, 40), Vector2i(40, 80)))
+
+
+## Agents stand on what the terrain builds: a villager on the sunk path must not float.
+func test_blueprint_ground_matches_the_built_top() -> void:
+	var blueprint := OverworldBlueprint.new(params)
+	var door := layout.door()
+	var on_path := Vector2i(roundi(layout.path_center(door.z + 20)), door.z + 20)
+	var meadow := Vector2i(door.x + 60, door.z - 60)
+	for spot in [on_path, meadow]:
+		var height := blueprint.ground_height(spot.x, spot.y)
+		assert_ne(grid.get_voxel(Vector3i(spot.x, height - 1, spot.y)), 0, "top at %s" % spot)
+		assert_eq(grid.get_voxel(Vector3i(spot.x, height, spot.y)), 0, "air above %s" % spot)
+
+
+func test_blueprint_keeps_agents_out_of_the_river() -> void:
+	var blueprint := OverworldBlueprint.new(params)
+	var z := params.map_size / 2
+	assert_false(blueprint.is_walkable_ground(roundi(layout.river_center(z)), z))
+	assert_true(blueprint.is_walkable_ground(layout.door().x + 40, z))
