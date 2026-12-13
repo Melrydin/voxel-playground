@@ -27,6 +27,8 @@ class OverworldContext:
 	var path_centres := PackedFloat32Array()
 	var path_half_widths := PackedFloat32Array()
 	var path_start: int
+	## The first z the per-row arrays hold; they cover only the area being built.
+	var first_z: int
 	var wobble := FastNoiseLite.new()
 	var area: Rect2i
 
@@ -48,8 +50,7 @@ static func build_region(
 	area = area.intersection(Rect2i(0, 0, params.map_size, params.map_size))
 	if not area.has_area():
 		return
-	var context := _make_context(grid, palette, params, layout)
-	context.area = area
+	var context := _make_context(grid, palette, params, layout, area)
 	for z in range(area.position.y, area.end.y):
 		for x in range(area.position.x, area.end.x):
 			_build_column(context, x, z)
@@ -60,17 +61,23 @@ static func build_region(
 		_add_stone(context, stone)
 
 
-## River and path centres per depth, looked up once instead of per column.
+## River and path centres per depth of the area, looked up once instead of per column.
 static func _make_context(
-	grid: VoxelGrid, palette: VoxelPalette, params: OverworldParams, layout: OverworldLayout
+	grid: VoxelGrid,
+	palette: VoxelPalette,
+	params: OverworldParams,
+	layout: OverworldLayout,
+	area: Rect2i
 ) -> OverworldContext:
 	var context := OverworldContext.new()
+	context.area = area
+	context.first_z = area.position.y
 	context.terrain = TerrainBuilder.make_context(grid, palette, params)
 	context.layout = layout
 	context.path_start = layout.door().z
 	context.wobble.seed = params.world_seed + 41
 	context.wobble.frequency = 0.25
-	for z in params.map_size:
+	for z in range(area.position.y, area.end.y):
 		context.river_centres.append(layout.river_center(z))
 		context.path_centres.append(layout.path_center(z))
 		context.path_half_widths.append(layout.path_half_width(z))
@@ -81,7 +88,8 @@ static func _build_column(context: OverworldContext, x: int, z: int) -> void:
 	var terrain := context.terrain
 	var top := terrain.params.ground_y - 1
 	var params := context.layout.params
-	var offset := absf(x - context.river_centres[z])
+	var row := z - context.first_z
+	var offset := absf(x - context.river_centres[row])
 	if offset <= params.river_width / 2.0:
 		var deep_share := smoothstep(params.river_width * 0.35, params.river_width * 0.12, offset)
 		var deep := TerrainBuilder.roll(terrain, x, z, SALT_DEEP) < deep_share
@@ -91,7 +99,7 @@ static func _build_column(context: OverworldContext, x: int, z: int) -> void:
 		return
 	if z >= context.path_start:
 		var margin := context.layout.path_margin(
-			x, z, context.path_centres[z], context.path_half_widths[z]
+			x, z, context.path_centres[row], context.path_half_widths[row]
 		)
 		if margin >= 0.0:
 			_build_trail_column(context, x, z, margin)

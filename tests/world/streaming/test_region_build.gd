@@ -1,0 +1,96 @@
+extends GutTest
+## A streamed region must look exactly like the same region of a full build, and building
+## regions in parallel must not let worker threads disturb each other.
+
+var params: OverworldParams
+var plan: DioramaGenerator.WorldPlan
+var footprints: Dictionary[StringName, int] = {}
+var bounds: Dictionary[StringName, Rect2i] = {}
+
+
+func before_all() -> void:
+	params = OverworldParams.new()
+	params.map_size = 256
+	params.ground_y = 10
+	params.forest_band = 30
+	params.river_x = 0.3
+	params.river_width = 20
+	params.river_meander = 10
+	params.puddle_count = 2
+	params.terrain_region_chunks = 4
+	plan = DioramaGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
+	for asset_name in plan.assets:
+		footprints[asset_name] = AssetPlacer.footprint_of(plan.assets[asset_name])
+		bounds[asset_name] = AssetPlacer.footprint_rect_of(plan.assets[asset_name])
+
+
+func _full_region_arrays(grid: VoxelGrid, region: Vector2i) -> Dictionary:
+	var key := Vector3i(region.x, 0, region.y)
+	var regions := DioramaGenerator.group_by_region(grid.chunk_keys(), 4)
+	var chunks: Array[Vector3i] = []
+	chunks.assign(regions[key])
+	return DioramaGenerator.mesh_region(grid, plan.palette, key, chunks, 4, params.voxel_size)
+
+
+func _sorted_vertices(arrays: Dictionary) -> Array:
+	var sorted := []
+	for surface in ["opaque", "emissive", "water"]:
+		if arrays[surface].is_empty():
+			continue
+		for vertex: Vector3 in arrays[surface][Mesh.ARRAY_VERTEX]:
+			sorted.append([surface, vertex.snappedf(0.0001)])
+	sorted.sort()
+	return sorted
+
+
+func _build(region: Vector2i) -> RegionResult:
+	return RegionBuild.build(params, DefaultPalette.build(), footprints, bounds, region)
+
+
+func test_region_matches_full_build() -> void:
+	var grid := DioramaGenerator.build_grid(params, plan)
+	for region in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+		var result := _build(region)
+		assert_eq(result.region, region)
+		var full := _full_region_arrays(grid, region)
+		assert_eq(_sorted_vertices(result.terrain), _sorted_vertices(full), str(region))
+		var expected_count := 0
+		for key in grid.chunk_keys():
+			if DioramaGenerator.region_of(key, 4) == Vector3i(region.x, 0, region.y):
+				expected_count += grid.chunk_voxel_count(key)
+		assert_eq(result.voxel_count, expected_count, str(region))
+
+
+func test_region_placements_match_place_in() -> void:
+	var area := Rect2i(Vector2i(1, 0) * 128, Vector2i(128, 128))
+	var expected := plan.blueprint.place_assets_in(footprints, bounds, area)
+	var result := _build(Vector2i(1, 0))
+	assert_eq(result.placements.size(), expected.size())
+	for index in expected.size():
+		assert_eq(result.placements[index].asset, expected[index].asset)
+		assert_eq(result.placements[index].position, expected[index].position)
+
+
+func test_parallel_builds_equal_serial() -> void:
+	var regions: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
+	var serial: Array = []
+	for region in regions:
+		serial.append(_sorted_vertices(_build(region).terrain))
+	for round in 2:
+		var results: Array[RegionResult] = []
+		results.resize(regions.size())
+		var build_one := func(index: int) -> void: results[index] = _build(regions[index])
+		var task := WorkerThreadPool.add_group_task(build_one, regions.size())
+		WorkerThreadPool.wait_for_group_task_completion(task)
+		for index in regions.size():
+			assert_eq(_sorted_vertices(results[index].terrain), serial[index], str(regions[index]))
+
+
+## Agents stand on the first empty layer: one lower on the sunken trail than on the meadow.
+func test_ground_height_on_trail_and_meadow() -> void:
+	var blueprint := params.create_blueprint() as OverworldBlueprint
+	var door := blueprint.layout.door()
+	var z := door.z + 20
+	var on_trail := roundi(blueprint.layout.path_center(z))
+	assert_eq(blueprint.ground_height(on_trail, z), params.ground_y - OverworldTerrain.TRAIL_DEPTH)
+	assert_eq(blueprint.ground_height(on_trail + 60, z), params.ground_y)
