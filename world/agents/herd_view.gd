@@ -5,7 +5,8 @@ extends Node3D
 ## visible_instance_count, since changing instance_count reallocates the buffer. Each sync
 ## sends one packed buffer per layer instead of two server calls per agent.
 
-## Floats per instance: a 3 × 4 transform, row by row, then the custom colour.
+## Floats per instance: a 3 × 4 transform, row by row, then the custom colour (gait phase,
+## speed, brightness seed).
 const STRIDE := 16
 
 @export var capacity: int = 1000
@@ -79,6 +80,8 @@ func _write(buffer: PackedFloat32Array, slot: int, index: int) -> void:
 	buffer[at + 11] = position.y
 	buffer[at + 12] = fposmod(_herd.phases[index], 1.0)
 	buffer[at + 13] = _herd.speeds[index]
+	# The agent's index, not its slot: slots reshuffle when agents change tier.
+	buffer[at + 14] = index
 
 
 func _make_layer(mesh: Mesh, layer_name: String) -> MultiMeshInstance3D:

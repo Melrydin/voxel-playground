@@ -1,7 +1,8 @@
 shader_type spatial;
 // Animals from voxel assets on a MultiMesh: INSTANCE_CUSTOM.r is the gait phase (0..1),
-// .g the speed in m/s. Everything below leg_top_m is a leg and swings back and forth, the
-// diagonal pairs in opposite step, more at the hoof than at the hip.
+// .g the speed in m/s, .b the animal's own brightness seed. Everything below leg_top_m is a
+// leg and swings back and forth, the diagonal pairs in opposite step, more at the hoof than at
+// the hip.
 
 #include "res://voxel/shaders/voxel_common.gdshaderinc"
 
@@ -16,12 +17,14 @@ uniform float full_swing_speed = 0.3;
 // brightness. Model space, not world space: a sheep turned by any angle keeps its cubes.
 varying vec3 model_position;
 varying vec3 model_normal;
-varying flat vec3 instance_origin;
+// A seed per animal instead of its position: a walking animal's position changes every few
+// centimetres and would re-roll every cube's brightness.
+varying flat int seed;
 
 void vertex() {
 	model_position = VERTEX;
 	model_normal = NORMAL;
-	instance_origin = MODEL_MATRIX[3].xyz;
+	seed = int(INSTANCE_CUSTOM.b + 0.5);
 	if (VERTEX.y < leg_top_m) {
 		float side = VERTEX.x * VERTEX.z > 0.0 ? 3.14159265 : 0.0;
 		float strength = clamp(INSTANCE_CUSTOM.g / full_swing_speed, 0.0, 1.0);
@@ -32,7 +35,7 @@ void vertex() {
 
 void fragment() {
 	vec3 local = model_position / voxel_size - model_normal * 0.5;
-	ivec3 cell = ivec3(floor(local + 0.0001)) + ivec3(round(instance_origin / voxel_size));
+	ivec3 cell = ivec3(floor(local + 0.0001)) + ivec3(seed * 64, 0, 0);
 	ALBEDO = cell_color(COLOR.rgb, UV.x, cell);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;

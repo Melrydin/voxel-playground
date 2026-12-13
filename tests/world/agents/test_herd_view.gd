@@ -63,3 +63,19 @@ func test_far_agents_use_the_lod_copy() -> void:
 	view.sync()
 	assert_eq(view.near_multimesh().visible_instance_count, 1)
 	assert_eq(view.far_multimesh().visible_instance_count, 1)
+
+
+## The creature shader seeds each sheep's cube brightness from this value; seeding from the
+## position re-rolled every cube every 5 cm, so walking wool flickered.
+func test_brightness_seed_is_stable_per_agent() -> void:
+	var herd := Herd.new(&"sheep")
+	herd.add(Vector2(1, 1), 0.0)
+	herd.add(Vector2(2, 2), 0.0)
+	var view := _view(8)
+	view.bind(herd, BoxMesh.new(), BoxMesh.new(), _flat)
+	view.sync()
+	var seed := view.near_buffer()[14]
+	herd.positions[0] = Vector2(1.37, 1.21)
+	view.sync()
+	assert_eq(view.near_buffer()[14], seed, "same seed after a step")
+	assert_ne(view.near_buffer()[HerdView.STRIDE + 14], seed, "another sheep, another seed")
