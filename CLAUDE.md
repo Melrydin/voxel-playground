@@ -106,7 +106,10 @@ position, and `DioramaGenerator.STILL_ASSETS` (the cabin) never sway. The overwo
 hides behind dense `FogVolume` walls over a wide ground plane (`overworld_lighting.tscn`): mist
 shows only on geometry, never on the plain background colour.
 
-Terrain meshes are cached under `user://voxel_cache<suffix>/<params-hash>_<code-hash>/`, one root
+The terrain is meshed in 32³ chunks on worker threads, and each square region of
+`terrain_region_chunks` × `terrain_region_chunks` chunks (8, i.e. 12.8 m, in `WorldParams`) over
+the full height is joined into one mesh, so the overworld draws about 400 instead of 4200 calls.
+Terrain region meshes are cached under `user://voxel_cache<suffix>/<params-hash>_<code-hash>/`, one root
 per world type (no suffix for the diorama, `_overworld` for the overworld), because each root
 keeps only its newest key; asset meshes
 under `user://voxel_cache_assets/<hash>/`, their half-resolution copies under
