@@ -5,6 +5,7 @@ extends Node3D
 ##   -- --fps-report=<seconds> [--spot=<name>]   logs FPS, draw calls and memory (vsync off)
 ##      after a warm-up, then quits
 ##   -- --agents=<sheep>,<villagers>   overrides the overworld's agent counts
+##   -- --time=<hour>   starts the overworld's lighting at that hour (e.g. 23 for night)
 
 const FPS_WARMUP_SECONDS := 3.0
 const DEFAULT_REPORT_SECONDS := 8.0
@@ -23,6 +24,7 @@ var _sampler := PerfSampler.new()
 func _ready() -> void:
 	_options = CliOptions.parse(OS.get_cmdline_user_args())
 	_apply_camera_options()
+	_apply_time_of_day()
 	_start_agents()
 	if _options.has("screenshot"):
 		CliOptions.save_screenshot_and_quit.call_deferred(
@@ -54,6 +56,19 @@ func _start_agents() -> void:
 	_director.sheep_count = counts.x
 	_director.npc_count = counts.y
 	_director.start(_generator.last_plan, _generator.params)
+
+
+func _apply_time_of_day() -> void:
+	var hour := time_of_day(_options)
+	var lighting := get_node_or_null("Lighting")
+	if hour >= 0.0 and lighting != null and "time_of_day" in lighting:
+		lighting.set("time_of_day", hour)
+
+
+## The hour from --time=<hour>; -1 when absent or not a number.
+static func time_of_day(options: Dictionary) -> float:
+	var value := String(options.get("time", ""))
+	return float(value) if value.is_valid_float() else -1.0
 
 
 ## Sheep and villagers from --agents=<sheep>,<villagers>, else the scene's counts.

@@ -23,3 +23,10 @@ func test_agent_counts_from_options() -> void:
 	assert_eq(WorldView.agent_counts({}, Vector2i(12, 2)), Vector2i(12, 2))
 	assert_eq(WorldView.agent_counts({"agents": "500"}, Vector2i(12, 2)), Vector2i(12, 2))
 	assert_eq(WorldView.agent_counts({"agents": "a,b"}, Vector2i(12, 2)), Vector2i(12, 2))
+
+
+## The night screenshot needs a fixed hour; without --time the lighting keeps its own.
+func test_time_of_day_option() -> void:
+	assert_eq(WorldView.time_of_day({"time": "23"}), 23.0)
+	assert_eq(WorldView.time_of_day({"time": "x"}), -1.0)
+	assert_eq(WorldView.time_of_day({}), -1.0)
