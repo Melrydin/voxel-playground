@@ -23,16 +23,15 @@ static func names() -> Array[StringName]:
 	result.append(&"cabin")
 	result.append(&"factory_hall")
 	result.append(&"workshop")
+	result.append(&"sheep")
+	result.append(&"sheep_pen")
 	return result
 
 
 static func build(asset_name: StringName, palette: VoxelPalette) -> VoxelAsset:
-	if asset_name == &"cabin":
-		return _asset(asset_name, palette, CabinRecipe.new(palette, hash("cabin")).build())
-	if asset_name == &"factory_hall":
-		return _asset(asset_name, palette, HallRecipe.build_asset(palette))
-	if asset_name == &"workshop":
-		return _asset(asset_name, palette, WORKSHOP_RECIPE.new(palette, hash("workshop")).build())
+	var single := _build_single(asset_name, palette)
+	if single != null:
+		return _asset(asset_name, palette, single)
 	var family := String(asset_name).rsplit("_", true, 1)
 	var index := int(family[1]) - 1
 	var trees := TreeRecipes.new(palette, hash(String(asset_name)))
@@ -49,6 +48,22 @@ static func build(asset_name: StringName, palette: VoxelPalette) -> VoxelAsset:
 			Log.error("unknown asset: %s" % asset_name, "Assets")
 			return null
 	return _asset(asset_name, palette, trees.grid)
+
+
+## The assets with one variant only; null for the tree and bush families.
+static func _build_single(asset_name: StringName, palette: VoxelPalette) -> VoxelGrid:
+	match asset_name:
+		&"cabin":
+			return CabinRecipe.new(palette, hash("cabin")).build()
+		&"factory_hall":
+			return HallRecipe.build_asset(palette)
+		&"workshop":
+			return WORKSHOP_RECIPE.new(palette, hash("workshop")).build()
+		&"sheep":
+			return SheepRecipe.new(palette, hash("sheep")).build()
+		&"sheep_pen":
+			return PenRecipe.new(palette).build()
+	return null
 
 
 static func _asset(asset_name: StringName, palette: VoxelPalette, grid: VoxelGrid) -> VoxelAsset:

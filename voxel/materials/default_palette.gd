@@ -86,6 +86,10 @@ const ENTRIES: Array = [
 	[&"factory_iron", "554d49", 0.08, 0.0],
 	[&"factory_copper", "946242", 0.09, 0.0],
 	[&"factory_brass", "c49651", 0.06, 0.0],
+	# sheep
+	[&"wool", "ece6d6", 0.06, 0.0],
+	[&"wool_dark", "3b332d", 0.06, 0.0],
+	[&"hoof", "2a2420", 0.05, 0.0],
 ]
 
 
