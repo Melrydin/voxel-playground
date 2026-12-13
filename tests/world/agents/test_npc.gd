@@ -65,3 +65,22 @@ func test_near_npc_walks_to_the_next_stop() -> void:
 		NpcDriver.step(herd, 0, walker, schedule, walk, astar, 0.05, 1.0)
 	assert_gt(herd.positions[0].distance_to(Vector2(2, 2)), 1.0, "it walks")
 	assert_gt(herd.speeds.size(), 0)
+
+
+## A stop inside a closed fence is walkable but unreachable; retrying it forever would freeze
+## the villager and run a full A* search every two seconds.
+func test_unreachable_stop_is_skipped_on_retry() -> void:
+	var walk := WalkMap.new(0.5, 20.0)
+	walk.block_outline(Rect2(12, 2, 6, 6), 0.3)
+	var herd := Herd.new(&"villager_woman")
+	herd.add(Vector2(4, 15), 0.0)
+	var schedule := NpcSchedule.new()
+	schedule.stops = [Vector3(4, 15, 0.0), Vector3(15, 5, 8.0), Vector3(8, 15, 16.0)]
+	var walker := NpcWalker.new()
+	var astar := walk.to_astar()
+	walker.plan(astar, walk, Vector2(4, 15), Vector2(4, 15))
+	var furthest := 0.0
+	for step in 600:
+		NpcDriver.step(herd, 0, walker, schedule, walk, astar, 0.05, 1.0)
+		furthest = maxf(furthest, herd.positions[0].x)
+	assert_gt(furthest, 6.0, "went on to the next stop")

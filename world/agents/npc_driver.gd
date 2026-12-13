@@ -28,8 +28,9 @@ static func step(
 		return
 	herd.actions[index] = VillagerCrowd.ACTION_NONE
 	if walker.waiting:
+		# The next stop, not the same: a walkable stop can still be closed in, like the pen.
 		if walker.retry_due(delta):
-			walker.plan(astar, walk, herd.positions[index], schedule.stop_point(walker.stop_index))
+			_head_for_next_stop(herd, index, walker, schedule, walk, astar)
 		return
 	if walker.arrived():
 		_head_for_next_stop(herd, index, walker, schedule, walk, astar)
