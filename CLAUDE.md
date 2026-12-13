@@ -31,7 +31,7 @@ Only what applies here is repeated below; Dungeon-Factory's architecture rules (
 Top-level folders are domains. `voxel/` groups scripts into `data/`, `formats/`, `materials/`,
 `meshing/` and `shaders/`. `world/` keeps shared terrain and caching in `generation/`,
 asset loading and placement in `assets/`, settings and layout in `overworld/` and
-`diorama/`, and animals and villagers in `agents/`. The top-level `assets/` holds the recipes, the built `voxel/*.vxa`,
+`diorama/`, region streaming in `streaming/`, and animals and villagers in `agents/`. The top-level `assets/` holds the recipes, the built `voxel/*.vxa`,
 their half-resolution copies `voxel/lod/*.vxa` and the Goxel exports `gox/*.gox`;
 `characters/` holds the rigged villagers (`*.glb`, from `blender/characters/`) and their
 baked copies `characters/baked/*.res`.
@@ -65,6 +65,7 @@ Look and performance checks without a person at the mouse (not headless):
 <GODOT> --path <PROJ> -- --fps-report=8 [--spot=<name>] [camera options]   # vsync off
 <GODOT> --path <PROJ> -- --agents=<sheep>,<villagers>   # overrides the 12 sheep and 2 villagers
 <GODOT> --path <PROJ> -- --season=<value>   # 0 spring, 1 summer (default), 2 autumn, 3 winter
+<GODOT> --path <PROJ> -- --map-size=20000 --target=500,500   # a 1 km overworld at 5 cm per voxel
 tools/perf/benchmark.sh [seconds]   # cabin, river, edge, far and crowd (500 + 1000) spots
 ```
 
@@ -72,16 +73,16 @@ The perf line holds average, minimum and 1 % low FPS, draw calls, objects, primi
 and static memory, and `sim`, the agents' step time in milliseconds. The benchmark script exits non-zero when a spot logs no perf line.
 
 `--target=<x>,<z>` puts the camera's target at that ground spot in metres: the cabin is at 50,50
-and the river runs near x = 22. W/A/S/D drive the camera in screen
-directions and the wheel zooms between 18 and 50 m; the pitch stays between −70° and −50° and
-the target inside 20–80 m.
+and the river runs near x = 22 on the default map. W/A/S/D move in screen directions, and the
+wheel zooms between 10 and 70 m. The target stays 20 m inside each edge on the default and
+larger maps. With `--map-size` and no explicit target the camera starts in the centre.
 
 Voxel assets (cabin, pines, birches, oaks and their bare winter twins, bushes, factory hall, sheep, sheep pen) are not built at runtime. Their recipes in
 `assets/recipes/` run once through the build tool, which writes `assets/voxel/<name>.vxa`
 (loaded by the game), `assets/voxel/lod/<name>.vxa` (half resolution) and
 `assets/gox/<name>.gox` (opens in Goxel, any size). The build tool hollows every asset: the
 visible skin stays, backed by one layer of `hidden` filler, and everything deeper is removed,
-so faces and AO stay the same. The cube count in the overlay counts drawn cubes only. After
+so faces and AO stay the same. After
 editing a recipe, the hollower or the downsampler, or adding a recipe to `AssetCatalog`,
 rebuild and commit the files:
 
@@ -97,7 +98,8 @@ Each world is a `WorldParams` resource (`DioramaParams`, `OverworldParams`) whos
 `create_blueprint()` returns a `WorldBlueprint` that places the assets, builds the terrain and
 hands over the water's flow map; `DioramaGenerator` builds any of them.
 
-Placed assets are MultiMeshes per asset and 240-voxel tile (`asset_tile_size`). Near the camera
+Placed assets are MultiMeshes per asset and tile. The overworld uses region-sized tiles and the
+diorama uses `asset_tile_size` (240 voxels by default). Near the camera
 the full mesh shows and the half-resolution copy casts its shadow; beyond `lod_distance` (70 m,
 in `WorldParams`) the copy replaces both. The cabin keeps its own full shadow
 (`DioramaGenerator.OWN_SHADOW_ASSETS`), because its one-voxel window frames vanish in the copy.
@@ -120,26 +122,30 @@ position, and `DioramaGenerator.STILL_ASSETS` (the cabin) never sway. The overwo
 hides behind dense `FogVolume` walls over a wide ground plane (`overworld_lighting.tscn`): mist
 shows only on geometry, never on the plain background colour.
 
-The terrain is meshed in 32³ chunks on worker threads, and each square region of
-`terrain_region_chunks` × `terrain_region_chunks` chunks (8, i.e. 12.8 m, in `WorldParams`) over
-the full height is joined into one mesh, so the overworld draws about 400 instead of 4200 calls.
-Terrain region meshes are cached under `user://voxel_cache<suffix>/<params-hash>_<code-hash>/`, one root
-per world type (no suffix for the diorama, `_overworld` for the overworld), because each root
-keeps only its newest key; asset meshes
-under `user://voxel_cache_assets/<hash>/`, their half-resolution copies under
-`user://voxel_cache_assets_lod/<hash>/` (`~/.local/share/godot/app_userdata/voxel-playground/`).
-The terrain key covers every parameter, the scripts in `voxel/` and `world/` recursively
-(excluding `mesh_cache.gd`), and the asset key. The asset key covers the `.vxa` files, every
-script under `voxel/`, the voxel size and the palette's names, variations and colour columns
-(colours are looked up in the shader, so editing one needs no rebuild). An uncached build takes about 10 s for the diorama and
-about 25 s for the overworld. Opening the project in
-the editor also builds (the generator is `@tool`); every script it calls must be `@tool` too,
-or it silently builds nothing.
+Terrain is meshed in 32³ chunks, joined over the full height into square regions of
+`terrain_region_chunks` × `terrain_region_chunks` chunks (8, i.e. 12.8 m, by default).
+`WorldStreamer` builds nearby overworld regions on worker threads with a one-voxel border
+for face culling and ambient occlusion. It prioritizes the camera's ground footprint and
+prefetches ahead while walking. The main thread spawns up to two regions per frame and
+frees distant regions after a one-region margin. The overlay counts loaded
+regions for the overworld and drawn cubes for the diorama. Screenshots and FPS reports wait
+for the initial regions. Startup logs the time to the first full view and to the end of prefetch. The whole-map flow
+texture stays within 1024 × 1024 texels, and the mist and fallback ground extend to the map edges.
+
+The overworld has no terrain mesh cache. The diorama retains its terrain cache under
+`user://voxel_cache/<params-hash>_<code-hash>/`. The terrain key covers every parameter,
+the scripts in `voxel/` and `world/` recursively (excluding `mesh_cache.gd` and the agents),
+and the asset key. Meshes from `.vxa` assets still use `user://voxel_cache_assets/<hash>/`
+and `user://voxel_cache_assets_lod/<hash>/`. The asset key covers the `.vxa` files, every
+script under `voxel/`, the voxel size and the palette's names, variations and colour columns.
+The editor also builds the world through the `@tool` generator. Its runtime dependencies
+need `@tool` too.
 
 Agents (`world/agents/`) never touch the scene tree per agent. A `Herd` keeps one species in
 packed arrays; `AgentSimulation` steps it with `SpatialHash` separation, and `WalkMap`
 (0.5 m cells, built from the blueprint and the placements) keeps it out of the river, the
-buildings, tree trunks and the pen's fence. Sheep roam the pen's inside (`Herd.home`).
+buildings, tree trunks and the pen's fence. On a large streaming map the walk grid covers the
+100 × 100 m square around the village. Sheep roam the pen's inside (`Herd.home`).
 `AgentTiers` steps agents within 30 m of the camera's focus every physics frame, those
 within 60 m every 15th, and parks the rest. Far villagers stand at their `NpcSchedule` stop.
 Near ones walk the stops with `AStarGrid2D` (`NpcWalker`, `NpcDriver`) and work a few seconds
