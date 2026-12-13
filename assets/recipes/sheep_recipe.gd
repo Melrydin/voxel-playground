@@ -5,14 +5,14 @@ extends RefCounted
 ## feet on the ground (y = 0). Only the legs reach below LEG_TOP, so creature.gdshader can
 ## swing everything down there without tearing the wool.
 
-const LEG_TOP := 8
-const LEG_X: Array[int] = [-5, 3]
-const LEG_Z: Array[int] = [-6, 3]
+const LEG_TOP := 6
+const LEG_X: Array[int] = [-4, 1]
+const LEG_Z: Array[int] = [-5, 1]
 const HOOF_TOP := 1
-const BODY_CENTER := Vector3(-0.5, 14.5, -1.0)
-const BODY_RADII := Vector3(6.4, 6.4, 8.0)
-const HEAD_CENTER := Vector3(-0.5, 16.0, 7.8)
-const HEAD_RADII := Vector3(2.6, 3.0, 2.6)
+const BODY_CENTER := Vector3(-0.5, 11.0, -1.0)
+const BODY_RADII := Vector3(5.2, 5.0, 6.6)
+const HEAD_CENTER := Vector3(-0.5, 12.5, 6.2)
+const HEAD_RADII := Vector3(2.2, 2.5, 2.2)
 const FLUFF_BALLS := 7
 
 var grid := VoxelGrid.new()
@@ -34,10 +34,11 @@ func build() -> VoxelGrid:
 	_ball(BODY_CENTER, BODY_RADII, _wool)
 	_build_fluff()
 	_ball(HEAD_CENTER, HEAD_RADII, _face)
-	_ball(HEAD_CENTER + Vector3(0.0, 2.6, -0.8), Vector3(2.4, 1.4, 2.0), _wool)
-	for ear_x in [-4, 3]:
-		grid.fill_box(Vector3i(ear_x, 17, 6), Vector3i(ear_x, 17, 7), _face)
+	_ball(HEAD_CENTER + Vector3(0.0, 2.2, -0.7), Vector3(2.0, 1.2, 1.7), _wool)
+	for ear_x in [-3, 2]:
+		grid.fill_box(Vector3i(ear_x, 13, 5), Vector3i(ear_x, 13, 6), _face)
 	_ball(BODY_CENTER + Vector3(0.0, 1.0, -BODY_RADII.z - 0.5), Vector3.ONE * 1.2, _wool)
+	_hang_fleece_onto_legs()
 	return grid
 
 
@@ -52,6 +53,23 @@ func _build_legs() -> void:
 				Vector3i(leg_x + 1, LEG_TOP - 1, leg_z + 1),
 				_face
 			)
+
+
+## The body's underside rises away from its middle, so above each leg the fleece hangs down
+## to LEG_TOP; otherwise the legs would end in the air below the wool.
+func _hang_fleece_onto_legs() -> void:
+	for leg_x in LEG_X:
+		for leg_z in LEG_Z:
+			for column in [
+				Vector2i(leg_x, leg_z),
+				Vector2i(leg_x + 1, leg_z),
+				Vector2i(leg_x, leg_z + 1),
+				Vector2i(leg_x + 1, leg_z + 1)
+			]:
+				var y := LEG_TOP
+				while y < BODY_CENTER.y and grid.get_voxel(Vector3i(column.x, y, column.y)) == 0:
+					grid.set_voxel(Vector3i(column.x, y, column.y), _wool)
+					y += 1
 
 
 ## Small wool balls over the back and flanks, so the outline is lumpy like a fleece.
