@@ -1,0 +1,172 @@
+extends GutTest
+## The streamer keeps only the regions around the focus in the scene. A region that is wrong
+## here either leaves a hole under the camera, piles up regions the camera has left, or
+## stalls a frame by spawning too much at once.
+
+const ASSET_CACHE := "user://voxel_cache_test_stream_assets"
+const MAX_FRAMES := 900
+
+
+func after_all() -> void:
+	MeshCache.clear_all(ASSET_CACHE)
+	MeshCache.clear_all(ASSET_CACHE + AssetLibrary.LOD_CACHE_SUFFIX)
+
+
+## 512 voxels = 25.6 m, regions of 128 voxels = 6.4 m: a 4 × 4 map.
+static func _params() -> OverworldParams:
+	var params := OverworldParams.new()
+	params.map_size = 512
+	params.ground_y = 10
+	params.forest_band = 60
+	params.river_x = 0.3
+	params.river_width = 20
+	params.river_meander = 10
+	params.puddle_count = 2
+	params.terrain_region_chunks = 4
+	params.asset_tile_size = 128
+	params.view_radius = 3.0
+	return params
+
+
+func _streamer(spawns_per_frame: int = 2) -> WorldStreamer:
+	var streamer := WorldStreamer.new()
+	streamer.spawns_per_frame = spawns_per_frame
+	streamer.setup(_params(), AssetTiles.new(), {}, SeasonalAssets.new())
+	return streamer
+
+
+func _settle(streamer: WorldStreamer) -> void:
+	for frame in MAX_FRAMES:
+		await get_tree().process_frame
+		if streamer.pending_in_view() == 0 and not streamer.busy():
+			return
+	fail_test("streamer did not settle")
+
+
+func _sorted(regions: Array[Vector2i]) -> Array[Vector2i]:
+	var copy := regions.duplicate()
+	copy.sort()
+	return copy
+
+
+func test_streamer_shows_wanted_regions() -> void:
+	var streamer := _streamer()
+	streamer.focus = Vector2(6.4, 6.4)
+	add_child_autofree(streamer)
+	await _settle(streamer)
+	var expected: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
+	assert_eq(_sorted(streamer.loaded_regions()), _sorted(expected))
+	assert_eq(streamer.get_child_count(), 4)
+	assert_not_null(streamer.get_node_or_null("region_1_1/Terrain"))
+
+
+func test_moving_focus_frees_old_regions() -> void:
+	var streamer := _streamer()
+	streamer.focus = Vector2(6.4, 6.4)
+	add_child_autofree(streamer)
+	await _settle(streamer)
+	streamer.focus = Vector2(20.0, 20.0)
+	await _settle(streamer)
+	var expected: Array[Vector2i] = [Vector2i(2, 2), Vector2i(3, 2), Vector2i(2, 3), Vector2i(3, 3)]
+	assert_eq(_sorted(streamer.loaded_regions()), _sorted(expected))
+	await get_tree().process_frame
+	assert_eq(streamer.get_child_count(), 4, "the old regions are freed")
+
+
+func test_region_finished_after_leaving_is_dropped() -> void:
+	var streamer := _streamer()
+	var shown: Array[Vector2i] = []
+	streamer.region_shown.connect(func(region: Vector2i) -> void: shown.append(region))
+	streamer.focus = Vector2(1.0, 1.0)
+	add_child_autofree(streamer)
+	await get_tree().process_frame
+	assert_true(streamer.busy(), "the corner region was submitted")
+	streamer.focus = Vector2(12.8, 1.0)
+	await _settle(streamer)
+	assert_does_not_have(shown, Vector2i(0, 0))
+	assert_null(streamer.get_node_or_null("region_0_0"))
+
+
+func test_spawn_budget_per_frame() -> void:
+	var streamer := _streamer(2)
+	var per_frame: Dictionary[int, int] = {}
+	streamer.region_shown.connect(
+		func(_region: Vector2i) -> void:
+			var frame := Engine.get_process_frames()
+			per_frame[frame] = per_frame.get(frame, 0) + 1
+	)
+	streamer.focus = Vector2(12.8, 12.8)
+	streamer.view_radius = 30.0
+	add_child_autofree(streamer)
+	await _settle(streamer)
+	var total := 0
+	for frame in per_frame:
+		assert_lte(per_frame[frame], 2, "frame %d" % frame)
+		total += per_frame[frame]
+	assert_eq(total, 16)
+
+
+func _generator(params: OverworldParams) -> DioramaGenerator:
+	var generator := DioramaGenerator.new()
+	generator.params = params
+	generator.use_cache = false
+	generator.asset_cache_root = ASSET_CACHE
+	return generator
+
+
+func _oak_tiles(streamer: WorldStreamer) -> Array[MultiMeshInstance3D]:
+	var found: Array[MultiMeshInstance3D] = []
+	for region in streamer.get_children():
+		for layer in ["Near", "Shadows", "Far"]:
+			for tile in region.get_node(layer).get_children():
+				if String(tile.get_meta(SeasonalAssets.ASSET_META, &"")).begins_with("oak_"):
+					found.append(tile)
+	return found
+
+
+## A streaming world has no global chunk or asset layers; the generator hands everything to
+## the streamer, keeps the palette and the water's current, and still plans the agents' world.
+func test_streaming_generator_starts_a_streamer() -> void:
+	var params := _params()
+	params.view_radius = 30.0
+	var generator := _generator(params)
+	add_child_autofree(generator)
+	var streamer: WorldStreamer = generator.get_node("WorldStreamer")
+	await _settle(streamer)
+	assert_null(generator.get_node_or_null("Chunks"))
+	assert_null(generator.get_node_or_null("Assets"))
+	assert_not_null(generator.last_plan)
+	assert_eq(streamer.loaded_regions().size(), 16)
+	var water := 0
+	for region in streamer.get_children():
+		var terrain := region.get_node("Terrain") as MeshInstance3D
+		for surface in terrain.mesh.get_surface_count():
+			if terrain.mesh.surface_get_name(surface) == "water":
+				var material := terrain.get_surface_override_material(surface) as ShaderMaterial
+				assert_not_null(material.get_shader_parameter(&"flow_map"))
+				water += 1
+	assert_gt(water, 0, "the river crosses some regions")
+
+
+## Winter must reach regions already shown and regions that appear later.
+func test_leafless_reaches_loaded_and_new_regions() -> void:
+	var generator := _generator(_params())
+	add_child_autofree(generator)
+	var streamer: WorldStreamer = generator.get_node("WorldStreamer")
+	streamer.view_radius = 9.0
+	await _settle(streamer)
+	var leafy := _oak_tiles(streamer).size()
+	generator.set_leafless(true)
+	streamer.view_radius = 30.0
+	await _settle(streamer)
+	assert_eq(streamer.loaded_regions().size(), 16)
+	var oaks := _oak_tiles(streamer)
+	assert_gt(leafy, 0, "some oaks were shown in summer")
+	assert_gt(oaks.size(), leafy, "more oaks appeared in winter")
+	for tile in oaks:
+		var asset: StringName = tile.get_meta(SeasonalAssets.ASSET_META)
+		var bare := SeasonalAssets.VARIANTS[asset]
+		var meshes := (
+			streamer.tiles.full if tile.get_parent().name == "Near" else streamer.tiles.half
+		)
+		assert_same(tile.multimesh.mesh, meshes[bare], str(tile.get_path()))

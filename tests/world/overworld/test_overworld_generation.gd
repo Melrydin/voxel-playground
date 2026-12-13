@@ -1,6 +1,7 @@
 extends GutTest
 ## The whole overworld through the generator, on a small map: the river must reach the water
-## shader together with its current.
+## shader together with its current. The overworld streams, so everything lives in the
+## WorldStreamer's region nodes.
 
 const ASSET_CACHE := "user://voxel_cache_test_assets"
 
@@ -15,6 +16,7 @@ func before_all() -> void:
 	params.river_width = 24
 	params.river_meander = 12
 	params.bush_count = 20
+	params.view_radius = 40.0
 	generator = DioramaGenerator.new()
 	generator.params = params
 	generator.use_cache = false
@@ -28,9 +30,25 @@ func after_all() -> void:
 	MeshCache.root = MeshCache.DEFAULT_ROOT
 
 
-func _water_materials() -> Array[ShaderMaterial]:
+func _settled() -> WorldStreamer:
+	var streamer: WorldStreamer = generator.get_node("WorldStreamer")
+	for frame in 900:
+		if streamer.pending_in_view() == 0 and not streamer.busy():
+			break
+		await get_tree().process_frame
+	return streamer
+
+
+func _terrains(streamer: WorldStreamer) -> Array[MeshInstance3D]:
+	var terrains: Array[MeshInstance3D] = []
+	for region in streamer.get_children():
+		terrains.append(region.get_node("Terrain"))
+	return terrains
+
+
+func _water_materials(streamer: WorldStreamer) -> Array[ShaderMaterial]:
 	var materials: Array[ShaderMaterial] = []
-	for chunk: MeshInstance3D in generator.get_node("Chunks").get_children():
+	for chunk in _terrains(streamer):
 		for surface in chunk.mesh.get_surface_count():
 			if chunk.mesh.surface_get_name(surface) == "water":
 				materials.append(chunk.get_surface_override_material(surface) as ShaderMaterial)
@@ -38,7 +56,7 @@ func _water_materials() -> Array[ShaderMaterial]:
 
 
 func test_water_surface_gets_the_water_material() -> void:
-	var materials := _water_materials()
+	var materials := _water_materials(await _settled())
 	assert_gt(materials.size(), 0, "the river reaches some chunks")
 	for material in materials:
 		assert_eq(material.shader, DioramaGenerator.WATER_SHADER)
@@ -62,15 +80,23 @@ static func _sway_of(instance: GeometryInstance3D) -> float:
 
 ## Trees sway, but a swaying cabin or ground would look like an earthquake.
 func test_trees_sway_but_cabin_and_terrain_do_not() -> void:
+	var streamer := await _settled()
 	var swaying := 0
-	for layer in ["Assets", "AssetShadows", "AssetsFar"]:
-		for child: GeometryInstance3D in generator.get_node(layer).get_children():
+	for layer in _layers(streamer):
+		for child: GeometryInstance3D in layer.get_children():
 			var sway := _sway_of(child)
 			if String(child.name).begins_with("cabin"):
 				assert_eq(sway, 0.0, "the cabin stands still")
 			else:
-				assert_gt(sway, 0.0, "%s/%s" % [layer, child.name])
+				assert_gt(sway, 0.0, str(child.get_path()))
 				swaying += 1
 	assert_gt(swaying, 0)
-	var chunk: MeshInstance3D = generator.get_node("Chunks").get_child(0)
-	assert_eq(_sway_of(chunk), 0.0, "the ground stands still")
+	assert_eq(_sway_of(_terrains(streamer)[0]), 0.0, "the ground stands still")
+
+
+func _layers(streamer: WorldStreamer) -> Array[Node]:
+	var layers: Array[Node] = []
+	for region in streamer.get_children():
+		for layer_name in ["Near", "Shadows", "Far"]:
+			layers.append(region.get_node(layer_name))
+	return layers

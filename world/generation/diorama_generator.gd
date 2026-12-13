@@ -55,6 +55,8 @@ class WorldPlan:
 	var palette: VoxelPalette
 	var blueprint: WorldBlueprint
 	var assets: Dictionary[StringName, VoxelAsset]
+	var footprints: Dictionary[StringName, int]
+	var bounds: Dictionary[StringName, Rect2i]
 	var placements: Array[AssetPlacement]
 	var asset_key: String
 
@@ -68,14 +70,16 @@ func regenerate() -> void:
 
 
 func generate(force: bool = false) -> void:
-	if params == null:
-		params = DioramaParams.new()
 	_ensure_materials()
 	var start := Time.get_ticks_msec()
 	var stats := {"voxels": 0, "from_cache": false}
 	var plan := plan_world(params, asset_folder)
 	apply_palette(plan.palette)
 	last_plan = plan
+	if params.streaming:
+		_start_streaming(plan, start)
+		return
+	_remove_child_named("WorldStreamer")
 	var meshes := _load_or_build(force, stats, plan)
 	_water_material = make_water_material(plan.blueprint.flow_map(), params)
 	_spawn_chunks(meshes)
@@ -114,13 +118,11 @@ static func plan_world(world: WorldParams, folder: String) -> WorldPlan:
 	plan.palette = DefaultPalette.build()
 	plan.blueprint = world.create_blueprint()
 	plan.assets = AssetLibrary.load_folder(folder, plan.palette)
-	var footprints: Dictionary[StringName, int] = {}
-	var bounds: Dictionary[StringName, Rect2i] = {}
 	for asset_name in plan.assets:
 		var asset := plan.assets[asset_name]
-		footprints[asset_name] = AssetPlacer.footprint_of(asset)
-		bounds[asset_name] = AssetPlacer.footprint_rect_of(asset)
-	plan.placements = plan.blueprint.place_assets(footprints, bounds)
+		plan.footprints[asset_name] = AssetPlacer.footprint_of(asset)
+		plan.bounds[asset_name] = AssetPlacer.footprint_rect_of(asset)
+	plan.placements = plan.blueprint.place_assets(plan.footprints, plan.bounds)
 	plan.asset_key = AssetLibrary.cache_key(folder, world.voxel_size, plan.assets)
 	return plan
 
@@ -160,6 +162,8 @@ static func _by_chunk_name(
 
 ## Rebuilt on every generate: the shader needs the current voxel size to find each cube.
 func _ensure_materials() -> void:
+	if params == null:
+		params = DioramaParams.new()
 	_opaque_material = make_material(0.0, params.voxel_size)
 	_emissive_material = make_material(WINDOW_EMISSION, params.voxel_size)
 	_sway_opaque_material = make_material(0.0, params.voxel_size, params.wind_sway)
@@ -383,6 +387,36 @@ func set_leafless(leafless: bool) -> void:
 	_seasonal.leafless = leafless
 	if has_node("Assets"):
 		_seasonal.apply($Assets, $AssetShadows, $AssetsFar)
+	if has_node("WorldStreamer"):
+		($WorldStreamer as WorldStreamer).apply_season()
+
+
+## Streaming worlds build no terrain here: a WorldStreamer builds the regions around the
+## camera. The plan still places every asset, for the agents and their walk map.
+func _start_streaming(plan: WorldPlan, start: int) -> void:
+	for container in ["Chunks", "Assets", "AssetShadows", "AssetsFar", "WorldStreamer"]:
+		_remove_child_named(container)
+	_water_material = make_water_material(plan.blueprint.flow_map(), params)
+	var materials := {
+		"opaque": _opaque_material, "emissive": _emissive_material, "water": _water_material
+	}
+	var streamer := WorldStreamer.new()
+	streamer.name = "WorldStreamer"
+	streamer.setup(
+		params, load_asset_tiles(plan, {}), materials, _seasonal, plan.footprints, plan.bounds
+	)
+	add_child(streamer)
+	last_stats = {"streaming": true, "placements": plan.placements.size()}
+	last_stats.seconds = (Time.get_ticks_msec() - start) / 1000.0
+	Log.info("streaming world ready: %s" % last_stats, "Generator")
+	generated.emit(last_stats)
+
+
+func _remove_child_named(child_name: String) -> void:
+	var child := get_node_or_null(child_name)
+	if child != null:
+		remove_child(child)
+		child.free()
 
 
 func _keep_still(

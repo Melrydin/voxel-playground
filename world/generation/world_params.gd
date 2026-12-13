@@ -18,6 +18,10 @@ extends Resource
 @export var lod_distance: float = 70.0
 ## Metres the crown of a 5 m tree sways in the wind; 0 keeps every asset still.
 @export var wind_sway: float = 0.0
+## Build only the regions around the camera, on worker threads and without a terrain cache.
+@export var streaming: bool = false
+## Metres around the camera's focus in which a streaming world keeps its regions.
+@export var view_radius: float = 60.0
 
 
 ## Voxels along one side of the square world.

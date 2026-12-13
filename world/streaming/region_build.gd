@@ -27,7 +27,8 @@ static func build(
 	)
 	for chunk in own:
 		result.voxel_count += grid.chunk_voxel_count(chunk)
-	result.placements = blueprint.place_assets_in(footprints, bounds, area)
+	if not footprints.is_empty():
+		result.placements = blueprint.place_assets_in(footprints, bounds, area)
 	return result
 
 

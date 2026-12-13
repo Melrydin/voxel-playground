@@ -24,6 +24,8 @@ extends WorldParams
 func _init() -> void:
 	grass_tuft_density = 0.006
 	wind_sway = 0.07
+	streaming = true
+	asset_tile_size = terrain_region_chunks * VoxelGrid.CHUNK_SIZE
 
 
 func world_size() -> int:

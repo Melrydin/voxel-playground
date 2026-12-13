@@ -7,6 +7,7 @@ extends Node3D
 ##   -- --agents=<sheep>,<villagers>   overrides the overworld's agent counts
 ##   -- --time=<hour>   starts the overworld's lighting at that hour (e.g. 23 for night)
 ##   -- --season=<value>   0 spring, 1 summer, 2 autumn, 3 winter (fractions blend)
+##   -- --map-size=<voxels>   rebuilds a streaming world at that size (e.g. 20000 for 1 km)
 
 const FPS_WARMUP_SECONDS := 3.0
 const DEFAULT_REPORT_SECONDS := 8.0
@@ -24,14 +25,13 @@ var _sampler := PerfSampler.new()
 
 func _ready() -> void:
 	_options = CliOptions.parse(OS.get_cmdline_user_args())
+	_apply_map_size()
 	_apply_camera_options()
 	_apply_time_of_day()
 	_apply_season()
 	_start_agents()
 	if _options.has("screenshot"):
-		CliOptions.save_screenshot_and_quit.call_deferred(
-			get_tree(), get_viewport(), _options.screenshot
-		)
+		_screenshot_when_ready.call_deferred()
 	if _options.has("fps-report"):
 		# Uncapped, so the report shows the headroom above 60 instead of the vsync limit.
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -40,11 +40,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var fps := Engine.get_frames_per_second()
 	var triangles := Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
-	var cubes: int = _generator.last_stats.get("cubes", 0)
-	_label.text = (
-		"%d FPS · %.1f M triangles · %.1f M cubes"
-		% [fps, triangles / 1_000_000.0, cubes / 1_000_000.0]
-	)
+	_label.text = "%d FPS · %.1f M triangles · %s" % [fps, triangles / 1_000_000.0, _world_size()]
+	var streamer := _streamer()
+	if streamer != null:
+		streamer.focus = Vector2(_camera.target.x, _camera.target.z)
 	if _director != null:
 		_director.set_focus(Vector2(_camera.target.x, _camera.target.z))
 	if _options.has("fps-report"):
@@ -65,6 +64,38 @@ func _apply_time_of_day() -> void:
 	var lighting := get_node_or_null("Lighting")
 	if hour >= 0.0 and lighting != null and "time_of_day" in lighting:
 		lighting.set("time_of_day", hour)
+
+
+func _streamer() -> WorldStreamer:
+	return _generator.get_node_or_null("WorldStreamer") as WorldStreamer
+
+
+## Streaming worlds count regions, the others the cubes they draw.
+func _world_size() -> String:
+	var streamer := _streamer()
+	if streamer != null:
+		return "%d regions" % streamer.loaded_regions().size()
+	var cubes: int = _generator.last_stats.get("cubes", 0)
+	return "%.1f M cubes" % (cubes / 1_000_000.0)
+
+
+## Whether every region in view is in the scene; always true without streaming.
+func _view_complete() -> bool:
+	var streamer := _streamer()
+	return streamer == null or (streamer.pending_in_view() == 0 and not streamer.busy())
+
+
+func _screenshot_when_ready() -> void:
+	while not _view_complete():
+		await get_tree().process_frame
+	CliOptions.save_screenshot_and_quit(get_tree(), get_viewport(), _options.screenshot)
+
+
+func _apply_map_size() -> void:
+	var size := int(String(_options.get("map-size", "0")))
+	if size > 0 and "map_size" in _generator.params:
+		_generator.params.set("map_size", size)
+		_generator.generate()
 
 
 func _apply_season() -> void:
@@ -117,6 +148,8 @@ static func spot_name(options: Dictionary) -> String:
 
 
 func _track_fps(delta: float, duration: float) -> void:
+	if not _view_complete():
+		return
 	_elapsed += delta
 	if _elapsed < FPS_WARMUP_SECONDS:
 		return
