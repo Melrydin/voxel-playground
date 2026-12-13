@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="WeatherState" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://world/weather/weather_state.gd" id="1_state"]
+
+[resource]
+script = ExtResource("1_state")
+wind = 0.56
+cloud_cover = 0.67
+fog_density = 0.12
