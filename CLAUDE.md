@@ -70,7 +70,9 @@ tools/perf/benchmark.sh [seconds]   # cabin, river, edge, far and crowd (500 + 1
 ```
 
 The perf line holds average, minimum and 1 % low FPS, draw calls, objects, primitives, video
-and static memory, and `sim`, the agents' step time in milliseconds. The benchmark script exits non-zero when a spot logs no perf line.
+and static memory. For agents, `sim` is the simulation time and `views` is the time to prepare and
+upload instance buffers, both in milliseconds per physics tick. The benchmark script exits non-zero
+when a spot logs no perf line.
 
 `--target=<x>,<z>` puts the camera's target at that ground spot in metres: the cabin is at 50,50
 and the river runs near x = 22 on the default map. W/A/S/D move in screen directions, and the
@@ -146,18 +148,29 @@ packed arrays; `AgentSimulation` steps it with `SpatialHash` separation, and `Wa
 (0.5 m cells, built from the blueprint and the placements) keeps it out of the river, the
 buildings, tree trunks and the pen's fence. On a large streaming map the walk grid covers the
 100 × 100 m square around the village. Sheep roam the pen's inside (`Herd.home`).
-`AgentTiers` steps agents within 30 m of the camera's focus every physics frame, those
-within 60 m every 15th, and parks the rest. Far villagers stand at their `NpcSchedule` stop.
-Near ones walk the stops with `AStarGrid2D` (`NpcWalker`, `NpcDriver`) and work a few seconds
-at each. `AgentDirector` in `overworld.tscn` owns them all; `world_view.gd` starts it after
-the generator and feeds it the camera target. Agent scripts stay out of the terrain cache
-key. Each species is drawn as one MultiMesh, allocated once; only `visible_instance_count`
-moves. Sheep use `HerdView` with `voxel/shaders/creature.gdshader`. It swings every vertex
-below `SheepRecipe.LEG_TOP` by the gait phase in `INSTANCE_CUSTOM`, and shares the cell hash
-with `voxel.gdshader` through `voxel_common.gdshaderinc`. Villagers use `VillagerCrowd` with
-`villager.gdshader`, which poses each vertex from a baked bone texture: the vertex's bone in
-`UV.x`, one row of 3 × 4 matrices per frame. After changing a villager `.glb`, bake again and
-commit the `.res` files:
+`AgentTiers` assigns near agents within 30 m of the camera's focus, mid agents within 60 m,
+and far agents beyond that. Near agents normally step on every physics tick and mid agents
+every 15th. Far villagers stand at their `NpcSchedule` stop. Near ones walk the stops with
+`AStarGrid2D` (`NpcWalker`, `NpcDriver`) and work a few seconds at each. `AgentDirector` in
+`overworld.tscn` owns them all, and `world_view.gd` starts it and feeds it the camera target.
+Agent scripts stay out of the terrain cache key.
+
+Each villager body uses one MultiMesh. Sheep use a near and a far MultiMesh. Each is
+allocated once, and only its `visible_instance_count` moves. For a population of at least
+256 sheep or villagers, near agents are spread across three physics ticks and walk the
+accumulated elapsed time. At 256 or more agents in total, the renderer updates one group
+per tick and omits instances outside the camera footprint plus a margin. With 256 or more
+sheep, the near layer also uses the half-resolution asset. With 256 or more villagers, both
+bodies use coarser baked meshes with the same bone animation. These large populations omit
+individual cast shadows.
+
+Sheep use `HerdView` with `voxel/shaders/creature.gdshader`. It swings every vertex below
+`SheepRecipe.LEG_TOP` by the gait phase in `INSTANCE_CUSTOM` and shares the cell hash with
+`voxel.gdshader` through `voxel_common.gdshaderinc`. Villagers use `VillagerCrowd` with
+`villager.gdshader`, which poses each vertex from a baked bone texture. The vertex's bone is
+in `UV.x`, and the texture has one row of 3 × 4 matrices per frame. The coarse mesh is baked
+from each body's 5 cm voxel surface in the bind pose, with one rigid bone per coarse voxel.
+After changing a villager `.glb`, bake again and commit the `.res` files.
 
 ```bash
 <GODOT> --headless --path <PROJ> -s tools/assets/bake_villagers.gd
