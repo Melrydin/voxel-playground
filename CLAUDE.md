@@ -58,8 +58,12 @@ Look and performance checks without a person at the mouse (not headless):
 
 ```bash
 <GODOT> --path <PROJ> -- --screenshot=/abs/path.png [--target=22,45] [--yaw=20] [--pitch=-60] [--distance=30]
-<GODOT> --path <PROJ> -- --fps-report=8 [camera options]   # vsync off, logs min/avg FPS
+<GODOT> --path <PROJ> -- --fps-report=8 [--spot=<name>] [camera options]   # vsync off
+tools/perf/benchmark.sh [seconds]   # cabin, river, edge and far spots after one warm-up run
 ```
+
+The perf line holds average, minimum and 1 % low FPS, draw calls, objects, primitives, video
+and static memory. The benchmark script exits non-zero when a spot logs no perf line.
 
 `--target=<x>,<z>` puts the camera's target at that ground spot in metres: the cabin is at 50,50
 and the river runs near x = 22. W/A/S/D drive the camera in screen
