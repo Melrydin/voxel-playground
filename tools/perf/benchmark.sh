@@ -16,6 +16,7 @@ SPOTS=(
 
 run_spot() {
     local name="$1" options="$2"
+    shift 2
     # shellcheck disable=SC2086
     "$GODOT" --path "$PWD" -- --fps-report="$SECONDS_PER_SPOT" --spot="$name" $options "$@" 2>&1 \
         | grep -o '\[Perf\].*'
