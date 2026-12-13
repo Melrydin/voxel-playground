@@ -38,7 +38,10 @@ func _build_side(start: Vector3i, direction: Vector3i, length: int) -> void:
 	var across := Vector3i(direction.z, 0, direction.x)
 	for rail in RAILS:
 		_fill_band(start, direction, across, length, rail)
-	for along in range(0, length + 1, POST_SPACING):
+	var posts := range(0, length, POST_SPACING)
+	# The side need not be a whole number of spacings; the corner gets its post anyway.
+	posts.append(length)
+	for along: int in posts:
 		var foot := start + direction * along - Vector3i(1, 0, 1)
 		grid.fill_box(foot, foot + Vector3i(2, POST_TOP, 2), _post)
 
