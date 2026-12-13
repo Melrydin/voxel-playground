@@ -72,7 +72,7 @@ static func _spawn_scattered(herd: Herd, count: int, walk: WalkMap, world_seed: 
 			* size
 		)
 		attempt += 1
-		if walk.is_walkable(point):
+		if walk.in_main_region(point):
 			herd.add(point, WorldHash.unit(world_seed, index, 0, SALT_HEADING) * TAU)
 			index += 1
 
@@ -125,7 +125,7 @@ static func random_route(
 	var home := center + _hashed_offset(world_seed, villager, 0) * reach
 	for attempt in SPAWN_TRIES:
 		var point := home + _hashed_offset(world_seed, villager, attempt + 1) * ROUTE_RADIUS
-		if walk.is_walkable(point):
+		if walk.in_main_region(point):
 			points.append(point)
 			if points.size() == ROUTE_STOPS:
 				break

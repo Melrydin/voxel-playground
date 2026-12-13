@@ -82,3 +82,20 @@ func test_route_hours_rise_through_the_day() -> void:
 	for index in range(1, stops.size()):
 		assert_gt(stops[index].z, stops[index - 1].z)
 	assert_lt(stops[-1].z, 24.0)
+
+
+func test_random_routes_stay_out_of_closed_areas() -> void:
+	var walk := WalkMap.new(0.5, 40.0)
+	walk.block_outline(Rect2(14, 14, 12, 12), 0.3)
+	for villager in 40:
+		for stop in AgentSpawner.random_route(Vector2(20, 20), 5.0, walk, 1, villager):
+			assert_true(walk.in_main_region(Vector2(stop.x, stop.y)), str(stop))
+
+
+func test_scattered_sheep_stay_out_of_closed_areas() -> void:
+	var walk := WalkMap.new(0.5, 30.0)
+	walk.block_outline(Rect2(5, 5, 20, 20), 0.3)
+	var herd := Herd.new(&"sheep")
+	AgentSpawner.spawn_sheep(herd, 60, Rect2(), walk, 1)
+	for position in herd.positions:
+		assert_true(walk.in_main_region(position), str(position))

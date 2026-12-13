@@ -81,3 +81,13 @@ func test_ground_heights_are_sampled_once() -> void:
 	assert_almost_eq(walk.height_at(Vector2(2, 10)), 2.0, 0.0001)
 	assert_almost_eq(walk.height_at(Vector2(2, 0.4)), 1.95, 0.0001)
 	assert_almost_eq(walk.height_at(Vector2(-3, 10)), 0.0, 0.0001, "off the map")
+
+
+## Inside the pen is walkable but closed in; villager stops there could never be reached.
+func test_closed_in_cells_are_not_in_the_main_region() -> void:
+	var walk := WalkMap.new(0.5, 20.0)
+	walk.block_outline(Rect2(12, 2, 6, 6), 0.3)
+	assert_true(walk.is_walkable(Vector2(15, 5)))
+	assert_false(walk.in_main_region(Vector2(15, 5)), "inside the fence")
+	assert_true(walk.in_main_region(Vector2(4, 15)))
+	assert_false(walk.in_main_region(Vector2(12.1, 5)), "on the fence")

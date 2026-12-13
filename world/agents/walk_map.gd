@@ -14,6 +14,9 @@ var cells_per_side: int
 var _blocked := PackedByteArray()
 ## Metres agents stand at per cell, sampled once from the blueprint.
 var _heights := PackedFloat32Array()
+## Connected walkable areas per cell (-1 where blocked), worked out on first use.
+var _regions := PackedInt32Array()
+var _main_region := -1
 
 
 func _init(cell_size_metres: float, size_metres: float) -> void:
@@ -51,6 +54,17 @@ func height_at(point: Vector2) -> float:
 	return _heights[cell.y * cells_per_side + cell.x]
 
 
+## Whether point is walkable and joined to the largest walkable area, so a path can reach it
+## from the open meadow; the inside of a closed fence is not.
+func in_main_region(point: Vector2) -> bool:
+	if not is_walkable(point):
+		return false
+	if _regions.is_empty():
+		_label_regions()
+	var cell := cell_of(point)
+	return _regions[cell.y * cells_per_side + cell.x] == _main_region
+
+
 func cell_of(point: Vector2) -> Vector2i:
 	return Vector2i(floori(point.x / cell_metres), floori(point.y / cell_metres))
 
@@ -85,7 +99,52 @@ func to_astar() -> AStarGrid2D:
 	return astar
 
 
+func _label_regions() -> void:
+	_regions.resize(_blocked.size())
+	_regions.fill(-1)
+	var largest := 0
+	var label := 0
+	for start in _blocked.size():
+		if _blocked[start] == 0 and _regions[start] < 0:
+			var size := _flood(start, label)
+			if size > largest:
+				largest = size
+				_main_region = label
+			label += 1
+
+
+## Labels every walkable cell joined to start; returns how many there were.
+func _flood(start: int, label: int) -> int:
+	var stack := PackedInt32Array([start])
+	_regions[start] = label
+	var size := 0
+	while not stack.is_empty():
+		var index := stack[stack.size() - 1]
+		stack.resize(stack.size() - 1)
+		size += 1
+		for next in _neighbours(index):
+			if _blocked[next] == 0 and _regions[next] < 0:
+				_regions[next] = label
+				stack.append(next)
+	return size
+
+
+func _neighbours(index: int) -> PackedInt32Array:
+	var result := PackedInt32Array()
+	var x := index % cells_per_side
+	if x > 0:
+		result.append(index - 1)
+	if x < cells_per_side - 1:
+		result.append(index + 1)
+	if index >= cells_per_side:
+		result.append(index - cells_per_side)
+	if index < _blocked.size() - cells_per_side:
+		result.append(index + cells_per_side)
+	return result
+
+
 func _block_where(area: Rect2, blocks: Callable) -> void:
+	_regions = PackedInt32Array()
 	var low := cell_of(area.position).maxi(0)
 	var high := cell_of(area.end).mini(cells_per_side - 1)
 	for cell_z in range(low.y, high.y + 1):
