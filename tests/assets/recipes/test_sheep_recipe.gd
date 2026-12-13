@@ -52,3 +52,17 @@ func test_sheep_is_about_a_metre_long_and_faces_forward() -> void:
 func test_catalog_lists_sheep_and_pen() -> void:
 	assert_has(AssetCatalog.names(), &"sheep")
 	assert_has(AssetCatalog.names(), &"sheep_pen")
+
+
+func test_pen_has_a_post_at_every_corner() -> void:
+	var pen := AssetCatalog.build(&"sheep_pen", palette)
+	var post := palette.id_of(&"log_dark")
+	var line := PenRecipe.HALF - Vector2i(2, 2)
+	for corner in [
+		Vector2i(-line.x, -line.y),
+		Vector2i(line.x, -line.y),
+		Vector2i(-line.x, line.y),
+		Vector2i(line.x, line.y)
+	]:
+		var top := Vector3i(corner.x, PenRecipe.POST_TOP, corner.y)
+		assert_eq(pen.grid.get_voxel(top), post, "post at %s" % corner)
