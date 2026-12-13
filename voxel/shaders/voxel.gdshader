@@ -18,6 +18,7 @@ varying vec3 world_normal;
 varying flat vec3 instance_origin;
 
 #include "res://voxel/shaders/voxel_common.gdshaderinc"
+#include "res://voxel/shaders/weather_surface.gdshaderinc"
 
 void vertex() {
 	// The cell hash in fragment() reads these unswayed values, so a swaying crown keeps every
@@ -25,13 +26,15 @@ void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	instance_origin = MODEL_MATRIX[3].xyz;
-	if (wind_sway > 0.0) {
+	float sway = wind_sway * wind_strength;
+	if (sway > 0.0) {
 		// Only metres and the instance position go in, so the half-resolution copy and its
 		// shadow sway exactly like the full mesh.
 		float height = max(VERTEX.y, 0.0) / WIND_REFERENCE_HEIGHT;
 		float phase = dot(instance_origin.xz, vec2(0.37, 0.23));
-		float gust = sin(TIME * 1.3 + phase) * 0.7 + sin(TIME * 2.9 + phase * 1.7) * 0.3;
-		vec3 offset = vec3(WIND_DIRECTION.x, 0.0, WIND_DIRECTION.y) * wind_sway * height * height * gust;
+		float gust_time = TIME + weather_wind_offset;
+		float gust = sin(gust_time * 1.3 + phase) * 0.7 + sin(gust_time * 2.9 + phase * 1.7) * 0.3;
+		vec3 offset = vec3(WIND_DIRECTION.x, 0.0, WIND_DIRECTION.y) * sway * height * height * gust;
 		VERTEX += transpose(mat3(MODEL_MATRIX)) * offset;
 	}
 }
@@ -40,12 +43,15 @@ void fragment() {
 	vec3 local = (world_position - instance_origin) / voxel_size - world_normal * 0.5;
 	ivec3 cell = ivec3(floor(local + 0.0001)) + ivec3(round(instance_origin / voxel_size));
 	vec3 color = cell_color(COLOR.rgb, UV, cell);
+	float wet_surface = 0.0;
 	if (emission_energy <= 0.0) {
+		wet_surface = surface_wetness(world_normal);
+		color = weather_color(color, world_position, wet_surface);
 		color = snowed(color, COLOR.rgb, world_normal, cell);
 	}
 	ALBEDO = color;
-	ROUGHNESS = 1.0;
-	SPECULAR = 0.0;
+	ROUGHNESS = 1.0 - 0.6 * wet_surface;
+	SPECULAR = 0.4 * wet_surface;
 	METALLIC = 0.0;
 	EMISSION = color * emission_energy;
 }

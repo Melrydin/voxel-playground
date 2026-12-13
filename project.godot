@@ -40,6 +40,26 @@ snow_cover={
 "type": "float",
 "value": 0.0
 }
+wind_strength={
+"type": "float",
+"value": 1.0
+}
+wetness={
+"type": "float",
+"value": 0.0
+}
+cloud_cover={
+"type": "float",
+"value": 0.0
+}
+cloud_noise={
+"type": "sampler2D",
+"value": ""
+}
+weather_wind_offset={
+"type": "float",
+"value": 0.0
+}
 
 [physics]
 

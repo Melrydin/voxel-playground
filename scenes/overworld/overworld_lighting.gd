@@ -1,4 +1,10 @@
+class_name OverworldLighting
 extends Node3D
+
+const FLASH_SECONDS := 0.15
+const WEATHER_FOG := 0.011
+const WEATHER_MIST := 0.075
+const WEATHER_SUN_DIM := 0.65
 
 const DAY_BACKGROUND := Color(0.60, 0.68, 0.66)
 const TWILIGHT_BACKGROUND := Color(0.68, 0.43, 0.36)
@@ -16,9 +22,16 @@ const HORIZON_SUNLIGHT := Color(1.0, 0.54, 0.28)
 		if is_node_ready():
 			_apply_lighting()
 
+var _weather_darkening := 0.0
+var _flash_remaining := 0.0
+var _flash_strength := 0.0
+
 @onready var _environment: Environment = $WorldEnvironment.environment
 @onready var _sun: DirectionalLight3D = $Sun
 @onready var _moon: DirectionalLight3D = $Moon
+@onready var _mist: FogMaterial = $GroundMist.material
+@onready var _base_fog := _environment.fog_density
+@onready var _base_mist := _mist.density
 
 
 func _ready() -> void:
@@ -26,7 +39,21 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_flash_remaining = maxf(0.0, _flash_remaining - delta)
 	time_of_day += delta * 24.0 / maxf(cycle_duration_seconds, 1.0)
+
+
+func set_weather_fog(density: float, darkening: float) -> void:
+	_weather_darkening = clampf(darkening, 0.0, 1.0)
+	_environment.fog_density = _base_fog + WEATHER_FOG * density
+	_mist.density = _base_mist + WEATHER_MIST * density
+	_apply_lighting()
+
+
+func flash(strength: float) -> void:
+	_flash_strength = clampf(strength, 0.0, 1.0)
+	_flash_remaining = FLASH_SECONDS
+	_apply_lighting()
 
 
 func fit_to_map(size_m: float, river_x: float = 0.22) -> void:
@@ -68,7 +95,9 @@ func _apply_lighting() -> void:
 	var daylight := smoothstep(-0.17, 0.43, altitude)
 	var twilight := smoothstep(-0.32, 0.0, altitude) * (1.0 - smoothstep(0.0, 0.35, altitude))
 	_sun.light_color = HORIZON_SUNLIGHT.lerp(SUNLIGHT, smoothstep(0.0, 0.55, altitude))
-	_sun.light_energy = 2.0 * smoothstep(0.0, 0.52, altitude)
+	_sun.light_energy = (
+		2.0 * smoothstep(0.0, 0.52, altitude) * (1.0 - WEATHER_SUN_DIM * _weather_darkening)
+	)
 	_moon.light_energy = 0.42 * smoothstep(0.12, 0.65, -altitude)
 	_sun.visible = _sun.light_energy > 0.0
 	_moon.visible = _moon.light_energy > 0.0
@@ -81,4 +110,8 @@ func _apply_atmosphere(daylight: float, twilight: float) -> void:
 	_environment.background_color = background.lerp(TWILIGHT_BACKGROUND, twilight)
 	_environment.fog_light_color = _environment.background_color.lerp(Color.WHITE, 0.05 * daylight)
 	_environment.ambient_light_color = ambient.lerp(TWILIGHT_AMBIENT, twilight)
-	_environment.ambient_light_energy = lerpf(0.32, 0.85, daylight) + 0.22 * twilight
+	var brightness := lerpf(0.32, 0.85, daylight) + 0.22 * twilight
+	var flash_energy := _flash_strength * _flash_remaining / FLASH_SECONDS
+	_environment.ambient_light_energy = (
+		brightness * (1.0 - 0.32 * _weather_darkening) + flash_energy
+	)

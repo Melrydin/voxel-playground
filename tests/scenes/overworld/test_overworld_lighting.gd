@@ -136,3 +136,39 @@ func test_fit_to_map_scales_edges() -> void:
 	var ground := lighting.get_node("EdgeGround") as MeshInstance3D
 	assert_eq(ground.position, Vector3(500, 1.8, 500))
 	assert_eq((ground.mesh as PlaneMesh).size, Vector2(1300, 1300))
+
+
+func test_weather_fog_dims_sun() -> void:
+	var sun := lighting.get_node("Sun") as DirectionalLight3D
+	var mist := (lighting.get_node("GroundMist") as FogVolume).material as FogMaterial
+	var base_energy := sun.light_energy
+	var base_fog := environment.fog_density
+	var base_mist := mist.density
+	assert_true(lighting.has_method("set_weather_fog"))
+	if not lighting.has_method("set_weather_fog"):
+		return
+	lighting.call("set_weather_fog", 0.6, 0.5)
+	assert_lt(sun.light_energy, base_energy)
+	assert_gt(environment.fog_density, base_fog)
+	assert_gt(mist.density, base_mist)
+	lighting.call("set_weather_fog", 0.0, 0.0)
+	assert_almost_eq(sun.light_energy, base_energy, 0.0001)
+	assert_almost_eq(environment.fog_density, base_fog, 0.0001)
+	assert_almost_eq(mist.density, base_mist, 0.0001)
+
+
+func test_flash_returns_to_base() -> void:
+	var base := environment.ambient_light_energy
+	assert_true(lighting.has_method("flash"))
+	if not lighting.has_method("flash"):
+		return
+	lighting.set("cycle_duration_seconds", 1000000.0)
+	lighting.call("flash", 0.6)
+	assert_gt(environment.ambient_light_energy, base)
+	lighting.call("_process", 0.15)
+	assert_almost_eq(environment.ambient_light_energy, base, 0.0001)
+
+
+func test_wind_strength_zero_stops_sway() -> void:
+	var shader := load("res://voxel/shaders/voxel.gdshader") as Shader
+	assert_string_contains(shader.code, "wind_sway * wind_strength")

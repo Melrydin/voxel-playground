@@ -31,6 +31,7 @@ adjustment_enabled = true
 adjustment_saturation = 1.15
 
 [sub_resource type="FogMaterial" id="FogMaterial_meadow"]
+resource_local_to_scene = true
 density = 0.01
 albedo = Color(0.92, 0.95, 0.94, 1)
 height_falloff = 1.5
