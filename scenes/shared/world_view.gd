@@ -2,14 +2,16 @@ extends Node3D
 ## The world scenes' shared script (diorama and overworld): FPS/triangle/cube overlay plus two
 ## command-line modes for checking the look without a person:
 ##   -- --screenshot=<png> [--yaw=<deg>] [--pitch=<deg>] [--distance=<m>] [--target=<x>,<z>]
-##   -- --fps-report=<seconds>   logs min/average FPS (vsync off) after a warm-up, then quits
+##   -- --fps-report=<seconds> [--spot=<name>]   logs FPS, draw calls and memory (vsync off)
+##      after a warm-up, then quits
 
 const FPS_WARMUP_SECONDS := 3.0
+const DEFAULT_REPORT_SECONDS := 8.0
+const BYTES_PER_MEGABYTE := 1_048_576.0
 
 var _options: Dictionary = {}
 var _elapsed := 0.0
-var _frames := 0
-var _min_fps := INF
+var _sampler := PerfSampler.new()
 
 @onready var _camera: OrbitCamera = $Camera
 @onready var _label: Label = $Hud/FpsLabel
@@ -37,7 +39,7 @@ func _process(delta: float) -> void:
 		% [fps, triangles / 1_000_000.0, cubes / 1_000_000.0]
 	)
 	if _options.has("fps-report"):
-		_track_fps(delta, float(_options["fps-report"]))
+		_track_fps(delta, report_seconds(_options))
 
 
 func _apply_camera_options() -> void:
@@ -53,13 +55,34 @@ func _apply_camera_options() -> void:
 	_camera.set_pitch(_camera.pitch_deg)
 
 
+static func report_seconds(options: Dictionary) -> float:
+	var value := String(options.get("fps-report", ""))
+	return float(value) if value.is_valid_float() else DEFAULT_REPORT_SECONDS
+
+
+static func spot_name(options: Dictionary) -> String:
+	return String(options.get("spot", "default"))
+
+
 func _track_fps(delta: float, duration: float) -> void:
 	_elapsed += delta
 	if _elapsed < FPS_WARMUP_SECONDS:
 		return
-	_frames += 1
-	_min_fps = minf(_min_fps, 1.0 / maxf(delta, 0.0001))
+	_sampler.add_frame(
+		delta,
+		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+		int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
+		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	)
 	if _elapsed >= FPS_WARMUP_SECONDS + duration:
-		var average := _frames / duration
-		Log.info("fps over %.0f s: min %.1f, avg %.1f" % [duration, _min_fps, average], "Perf")
+		Log.info(_report_line(), "Perf")
 		get_tree().quit()
+
+
+func _report_line() -> String:
+	var video := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / BYTES_PER_MEGABYTE
+	var static_memory := Performance.get_monitor(Performance.MEMORY_STATIC) / BYTES_PER_MEGABYTE
+	return (
+		"%s | %s | vram %d MB | static %d MB"
+		% [spot_name(_options), PerfSampler.format(_sampler.summary()), video, static_memory]
+	)
