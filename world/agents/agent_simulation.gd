@@ -5,6 +5,8 @@ class_name AgentSimulation
 ## Gait cycles per metre walked.
 const GAIT := 1.6
 const SEPARATION := 0.6
+## Neighbours one agent pushes away from; a pile of hundreds costs no more than this.
+const MAX_NEIGHBOURS := 8
 const PUSH_SPEED := 0.8
 const ARRIVE := 0.25
 const WANDER := 4.0
@@ -96,7 +98,7 @@ static func _desired_velocity(
 static func _push(herd: Herd, spatial: SpatialHash, index: int) -> Vector2:
 	var position := herd.positions[index]
 	var push := Vector2.ZERO
-	for other in spatial.near(position, SEPARATION):
+	for other in spatial.near(position, SEPARATION, MAX_NEIGHBOURS):
 		if other == index:
 			continue
 		var away := position - herd.positions[other]

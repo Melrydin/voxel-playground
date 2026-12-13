@@ -30,3 +30,14 @@ func test_pile_on_one_spot_still_answers() -> void:
 	assert_eq(spatial.near(Vector2(10, 10), 0.5).size(), 500)
 	assert_eq(spatial.near(Vector2(20, 20), 0.5).size(), 0)
 	assert_eq(spatial.last_query_checks, 0)
+
+
+## Separation needs only a few neighbours; a pile of 500 must not cost 500 checks per agent.
+func test_pile_query_stops_at_the_limit() -> void:
+	var points := PackedVector2Array()
+	for index in 500:
+		points.append(Vector2(10, 10))
+	var spatial := SpatialHash.new(1.0)
+	spatial.rebuild(points)
+	assert_eq(spatial.near(Vector2(10, 10), 0.5, 8).size(), 8)
+	assert_lte(spatial.last_query_checks, 8)

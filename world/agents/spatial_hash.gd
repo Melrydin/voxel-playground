@@ -24,7 +24,8 @@ func rebuild(positions: PackedVector2Array) -> void:
 		_cells[cell].append(index)
 
 
-func near(point: Vector2, radius: float) -> PackedInt32Array:
+## Indices within radius of point; with a limit above 0 it stops after that many.
+func near(point: Vector2, radius: float, limit: int = 0) -> PackedInt32Array:
 	var found := PackedInt32Array()
 	last_query_checks = 0
 	var low := _cell_of(point - Vector2(radius, radius))
@@ -33,8 +34,10 @@ func near(point: Vector2, radius: float) -> PackedInt32Array:
 	for cell_z in range(low.y, high.y + 1):
 		for cell_x in range(low.x, high.x + 1):
 			var members: PackedInt32Array = _cells.get(Vector2i(cell_x, cell_z), PackedInt32Array())
-			last_query_checks += members.size()
 			for index in members:
+				if limit > 0 and found.size() >= limit:
+					return found
+				last_query_checks += 1
 				if _positions[index].distance_squared_to(point) <= radius_squared:
 					found.append(index)
 	return found
