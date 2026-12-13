@@ -84,3 +84,17 @@ func test_unreachable_stop_is_skipped_on_retry() -> void:
 		NpcDriver.step(herd, 0, walker, schedule, walk, astar, 0.05, 1.0)
 		furthest = maxf(furthest, herd.positions[0].x)
 	assert_gt(furthest, 6.0, "went on to the next stop")
+
+
+## A far villager is only placed; planning a path to its own spot every frame was wasted A*.
+func test_far_npc_stands_without_a_path() -> void:
+	var herd := Herd.new(&"villager_man")
+	herd.add(Vector2(1, 1), 0.0)
+	herd.tiers[0] = AgentTiers.FAR
+	var schedule := NpcSchedule.new()
+	schedule.stops = [Vector3(3, 4, 6.0), Vector3(7, 8, 18.0)]
+	var walker := NpcWalker.new()
+	var walk := WalkMap.new(0.5, 20.0)
+	NpcDriver.step(herd, 0, walker, schedule, walk, walk.to_astar(), 0.1, 19.0)
+	assert_true(walker.arrived(), "stands, ready to head for the next stop")
+	assert_eq(walker.position, Vector2(7, 8))

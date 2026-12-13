@@ -21,7 +21,7 @@ static func step(
 	herd.speeds[index] = 0.0
 	if herd.tiers[index] == AgentTiers.FAR:
 		herd.positions[index] = schedule.place_at(hour)
-		walker.plan(astar, walk, herd.positions[index], herd.positions[index])
+		walker.stand_at(herd.positions[index])
 		return
 	if herd.waits[index] > 0.0:
 		herd.waits[index] -= delta

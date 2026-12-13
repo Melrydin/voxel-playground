@@ -46,6 +46,14 @@ func advance(distance: float) -> Vector2:
 	return position
 
 
+## Puts the villager at point without a path, so it counts as arrived there.
+func stand_at(point: Vector2) -> void:
+	position = point
+	_path = PackedVector2Array()
+	_next = 0
+	waiting = false
+
+
 func arrived() -> bool:
 	return not waiting and _next >= _path.size()
 
