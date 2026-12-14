@@ -8,6 +8,15 @@ extends RefCounted
 
 const DEFAULT_ROOT := "user://voxel_cache"
 const MANIFEST := "manifest.txt"
+## Roots of earlier cache layouts, never read any more. Only these may be deleted by name;
+## DEFAULT_ROOT is still the diorama terrain cache and must not be listed.
+const OBSOLETE_ROOTS: Array[String] = [
+	"user://voxel_cache_overworld",
+	"user://voxel_cache_assets",
+	"user://voxel_cache_assets_lod",
+	"user://voxel_cache_agents",
+	"user://voxel_cache_agents_lod",
+]
 
 ## Tests point this elsewhere so they never wipe the real cache.
 static var root: String = DEFAULT_ROOT
@@ -27,6 +36,15 @@ static func clear_all(cache_root: String = "") -> void:
 		return
 	for folder in DirAccess.get_directories_at(folder_root):
 		_remove_folder(folder_root.path_join(folder))
+
+
+static func remove_obsolete_roots(roots: Array[String] = OBSOLETE_ROOTS) -> void:
+	for obsolete_root in roots:
+		if not DirAccess.dir_exists_absolute(obsolete_root):
+			continue
+		clear_all(obsolete_root)
+		DirAccess.remove_absolute(obsolete_root)
+		Log.info("removed obsolete cache %s" % obsolete_root, "Cache")
 
 
 static func collect_scripts(folder: String) -> PackedStringArray:

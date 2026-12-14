@@ -9,6 +9,7 @@ func before_all() -> void:
 
 func after_all() -> void:
 	MeshCache.clear_all()
+	MeshCache.remove_obsolete_roots(["user://test_obsolete_a", "user://test_keep"])
 	MeshCache.root = MeshCache.DEFAULT_ROOT
 
 
@@ -31,6 +32,33 @@ func test_saved_meshes_load_back() -> void:
 	cache.save_all(meshes)
 	assert_true(cache.has_all())
 	assert_eq(cache.load_all().keys(), ["chunk_-1_2_3"])
+
+
+## Deletion safety: only the listed roots may go, never a sibling.
+func test_remove_obsolete_roots_deletes_listed_roots_only() -> void:
+	for root_path in ["user://test_obsolete_a", "user://test_keep"]:
+		DirAccess.make_dir_recursive_absolute(root_path.path_join("key"))
+		FileAccess.open(root_path.path_join("key/x.res"), FileAccess.WRITE).close()
+	MeshCache.remove_obsolete_roots(["user://test_obsolete_a"] as Array[String])
+	assert_false(DirAccess.dir_exists_absolute("user://test_obsolete_a"))
+	assert_true(FileAccess.file_exists("user://test_keep/key/x.res"))
+
+
+func test_remove_obsolete_roots_ignores_missing() -> void:
+	MeshCache.remove_obsolete_roots(["user://test_obsolete_missing"] as Array[String])
+	assert_false(DirAccess.dir_exists_absolute("user://test_obsolete_missing"))
+
+
+func test_obsolete_roots_cover_every_old_root() -> void:
+	for old_root in [
+		"user://voxel_cache_overworld",
+		"user://voxel_cache_assets",
+		"user://voxel_cache_assets_lod",
+		"user://voxel_cache_agents",
+		"user://voxel_cache_agents_lod",
+	]:
+		assert_has(MeshCache.OBSOLETE_ROOTS, old_root)
+	assert_does_not_have(MeshCache.OBSOLETE_ROOTS, MeshCache.DEFAULT_ROOT)
 
 
 func _triangle() -> Array:
