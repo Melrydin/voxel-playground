@@ -69,16 +69,85 @@ func test_mesh_is_relative_to_pivot() -> void:
 func test_cache_roundtrip_and_key_changes_with_file() -> void:
 	_write("a", [Vector3i.ZERO], Vector3i.ZERO)
 	var assets := AssetLibrary.load_folder(FOLDER, palette)
-	var key := AssetLibrary.cache_key(FOLDER, 0.05, assets)
+	var key := _key_of(assets[&"a"], 0.05)
 	AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
-	assert_true(MeshCache.new(key, CACHE).has_all())
+	assert_true(MeshCache.new(key, CACHE.path_join("a")).has_all())
 	var cached := AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
 	assert_true(cached[&"a"] is ArrayMesh)
 	_write("a", [Vector3i.ZERO, Vector3i.ONE], Vector3i.ZERO)
-	assert_ne(AssetLibrary.cache_key(FOLDER, 0.05, assets), key)
-	assert_ne(
-		AssetLibrary.cache_key(FOLDER, 0.1, assets), AssetLibrary.cache_key(FOLDER, 0.05, assets)
+	assert_ne(_key_of(assets[&"a"], 0.05), key)
+	assert_ne(_key_of(assets[&"a"], 0.1), _key_of(assets[&"a"], 0.05))
+
+
+func _key_of(asset: VoxelAsset, voxel_size: float) -> String:
+	return AssetLibrary.asset_key(asset, FOLDER, voxel_size, AssetLibrary.code_digest())
+
+
+func _mesh_path(asset_name: String, asset: VoxelAsset) -> String:
+	return CACHE.path_join(asset_name).path_join(_key_of(asset, 0.05)).path_join(
+		asset_name + ".res"
 	)
+
+
+## The preview and the overworld load different selections; neither may throw the other's cache away.
+func test_smaller_selection_keeps_other_assets_cached() -> void:
+	_write("a", [Vector3i.ZERO], Vector3i.ZERO)
+	_write("b", [Vector3i.ONE], Vector3i.ZERO)
+	var assets := AssetLibrary.load_folder(FOLDER, palette)
+	AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
+	var b_path := _mesh_path("b", assets[&"b"])
+	assert_true(FileAccess.file_exists(b_path), b_path)
+	var b_time := FileAccess.get_modified_time(b_path)
+	var only_a: Dictionary[StringName, VoxelAsset] = {&"a": assets[&"a"]}
+	# Godot's mtime ticks in whole seconds: a rebuild after this wait must show a later time.
+	OS.delay_msec(1100)
+	AssetLibrary.load_meshes(only_a, 0.05, null, null, FOLDER, CACHE)
+	AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
+	assert_true(DirAccess.dir_exists_absolute(CACHE.path_join("b")))
+	assert_eq(FileAccess.get_modified_time(b_path), b_time)
+	assert_gt(FileAccess.get_modified_time(_mesh_path("a", assets[&"a"])), 0)
+
+
+func test_changed_asset_rebuilds_only_itself() -> void:
+	_write("a", [Vector3i.ZERO], Vector3i.ZERO)
+	_write("b", [Vector3i.ONE], Vector3i.ZERO)
+	var assets := AssetLibrary.load_folder(FOLDER, palette)
+	AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
+	var a_key_before := _key_of(assets[&"a"], 0.05)
+	var b_path := _mesh_path("b", assets[&"b"])
+	var b_time := FileAccess.get_modified_time(b_path)
+	OS.delay_msec(1100)
+	_write("a", [Vector3i.ZERO, Vector3i.ONE], Vector3i.ZERO)
+	AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
+	var a_key_after := _key_of(assets[&"a"], 0.05)
+	assert_ne(a_key_after, a_key_before)
+	assert_true(FileAccess.file_exists(_mesh_path("a", assets[&"a"])))
+	assert_eq_deep(
+		DirAccess.get_directories_at(CACHE.path_join("a")), PackedStringArray([a_key_after])
+	)
+	assert_eq(FileAccess.get_modified_time(b_path), b_time)
+
+
+func test_code_change_changes_every_asset_key() -> void:
+	_write("a", [Vector3i.ZERO], Vector3i.ZERO)
+	var a: VoxelAsset = AssetLibrary.load_folder(FOLDER, palette)[&"a"]
+	assert_ne(
+		AssetLibrary.asset_key(a, FOLDER, 0.05, "x"), AssetLibrary.asset_key(a, FOLDER, 0.05, "y")
+	)
+
+
+## A crash between the .res and the manifest must not leave a folder has_all() accepts.
+func test_folder_without_manifest_rebuilds() -> void:
+	_write("a", [Vector3i.ZERO], Vector3i.ZERO)
+	var assets := AssetLibrary.load_folder(FOLDER, palette)
+	AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
+	var a_key := _key_of(assets[&"a"], 0.05)
+	var a_cache := MeshCache.new(a_key, CACHE.path_join("a"))
+	DirAccess.remove_absolute(CACHE.path_join("a").path_join(a_key).path_join(MeshCache.MANIFEST))
+	assert_false(a_cache.has_all())
+	var meshes := AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
+	assert_true(meshes[&"a"] is ArrayMesh)
+	assert_true(a_cache.has_all())
 
 
 func test_materials_are_set_on_surfaces() -> void:

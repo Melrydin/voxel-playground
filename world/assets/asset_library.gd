@@ -5,11 +5,11 @@ class_name AssetLibrary
 ## meshes are cached per content of the asset folder.
 
 const ASSET_FOLDER := "res://assets/voxel"
-const CACHE_ROOT := "user://voxel_cache_assets"
+const CACHE_ROOT := "user://voxel_cache_asset_meshes"
 ## Half-resolution shadow copies of the assets, written by the build tool next to them.
 const LOD_SUBFOLDER := "lod"
 const LOD_FOLDER := ASSET_FOLDER + "/" + LOD_SUBFOLDER
-## MeshCache keeps one key per root, so the copies need a root of their own.
+## The copies are meshed per asset too, under a root of their own.
 const LOD_CACHE_SUFFIX := "_lod"
 const VOXEL_CODE_FOLDER := "res://voxel"
 
@@ -25,7 +25,8 @@ static func load_folder(
 	return assets
 
 
-## Asset name → its mesh; assets that mesh to nothing are left out.
+## Asset name → its mesh; assets that mesh to nothing are left out. Each asset has its own
+## cache under cache_root/<name>/<key>, so a changed or unselected asset touches no other.
 static func load_meshes(
 	assets: Dictionary[StringName, VoxelAsset],
 	voxel_size: float,
@@ -34,19 +35,71 @@ static func load_meshes(
 	folder: String = ASSET_FOLDER,
 	cache_root: String = CACHE_ROOT
 ) -> Dictionary[StringName, ArrayMesh]:
-	var cache := MeshCache.new(cache_key(folder, voxel_size, assets), cache_root)
-	var named: Dictionary[String, ArrayMesh] = {}
-	if cache.has_all():
-		named = cache.load_all()
-	if named.is_empty():
-		named = _build_meshes(assets, voxel_size)
-		cache.save_all(named)
+	var digest := code_digest()
+	var caches: Dictionary[StringName, MeshCache] = {}
+	for asset_name in assets:
+		var key := asset_key(assets[asset_name], folder, voxel_size, digest)
+		caches[asset_name] = MeshCache.new(key, cache_root.path_join(asset_name))
+	var named := _load_cached(caches)
+	named.merge(_build_missing(assets, caches, named, voxel_size))
 	var meshes: Dictionary[StringName, ArrayMesh] = {}
 	for asset_name in named:
-		if assets.has(StringName(asset_name)):
-			apply_materials(named[asset_name], opaque, emissive)
-			meshes[StringName(asset_name)] = named[asset_name]
+		apply_materials(named[asset_name], opaque, emissive)
+		meshes[StringName(asset_name)] = named[asset_name]
 	return meshes
+
+
+static func _load_cached(
+	caches: Dictionary[StringName, MeshCache]
+) -> Dictionary[String, ArrayMesh]:
+	var named: Dictionary[String, ArrayMesh] = {}
+	for asset_name in caches:
+		if caches[asset_name].has_all():
+			named.merge(caches[asset_name].load_all())
+	return named
+
+
+## Builds every asset without a usable cache in one pass, so the worker pool stays busy.
+static func _build_missing(
+	assets: Dictionary[StringName, VoxelAsset],
+	caches: Dictionary[StringName, MeshCache],
+	cached: Dictionary[String, ArrayMesh],
+	voxel_size: float
+) -> Dictionary[String, ArrayMesh]:
+	var missing: Dictionary[StringName, VoxelAsset] = {}
+	for asset_name in assets:
+		if not cached.has(String(asset_name)):
+			missing[asset_name] = assets[asset_name]
+	if missing.is_empty():
+		return {} as Dictionary[String, ArrayMesh]
+	var built := _build_meshes(missing, voxel_size)
+	for asset_name in built:
+		caches[StringName(asset_name)].save_all({asset_name: built[asset_name]})
+	return built
+
+
+## One asset's cache key: the voxel code, its file, voxel size and its own palette.
+static func asset_key(
+	asset: VoxelAsset, folder: String, voxel_size: float, code_digest: String
+) -> String:
+	var hashing := HashingContext.new()
+	hashing.start(HashingContext.HASH_MD5)
+	hashing.update(code_digest.to_utf8_buffer())
+	var path := folder.path_join(String(asset.name) + ".vxa")
+	hashing.update(FileAccess.get_file_as_bytes(path))
+	hashing.update(var_to_bytes(voxel_size))
+	_hash_palette(hashing, asset.palette)
+	return hashing.finish().hex_encode()
+
+
+## Backend and every script in voxel/, hashed once per load: all assets share it.
+static func code_digest() -> String:
+	var hashing := HashingContext.new()
+	hashing.start(HashingContext.HASH_MD5)
+	hashing.update(VoxelMesher.backend_id().to_utf8_buffer())
+	for path in code_sources():
+		hashing.update((load(path) as GDScript).source_code.to_utf8_buffer())
+	return hashing.finish().hex_encode()
 
 
 ## Covers file contents, the voxel code, voxel size and the palette's names, variations and

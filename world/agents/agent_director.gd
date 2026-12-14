@@ -7,7 +7,7 @@ extends Node3D
 const SHEEP_ASSET := &"sheep"
 const VILLAGER_BODIES: Array[StringName] = [&"villager_man", &"villager_woman"]
 const BAKED_FOLDER := "res://assets/characters/baked"
-const AGENT_CACHE_ROOT := "user://voxel_cache_agents"
+const AGENT_CACHE_ROOT := "user://voxel_cache_agent_meshes"
 ## In-game hours per real second; far villagers stand at their schedule's current stop.
 const HOURS_PER_SECOND := 1.0 / 30.0
 const START_HOUR := 8.0

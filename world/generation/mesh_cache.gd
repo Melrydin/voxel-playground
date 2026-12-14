@@ -93,6 +93,8 @@ func _remove_other_folders() -> void:
 
 
 static func _remove_folder(path: String) -> void:
+	for child in DirAccess.get_directories_at(path):
+		_remove_folder(path.path_join(child))
 	for file in DirAccess.get_files_at(path):
 		DirAccess.remove_absolute(path.path_join(file))
 	DirAccess.remove_absolute(path)
