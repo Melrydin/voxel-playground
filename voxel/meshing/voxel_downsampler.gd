@@ -8,16 +8,50 @@ class_name VoxelDownsampler
 ## full surface would shade that surface itself.
 const SOLID_THRESHOLD := 5
 
+const NATIVE_CLASS := &"VoxelDownsamplerNative"
+
 
 static func downsample(asset: VoxelAsset) -> VoxelAsset:
-	var coarse := VoxelAsset.new()
-	coarse.name = asset.name
-	coarse.palette = asset.palette
+	if (
+		VoxelMesher.is_native_enabled()
+		and ClassDB.class_has_method(NATIVE_CLASS, &"downsample_chunks")
+	):
+		return _downsample_native(asset)
+	return downsample_gdscript(asset)
+
+
+static func downsample_gdscript(asset: VoxelAsset) -> VoxelAsset:
+	var coarse := _empty_copy(asset)
 	var hidden_flags := _hidden_flags(asset.palette)
 	for cell in _touched_cells(asset):
 		var id := _cell_id(asset, cell, hidden_flags)
 		if id != 0:
 			coarse.grid.set_voxel(cell, id)
+	return coarse
+
+
+static func _downsample_native(asset: VoxelAsset) -> VoxelAsset:
+	var coarse := _empty_copy(asset)
+	var chunks: Dictionary = {}
+	for key in asset.grid.chunk_keys():
+		chunks[key] = asset.grid.get_chunk(key)
+	var result: Dictionary = ClassDB.class_call_static(
+		NATIVE_CLASS,
+		&"downsample_chunks",
+		chunks,
+		asset.pivot,
+		_hidden_flags(asset.palette),
+		SOLID_THRESHOLD
+	)
+	for key: Vector3i in result:
+		coarse.grid.set_chunk(key, result[key])
+	return coarse
+
+
+static func _empty_copy(asset: VoxelAsset) -> VoxelAsset:
+	var coarse := VoxelAsset.new()
+	coarse.name = asset.name
+	coarse.palette = asset.palette
 	return coarse
 
 

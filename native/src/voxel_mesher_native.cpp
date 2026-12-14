@@ -282,7 +282,7 @@ struct ChunkMesh {
 
 } // namespace
 
-String VoxelMesherNative::version() { return "2"; }
+String VoxelMesherNative::version() { return "3"; }
 
 void VoxelMesherNative::_bind_methods() {
     ClassDB::bind_static_method("VoxelMesherNative",

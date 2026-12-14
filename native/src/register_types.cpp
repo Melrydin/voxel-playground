@@ -1,5 +1,6 @@
 #include "register_types.h"
 
+#include "voxel_downsampler_native.h"
 #include "voxel_mesher_native.h"
 
 using namespace godot;
@@ -7,6 +8,7 @@ using namespace godot;
 static void initialize(ModuleInitializationLevel level) {
     if (level == MODULE_INITIALIZATION_LEVEL_SCENE) {
         GDREGISTER_CLASS(VoxelMesherNative);
+        GDREGISTER_CLASS(VoxelDownsamplerNative);
     }
 }
 
