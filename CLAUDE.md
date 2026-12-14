@@ -120,6 +120,7 @@ diorama uses `asset_tile_size` (240 voxels by default). Near the camera
 the full mesh shows and the half-resolution copy casts its shadow; beyond `lod_distance` (70 m,
 in `WorldParams`) the copy replaces both. The cabin keeps its own full shadow
 (`DioramaGenerator.OWN_SHADOW_ASSETS`), because its one-voxel window frames vanish in the copy.
+The streaming overworld meshes only `WorldBlueprint.placeable_assets()` plus their bare twins.
 Vertex colours carry only face shade × AO as grey (white for glowing and water faces), `UV.x`
 the material's variation and `UV.y` its column in the season palette; `voxel.gdshader` gives
 each cube its brightness from a hash of its cell. Only then can the mesher merge equal faces
@@ -148,6 +149,8 @@ frees distant regions after a one-region margin. The overlay counts loaded
 regions for the overworld and drawn cubes for the diorama. Screenshots and FPS reports wait
 for the initial regions. Startup logs the time to the first full view and to the end of prefetch. The whole-map flow
 texture stays within 1024 × 1024 texels, and the mist and fallback ground extend to the map edges.
+A streamed region's terrain casts no shadow itself; a shadow-only copy casts within
+`WorldParams.terrain_shadow_distance` (30 m by default, 0 turns terrain shadows off).
 
 The overworld has no terrain mesh cache. The diorama retains its terrain cache under
 `user://voxel_cache/<params-hash>_<code-hash>/`. The terrain key covers every parameter,
