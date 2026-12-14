@@ -39,11 +39,9 @@ static func build(
 static func _mesh_far(
 	grid: VoxelGrid, palette: VoxelPalette, area: Rect2i, params: WorldParams
 ) -> Dictionary:
-	var asset := VoxelAsset.new()
-	asset.grid = grid
-	asset.palette = palette
-	asset.pivot = Vector3i(area.position.x, 0, area.position.y)
-	var coarse := VoxelDownsampler.downsample(asset)
+	var coarse := CoarseTerrain.downsample(
+		grid, palette, Vector3i(area.position.x, 0, area.position.y), area.size.x / 2
+	)
 	return DioramaGenerator.mesh_region(
 		coarse.grid,
 		palette,

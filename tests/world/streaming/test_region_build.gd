@@ -134,3 +134,40 @@ func test_zero_lod_distance_builds_no_far_terrain() -> void:
 	var result := _build(Vector2i(1, 1))
 	params.terrain_lod_distance = 45.0
 	assert_true(result.terrain_far.is_empty())
+
+
+## The ground is a surface voxel over a uniform dark layer; plain majority downsampling kept only
+## the dark layer, so the far meadow lost its light and dark patches.
+func test_region_far_terrain_keeps_meadow_patches() -> void:
+	var palette := DefaultPalette.build()
+	var meadow := PackedFloat32Array()
+	for name in [&"meadow_light", &"meadow_mid", &"meadow_dark"]:
+		meadow.append(palette.color_id_of(palette.id_of(name)))
+	var found := {}
+	for region in [Vector2i(1, 1), Vector2i(1, 0)]:
+		var uvs: PackedVector2Array = _build(region).terrain_far.opaque[Mesh.ARRAY_TEX_UV]
+		for uv in uvs:
+			if meadow.has(uv.y):
+				found[uv.y] = true
+	assert_gte(found.size(), 2, "far meadow keeps more than one patch colour")
+
+
+## The trail and the river bed are one voxel thick, so a coarse cell holds only half of its fine
+## cells; with the assets' threshold of five they became holes showing the fallback ground.
+func test_coarse_terrain_covers_every_column_inside_the_region() -> void:
+	var area := Rect2i(Vector2i.ZERO, Vector2i(128, 128))
+	var grid := VoxelGrid.new()
+	var blueprint := params.create_blueprint()
+	var palette := DefaultPalette.build()
+	blueprint.build_terrain_region(grid, palette, area.grow(1))
+	var coarse := CoarseTerrain.downsample(grid, palette, Vector3i.ZERO, 64).grid
+	var empty_columns := 0
+	for x in 64:
+		for z in 64:
+			var solid := false
+			for y in range(0, 64):
+				solid = solid or coarse.get_voxel(Vector3i(x, y, z)) != 0
+			empty_columns += int(not solid)
+	assert_eq(empty_columns, 0)
+	for key in coarse.chunk_keys():
+		assert_true(key.x >= 0 and key.z >= 0 and key.x < 2 and key.z < 2, str(key))

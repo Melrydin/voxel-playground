@@ -243,11 +243,13 @@ func _terrain_shadow(terrain: MeshInstance3D) -> MeshInstance3D:
 	return shadow
 
 
+## Margins stay zero: with fade off Godot turns them into hysteresis, and a margin on both
+## ends leaves a band where neither mesh draws (whole regions went missing at the switch).
 ## The half-resolution twin takes over beyond terrain_lod_distance and casts no shadow, as the
 ## shadow copy keeps the fine mesh.
 func _add_far_terrain(node: Node3D, terrain: MeshInstance3D, result: RegionResult) -> void:
 	terrain.visibility_range_end = _params.terrain_lod_distance
-	terrain.visibility_range_end_margin = AssetTiles.LOD_RANGE_MARGIN
+	terrain.visibility_range_end_margin = 0.0
 	var far := MeshInstance3D.new()
 	far.name = "TerrainFar"
 	far.mesh = VoxelMesher.build_mesh(result.terrain_far, null, null)
@@ -257,7 +259,7 @@ func _add_far_terrain(node: Node3D, terrain: MeshInstance3D, result: RegionResul
 	far.position = terrain.position
 	far.cast_shadow = AssetTiles.NO_SHADOW
 	far.visibility_range_begin = _params.terrain_lod_distance
-	far.visibility_range_begin_margin = AssetTiles.LOD_RANGE_MARGIN
+	far.visibility_range_begin_margin = 0.0
 	if _far_materials.is_empty():
 		_far_materials = _make_far_materials()
 	for surface in far.mesh.get_surface_count():

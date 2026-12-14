@@ -287,6 +287,11 @@ func test_far_terrain_swaps_by_distance() -> void:
 	assert_eq(near.visibility_range_end, 45.0)
 	assert_eq(far.cast_shadow, AssetTiles.NO_SHADOW)
 	assert_eq(far.position, near.position)
+	# With fade off, Godot reads margins as hysteresis; any margin on both ends opens a gap.
+	assert_eq(far.visibility_range_begin_margin, 0.0)
+	assert_eq(near.visibility_range_end_margin, 0.0)
+	var centre_gap := (far.get_aabb().get_center() - near.get_aabb().get_center()).length()
+	assert_lt(centre_gap, 0.1, "both meshes are measured from the same distance")
 
 
 func test_zero_lod_distance_builds_no_far_terrain() -> void:
