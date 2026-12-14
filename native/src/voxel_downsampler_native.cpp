@@ -58,7 +58,7 @@ class FineGrid {
 };
 
 struct CoarseChunk {
-    PackedByteArray data;
+    std::vector<uint8_t> data;
     uint64_t first_touch = UINT64_MAX;
 };
 
@@ -108,11 +108,10 @@ class Downsampler {
 
     void store(int cx, int cy, int cz, int id, uint64_t first_touch) {
         CoarseChunk &chunk = coarse[key_of(cx, cy, cz)];
-        if (chunk.data.is_empty()) {
-            chunk.data.resize(VOLUME);
-            chunk.data.fill(0);
+        if (chunk.data.empty()) {
+            chunk.data.assign(VOLUME, 0);
         }
-        chunk.data.ptrw()[index_of(cx, cy, cz)] = static_cast<uint8_t>(id);
+        chunk.data[index_of(cx, cy, cz)] = static_cast<uint8_t>(id);
         chunk.first_touch = std::min(chunk.first_touch, first_touch);
     }
 
@@ -157,7 +156,10 @@ class Downsampler {
         Dictionary result;
         for (const auto &entry : order) {
             const ChunkKey &key = entry.second;
-            result[Vector3i(key[0], key[1], key[2])] = coarse.at(key).data;
+            PackedByteArray packed;
+            packed.resize(VOLUME);
+            std::copy(coarse.at(key).data.begin(), coarse.at(key).data.end(), packed.ptrw());
+            result[Vector3i(key[0], key[1], key[2])] = packed;
         }
         return result;
     }

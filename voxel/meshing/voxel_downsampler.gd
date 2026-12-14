@@ -16,7 +16,7 @@ static func downsample(asset: VoxelAsset) -> VoxelAsset:
 		VoxelMesher.is_native_enabled()
 		and ClassDB.class_has_method(NATIVE_CLASS, &"downsample_chunks")
 	):
-		return _downsample_native(asset)
+		return downsample_native(asset)
 	return downsample_gdscript(asset)
 
 
@@ -30,7 +30,7 @@ static func downsample_gdscript(asset: VoxelAsset) -> VoxelAsset:
 	return coarse
 
 
-static func _downsample_native(asset: VoxelAsset) -> VoxelAsset:
+static func downsample_native(asset: VoxelAsset) -> VoxelAsset:
 	var coarse := _empty_copy(asset)
 	var chunks: Dictionary = {}
 	for key in asset.grid.chunk_keys():

@@ -15,6 +15,10 @@ func test_native_class_registers() -> void:
 	if not _native_available():
 		return
 	assert_true(ClassDB.class_exists(NATIVE_CLASS))
+	assert_true(
+		ClassDB.class_has_method(NATIVE_CLASS, &"downsample_chunks"),
+		"Dispatch falls back to GDScript without this method."
+	)
 
 
 func test_terrain_like_grid_matches_reference() -> void:
@@ -33,22 +37,17 @@ func test_terrain_like_grid_matches_at_even_pivot() -> void:
 func test_tie_goes_to_first_material_met() -> void:
 	if not _native_available():
 		return
-	var asset := _blank_asset(Vector3i(1, -1, 0))
-	var first := palette.id_of(&"grass_tuft")
-	var second := palette.id_of(&"dirt")
-	# Corner order is x, then y, then z: four of each material, and dirt sits at corner 0.
-	var base := asset.pivot
-	asset.grid.set_voxel(base + Vector3i(0, 0, 0), second)
-	asset.grid.set_voxel(base + Vector3i(1, 0, 0), first)
-	asset.grid.set_voxel(base + Vector3i(0, 1, 0), first)
-	asset.grid.set_voxel(base + Vector3i(1, 1, 0), second)
-	asset.grid.set_voxel(base + Vector3i(0, 0, 1), first)
-	asset.grid.set_voxel(base + Vector3i(1, 0, 1), second)
-	asset.grid.set_voxel(base + Vector3i(0, 1, 1), second)
-	asset.grid.set_voxel(base + Vector3i(1, 1, 1), first)
-	_assert_same_coarse_grid(asset, "four against four")
-	var coarse := VoxelDownsampler.downsample_gdscript(asset)
-	assert_eq(coarse.grid.get_voxel(Vector3i.ZERO), second, "the first material met wins a tie")
+	var grass := palette.id_of(&"grass_tuft")
+	var dirt := palette.id_of(&"dirt")
+	assert_lt(grass, dirt, "the fixture needs the first-met material to differ from the lowest id")
+	for first_met: int in [dirt, grass]:
+		var other := grass if first_met == dirt else dirt
+		var asset := _tie_asset(first_met, other)
+		_assert_same_coarse_grid(asset, "four against four, %d first" % first_met)
+		var coarse := VoxelDownsampler.downsample_native(asset)
+		assert_eq(
+			coarse.grid.get_voxel(Vector3i.ZERO), first_met, "the first material met wins a tie"
+		)
 
 
 func test_hidden_filler_is_skipped_when_drawn_material_exists() -> void:
@@ -56,6 +55,7 @@ func test_hidden_filler_is_skipped_when_drawn_material_exists() -> void:
 		return
 	var asset := _blank_asset(Vector3i(0, 0, 0))
 	var hidden := _hidden_id()
+	assert_ne(hidden, 0, "the palette needs a hidden material")
 	asset.grid.fill_box(Vector3i(0, 0, 0), Vector3i(1, 1, 1), hidden)
 	asset.grid.set_voxel(Vector3i(0, 0, 0), palette.id_of(&"bark"))
 	asset.grid.fill_box(Vector3i(4, 0, 0), Vector3i(5, 1, 1), hidden)
@@ -70,6 +70,17 @@ func _native_available() -> bool:
 			pending("Build voxel_native to exercise the native backend.")
 		return false
 	return true
+
+
+## Corner order is x, then y, then z: four of each material, `first_met` at corner 0.
+func _tie_asset(first_met: int, other: int) -> VoxelAsset:
+	var asset := _blank_asset(Vector3i(1, -1, 0))
+	var ids := [first_met, other, other, first_met, other, first_met, first_met, other]
+	for corner in 8:
+		asset.grid.set_voxel(
+			asset.pivot + Vector3i(corner & 1, (corner >> 1) & 1, corner >> 2), ids[corner]
+		)
+	return asset
 
 
 func _hidden_id() -> int:
@@ -114,7 +125,8 @@ func _terrain_asset(pivot: Vector3i) -> VoxelAsset:
 
 
 func _assert_same_coarse_grid(asset: VoxelAsset, label: String) -> void:
-	var native := VoxelDownsampler.downsample(asset)
+	# Called directly, so a silent GDScript fallback in the dispatch cannot make this pass vacuously.
+	var native := VoxelDownsampler.downsample_native(asset)
 	var reference := VoxelDownsampler.downsample_gdscript(asset)
 	assert_gt(reference.grid.voxel_count(), 0, "%s: the fixture must not be empty" % label)
 	var keys := reference.grid.chunk_keys()
