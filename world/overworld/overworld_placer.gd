@@ -15,14 +15,6 @@ const MEADOW_OAK_CHANCE := 0.35
 ## Trees may touch a little, as their round crowns leave gaps at the edge.
 const OVERLAP_FACTOR := 0.8
 const RIVER_MARGIN := 6
-const BUSH_NEAR_OAK := Vector2i(25, 45)
-## Spots a bush cell or an oak tries before it gives up on a bush.
-const BUSH_ATTEMPTS := 8
-const BUSHES_PER_OAK := 2
-## Bush cells per bush_count; the rest of the bushes gather around the oaks.
-const MEADOW_BUSH_SHARE := 1.75
-## bush_count means bushes on a map this wide; larger maps keep the density.
-const BUSH_REFERENCE_MAP := 2000
 const CABIN_ASSET := &"cabin"
 const HALL_ASSET := &"workshop"
 const PEN_ASSET := &"sheep_pen"
@@ -34,10 +26,6 @@ const SALT_MEADOW_GRID := 24
 const SALT_MEADOW_CHANCE := 30
 const SALT_PICK := 31
 const SALT_TURN := 32
-const SALT_NEAR_COUNT := 33
-const SALT_RANK := 34
-const SALT_BUSH_CELL := 100
-const SALT_NEAR_BUSH := 300
 
 
 class Placing:
@@ -92,7 +80,7 @@ static func place_in(
 	var oak_margin := _oak_margin(placing)
 	var oak_candidates := _oak_candidates(placing, area.grow(oak_margin + 2 * placing.reach))
 	var oaks := _winners(oak_candidates, area.grow(oak_margin), placing.reach)
-	var bush_candidates := _bush_candidates(placing, oaks, area.grow(2 * placing.reach))
+	var bush_candidates := OverworldBushes.candidates(placing, oaks, area.grow(2 * placing.reach))
 	for candidate in oaks + _winners(bush_candidates, area, placing.reach):
 		placed.append(_placement(placing, candidate))
 	return placed.filter(
@@ -105,7 +93,9 @@ static func place_in(
 ## up to 2 R away; each of those tried earlier spots across its whole bush cell (or both sides
 ## of its oak) before it settled; and each tried spot is checked against oaks up to 2 R away.
 static func _oak_margin(placing: Placing) -> int:
-	var attempt_spread := maxi(_bush_cell_size(placing.params), 2 * BUSH_NEAR_OAK.y + 2)
+	var attempt_spread := maxi(
+		OverworldBushes.cell_size(placing.params), 2 * OverworldBushes.BUSH_NEAR_OAK.y + 2
+	)
 	return 2 * placing.reach + attempt_spread + 2 * placing.reach
 
 
@@ -121,7 +111,7 @@ static func _make_placing(
 	placing.layout = layout
 	placing.footprints = footprints
 	placing.reach = 1
-	for asset in _available(placing, AssetPlacer.OAKS + AssetPlacer.BUSHES):
+	for asset in available(placing, AssetPlacer.OAKS + AssetPlacer.BUSHES):
 		placing.reach = maxi(placing.reach, footprints[asset])
 	placing.hall_area = _landmark_area(placing, placing.params.factory_hall_offset, hall)
 	placing.pen_area = _landmark_area(placing, placing.params.sheep_pen_offset, pen)
@@ -178,7 +168,7 @@ static func _crosses_strip(area: Rect2i, center: float, half_width: float) -> bo
 	return area.position.x < center + half_width and area.end.x > center - half_width
 
 
-static func _available(placing: Placing, family: Array[StringName]) -> Array[StringName]:
+static func available(placing: Placing, family: Array[StringName]) -> Array[StringName]:
 	return family.filter(func(asset: StringName) -> bool: return placing.footprints.has(asset))
 
 
@@ -201,7 +191,7 @@ static func _oak_candidates(placing: Placing, area: Rect2i) -> Array[Candidate]:
 static func _grid_oaks(
 	placing: Placing, grid: ScatterGrid, area: Rect2i, forest: bool
 ) -> Array[Candidate]:
-	var oaks := _available(placing, AssetPlacer.OAKS)
+	var oaks := available(placing, AssetPlacer.OAKS)
 	var found: Array[Candidate] = []
 	if oaks.is_empty():
 		return found
@@ -216,8 +206,8 @@ static func _grid_oaks(
 		):
 			continue
 		var spot := Vector3i(flat.x, placing.params.ground_y, flat.y)
-		var asset := _pick(placing, oaks, spot)
-		if _is_valid(placing, asset, spot):
+		var asset := pick(placing, oaks, spot)
+		if is_valid(placing, asset, spot):
 			var rank := (FOREST_RANK if forest else MEADOW_RANK) + grid.priority(cell)
 			found.append(Candidate.new(asset, spot, placing.footprints[asset], rank))
 	return found
@@ -227,7 +217,7 @@ static func _grid_oaks(
 static func _winners(
 	candidates: Array[Candidate], decide_area: Rect2i, reach: int
 ) -> Array[Candidate]:
-	var buckets := _buckets(candidates, reach)
+	var buckets := buckets(candidates, reach)
 	var winners: Array[Candidate] = []
 	for candidate in candidates:
 		if not decide_area.has_point(Vector2i(candidate.spot.x, candidate.spot.z)):
@@ -240,14 +230,14 @@ static func _winners(
 static func _outranked(
 	candidate: Candidate, buckets: Dictionary[Vector2i, Array], reach: int
 ) -> bool:
-	for other: Candidate in _nearby(candidate.spot, buckets, reach):
+	for other: Candidate in nearby(candidate.spot, buckets, reach):
 		if other != candidate and other.rank > candidate.rank and other.overlaps(candidate):
 			return true
 	return false
 
 
 ## Bucketed by twice the largest reach, so every overlap partner sits in the 3 × 3 buckets around.
-static func _buckets(candidates: Array[Candidate], reach: int) -> Dictionary[Vector2i, Array]:
+static func buckets(candidates: Array[Candidate], reach: int) -> Dictionary[Vector2i, Array]:
 	var buckets: Dictionary[Vector2i, Array] = {}
 	for candidate in candidates:
 		var key := _bucket_of(candidate.spot, reach)
@@ -262,7 +252,7 @@ static func _bucket_of(spot: Vector3i, reach: int) -> Vector2i:
 	return Vector2i(floori(spot.x / size), floori(spot.z / size))
 
 
-static func _nearby(spot: Vector3i, buckets: Dictionary[Vector2i, Array], reach: int) -> Array:
+static func nearby(spot: Vector3i, buckets: Dictionary[Vector2i, Array], reach: int) -> Array:
 	var key := _bucket_of(spot, reach)
 	var nearby := []
 	for dz in range(-1, 2):
@@ -271,113 +261,7 @@ static func _nearby(spot: Vector3i, buckets: Dictionary[Vector2i, Array], reach:
 	return nearby
 
 
-## A bush from every meadow cell and up to BUSHES_PER_OAK around every oak; each takes its
-## first attempt that is valid and clear of the oaks.
-static func _bush_candidates(
-	placing: Placing, oaks: Array[Candidate], area: Rect2i
-) -> Array[Candidate]:
-	var found: Array[Candidate] = []
-	if _available(placing, AssetPlacer.BUSHES).is_empty() or placing.params.bush_count <= 0:
-		return found
-	var oak_buckets := _buckets(oaks, placing.reach)
-	found.append_array(_cell_bushes(placing, oak_buckets, area))
-	found.append_array(_near_oak_bushes(placing, oaks, oak_buckets, area))
-	return found
-
-
-static func _bush_cell_size(params: OverworldParams) -> int:
-	return maxi(
-		1, roundi(BUSH_REFERENCE_MAP / sqrt(maxf(params.bush_count, 1) / MEADOW_BUSH_SHARE))
-	)
-
-
-static func _cell_bushes(
-	placing: Placing, oak_buckets: Dictionary[Vector2i, Array], area: Rect2i
-) -> Array[Candidate]:
-	var size := _bush_cell_size(placing.params)
-	var found: Array[Candidate] = []
-	var low := Vector2i(
-		floori(float(area.position.x) / size), floori(float(area.position.y) / size)
-	)
-	var high := Vector2i(floori(float(area.end.x - 1) / size), floori(float(area.end.y - 1) / size))
-	for z in range(low.y, high.y + 1):
-		for x in range(low.x, high.x + 1):
-			var origin := Vector2i(x, z) * size
-			var spots := PackedVector2Array()
-			for attempt in BUSH_ATTEMPTS:
-				var salt := SALT_BUSH_CELL + attempt * 2
-				spots.append(
-					Vector2(
-						(
-							origin.x
-							+ WorldHash.range_int(
-								placing.params.world_seed, x, z, salt, 0, size - 1
-							)
-						),
-						(
-							origin.y
-							+ WorldHash.range_int(
-								placing.params.world_seed, x, z, salt + 1, 0, size - 1
-							)
-						)
-					)
-				)
-			_add_first_fitting_bush(placing, oak_buckets, spots, area, found)
-	return found
-
-
-static func _near_oak_bushes(
-	placing: Placing, oaks: Array[Candidate], oak_buckets: Dictionary[Vector2i, Array], area: Rect2i
-) -> Array[Candidate]:
-	var found: Array[Candidate] = []
-	var seed_value := placing.params.world_seed
-	for oak in oaks:
-		var count := WorldHash.range_int(
-			seed_value, oak.spot.x, oak.spot.z, SALT_NEAR_COUNT, 0, BUSHES_PER_OAK
-		)
-		for index in count:
-			var spots := PackedVector2Array()
-			for attempt in BUSH_ATTEMPTS:
-				var salt := SALT_NEAR_BUSH + (index * BUSH_ATTEMPTS + attempt) * 2
-				var distance := WorldHash.range_int(
-					seed_value, oak.spot.x, oak.spot.z, salt, BUSH_NEAR_OAK.x, BUSH_NEAR_OAK.y
-				)
-				var angle := WorldHash.unit(seed_value, oak.spot.x, oak.spot.z, salt + 1) * TAU
-				var offset := Vector2(distance, 0).rotated(angle).round()
-				spots.append(Vector2(oak.spot.x, oak.spot.z) + offset)
-			_add_first_fitting_bush(placing, oak_buckets, spots, area, found)
-	return found
-
-
-static func _add_first_fitting_bush(
-	placing: Placing,
-	oak_buckets: Dictionary[Vector2i, Array],
-	spots: PackedVector2Array,
-	area: Rect2i,
-	found: Array[Candidate]
-) -> void:
-	var bushes := _available(placing, AssetPlacer.BUSHES)
-	for flat in spots:
-		var spot := Vector3i(roundi(flat.x), placing.params.ground_y, roundi(flat.y))
-		var asset := _pick(placing, bushes, spot)
-		var rank := WorldHash.hash_int(placing.params.world_seed, spot.x, spot.z, SALT_RANK)
-		var bush := Candidate.new(asset, spot, placing.footprints[asset], rank)
-		if _is_valid(placing, asset, spot) and not _touches_any(bush, oak_buckets, placing.reach):
-			if area.has_point(Vector2i(spot.x, spot.z)):
-				found.append(bush)
-			return
-
-
-static func _touches_any(
-	candidate: Candidate, buckets: Dictionary[Vector2i, Array], reach: int
-) -> bool:
-	for other: Candidate in _nearby(candidate.spot, buckets, reach):
-		if other.overlaps(candidate):
-			return true
-	return false
-
-
-static func _pick(placing: Placing, family: Array[StringName], spot: Vector3i) -> StringName:
+static func pick(placing: Placing, family: Array[StringName], spot: Vector3i) -> StringName:
 	var index := WorldHash.range_int(
 		placing.params.world_seed, spot.x, spot.z, SALT_PICK, 0, family.size() - 1
 	)
@@ -392,7 +276,7 @@ static func _placement(placing: Placing, candidate: Candidate) -> AssetPlacement
 
 
 ## On the map, off the river and path, out of the clearing and the landmarks' areas.
-static func _is_valid(placing: Placing, asset: StringName, spot: Vector3i) -> bool:
+static func is_valid(placing: Placing, asset: StringName, spot: Vector3i) -> bool:
 	var reach: int = placing.footprints.get(asset, 0)
 	var size := placing.params.map_size
 	if spot.x < reach or spot.z < reach or spot.x > size - reach or spot.z > size - reach:
