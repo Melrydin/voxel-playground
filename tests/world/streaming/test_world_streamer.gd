@@ -213,8 +213,16 @@ func test_streamer_keeps_working_after_assets_are_released() -> void:
 	streamer.focus = Vector2(25.0, 25.0)
 	await _settle(streamer)
 	assert_true(streamer.loaded_regions().has(Vector2i(3, 3)), "a new corner loads")
-	for tile in _oak_tiles(streamer):
-		assert_true(SeasonalAssets.VARIANTS.values().has(tile.get_meta(SeasonalAssets.ASSET_META)))
+	streamer.view_radius = 30.0
+	await _settle(streamer)
+	var oaks := _oak_tiles(streamer)
+	assert_gt(oaks.size(), 0, "oak tiles are loaded to check the swap on")
+	for tile in oaks:
+		var bare := SeasonalAssets.VARIANTS[tile.get_meta(SeasonalAssets.ASSET_META)]
+		var meshes := (
+			streamer.tiles.full if tile.get_parent().name == "Near" else streamer.tiles.half
+		)
+		assert_same(tile.multimesh.mesh, meshes[bare], str(tile.get_path()))
 
 
 func test_visible_regions_are_built_before_prefetch_regions() -> void:
