@@ -56,6 +56,7 @@ static func cache_key(
 ) -> String:
 	var hashing := HashingContext.new()
 	hashing.start(HashingContext.HASH_MD5)
+	hashing.update(VoxelMesher.backend_id().to_utf8_buffer())
 	for file in _asset_files(folder):
 		hashing.update(file.to_utf8_buffer())
 		hashing.update(FileAccess.get_file_as_bytes(folder.path_join(file)))

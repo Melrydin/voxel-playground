@@ -12,6 +12,9 @@ const SIZE := VoxelGrid.CHUNK_SIZE
 const PADDED := SIZE + 2
 const STRIDE_Y := PADDED
 const STRIDE_Z := PADDED * PADDED
+const NATIVE_CLASS := &"VoxelMesherNative"
+const NATIVE_DESCRIPTOR := "res://native/bin/voxel_native.gdextension.cfg"
+const NATIVE_LIBRARY := "res://native/bin/libvoxel_native.linux.template_%s.x86_64.so"
 
 # normal, u, v, shade per face; u × v = −normal, so the corner order below winds
 # clockwise seen from outside, which is Godot's front face.
@@ -26,6 +29,9 @@ const FACES: Array[Array] = [
 const CORNER_SIGNS: Array[Vector2i] = [
 	Vector2i(-1, -1), Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1)
 ]
+
+static var _native_id := _read_native_id()
+static var use_native := not _native_id.is_empty()
 
 # Built once at class load, before any worker thread reads it. Each chunk works on its
 # own duplicate: shared RefCounted objects or shared array buffers make every worker
@@ -169,7 +175,63 @@ class ChunkContext:
 	var greedy := GreedyFaces.new()
 
 
+static func backend_id() -> String:
+	return _native_id if is_native_enabled() else "gdscript"
+
+
+static func is_native_enabled() -> bool:
+	return use_native and not _native_id.is_empty()
+
+
+static func has_native_binary() -> bool:
+	if not OS.has_feature("linux") or not OS.has_feature("x86_64"):
+		return false
+	var mode := "debug" if OS.is_debug_build() else "release"
+	return (
+		FileAccess.file_exists(NATIVE_DESCRIPTOR) and FileAccess.file_exists(NATIVE_LIBRARY % mode)
+	)
+
+
+static func _read_native_id() -> String:
+	# Autodiscovery attempts to open missing libraries before the script can fall back.
+	if not ClassDB.class_exists(NATIVE_CLASS) and has_native_binary():
+		GDExtensionManager.load_extension(NATIVE_DESCRIPTOR)
+	if (
+		not ClassDB.class_exists(NATIVE_CLASS)
+		or not ClassDB.class_has_method(NATIVE_CLASS, &"build_arrays")
+	):
+		return ""
+	return "native-%s" % ClassDB.class_call_static(NATIVE_CLASS, &"version")
+
+
 static func build_chunk_arrays(
+	grid: VoxelGrid, palette: VoxelPalette, key: Vector3i, voxel_size: float
+) -> Dictionary:
+	if is_native_enabled():
+		return _build_native_arrays(grid, palette, key, voxel_size)
+	return build_chunk_arrays_gdscript(grid, palette, key, voxel_size)
+
+
+static func _build_native_arrays(
+	grid: VoxelGrid, palette: VoxelPalette, key: Vector3i, voxel_size: float
+) -> Dictionary:
+	var chunk := grid.get_chunk(key)
+	var padded := PackedByteArray() if chunk.is_empty() else build_padded(grid, key)
+	var materials := PaletteTable.new(palette)
+	var faces := _face_table.duplicate_for_thread()
+	var result: Dictionary = ClassDB.class_call_static(
+		NATIVE_CLASS,
+		&"build_arrays",
+		padded,
+		chunk,
+		materials.to_dictionaries(),
+		faces.to_dictionaries(),
+		voxel_size
+	)
+	return result
+
+
+static func build_chunk_arrays_gdscript(
 	grid: VoxelGrid, palette: VoxelPalette, key: Vector3i, voxel_size: float
 ) -> Dictionary:
 	var context := ChunkContext.new()

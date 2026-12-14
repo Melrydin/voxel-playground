@@ -65,6 +65,7 @@ class WorldPlan:
 
 
 func _ready() -> void:
+	Log.info("voxel mesher %s" % VoxelMesher.backend_id(), "Generator")
 	generate()
 
 
@@ -110,7 +111,7 @@ static func _in_excluded_folder(path: String) -> bool:
 ## The asset key belongs in it too: asset sizes move the placements, and those shape the
 ## terrain (needle spots, the footpath).
 static func cache_key_for(world: WorldParams, asset_key: String) -> String:
-	var sources := asset_key
+	var sources := "%s:%s" % [VoxelMesher.backend_id(), asset_key]
 	for path in code_sources():
 		sources += (load(path) as GDScript).source_code
 	return "%s_%x" % [world.cache_key(), hash(sources)]

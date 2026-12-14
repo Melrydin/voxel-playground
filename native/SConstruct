@@ -2,6 +2,10 @@ env = Environment(tools=["default"], PLATFORM="", build_profile=File("build_prof
 env = SConscript("godot-cpp/SConstruct", {"env": env, "api_version": "4.8"})
 env.Append(CPPPATH=["src"], CXXFLAGS=["-ffp-contract=off"])
 library = env.SharedLibrary("bin/libvoxel_native" + env["suffix"] + env["SHLIBSUFFIX"], Glob("src/*.cpp"))
-descriptor = env.Command("bin/voxel_native.gdextension", "voxel_native.gdextension.in", Copy("$TARGET", "$SOURCE"))
+descriptor = env.Command(
+    "bin/voxel_native.gdextension.cfg",
+    "voxel_native.gdextension.in",
+    Copy("$TARGET", "$SOURCE"),
+)
 env.Depends(descriptor, library)
 Default(library, descriptor)

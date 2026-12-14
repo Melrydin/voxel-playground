@@ -51,14 +51,60 @@ static func build_region(
 	if not area.has_area():
 		return
 	var context := _make_context(grid, palette, params, layout, area)
-	for z in range(area.position.y, area.end.y):
-		for x in range(area.position.x, area.end.x):
-			_build_column(context, x, z)
+	_build_columns(context)
 	var puddles := layout.puddle_centres()
 	for index in puddles.size():
 		_sink_puddle(context, puddles[index], index)
 	for stone in layout.river_stones():
 		_add_stone(context, stone)
+
+
+static func _build_columns(context: OverworldContext) -> void:
+	var grid := context.terrain.grid
+	# On a populated grid the script writes into the existing chunks, preserving other voxels.
+	if (
+		grid.chunk_keys().is_empty()
+		and VoxelMesher.is_native_enabled()
+		and ClassDB.class_has_method(VoxelMesher.NATIVE_CLASS, &"build_overworld_columns")
+	):
+		var chunks := _build_native_columns(context)
+		if not chunks.is_empty():
+			for key: Vector3i in chunks:
+				grid.set_chunk(key, chunks[key])
+			return
+	var area := context.area
+	for z in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			_build_column(context, x, z)
+
+
+static func _build_native_columns(context: OverworldContext) -> Dictionary:
+	var terrain := context.terrain
+	var layout := context.layout
+	var noises := layout.get_column_noises()
+	noises["patches"] = terrain.patches
+	noises["speckle"] = terrain.speckle
+	noises["wobble"] = context.wobble
+	var settings := {
+		"seed": terrain.params.world_seed,
+		"ground_y": terrain.params.ground_y,
+		"map_size": layout.params.map_size,
+		"path_start": context.path_start,
+		"river_width": layout.params.river_width,
+		"forest_band": layout.params.forest_band,
+		"flower_density": terrain.params.flower_density,
+		"tuft_density": terrain.params.grass_tuft_density,
+	}
+	var tables := {
+		"ids": terrain.ids,
+		"river_centres": context.river_centres,
+		"path_centres": context.path_centres,
+		"path_half_widths": context.path_half_widths,
+	}
+	var chunks: Dictionary = ClassDB.class_call_static(
+		VoxelMesher.NATIVE_CLASS, &"build_overworld_columns", context.area, settings, tables, noises
+	)
+	return chunks
 
 
 ## River and path centres per depth of the area, looked up once instead of per column.

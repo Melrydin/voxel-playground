@@ -1,15 +1,11 @@
 extends GutTest
 
-const EXTENSION_PATH := "res://native/bin/voxel_native.gdextension"
 const NATIVE_CLASS := &"VoxelMesherNative"
 const VOXEL_SIZE := 0.05
 
 
 func test_extension_loads() -> void:
-	if (
-		not FileAccess.file_exists(EXTENSION_PATH)
-		and not OS.has_environment("VOXEL_REQUIRE_NATIVE")
-	):
+	if not VoxelMesher.has_native_binary() and not OS.has_environment("VOXEL_REQUIRE_NATIVE"):
 		pending("Build voxel_native to exercise the native backend.")
 		return
 	assert_true(ClassDB.class_exists(NATIVE_CLASS), "The native mesher must register.")
@@ -25,7 +21,7 @@ func test_parity_random_chunks() -> void:
 		var grid := _make_random_grid(palette, random, sample)
 		_assert_same_arrays(
 			_build_native(grid, palette, Vector3i.ZERO),
-			VoxelMesher.build_chunk_arrays(grid, palette, Vector3i.ZERO, VOXEL_SIZE),
+			VoxelMesher.build_chunk_arrays_gdscript(grid, palette, Vector3i.ZERO, VOXEL_SIZE),
 			"random chunk %d" % sample
 		)
 
@@ -51,7 +47,7 @@ func test_parity_overworld_chunks() -> void:
 			var key := Vector3i(column, 0, row)
 			_assert_same_arrays(
 				_build_native(grid, palette, key),
-				VoxelMesher.build_chunk_arrays(grid, palette, key, VOXEL_SIZE),
+				VoxelMesher.build_chunk_arrays_gdscript(grid, palette, key, VOXEL_SIZE),
 				"overworld chunk %s" % key
 			)
 
@@ -68,8 +64,15 @@ func test_parity_empty_border() -> void:
 	grid.set_voxel(origin + Vector3i(31, 1, 31), palette.id_of(&"water"))
 	_assert_same_arrays(
 		_build_native(grid, palette, key),
-		VoxelMesher.build_chunk_arrays(grid, palette, key, VOXEL_SIZE),
+		VoxelMesher.build_chunk_arrays_gdscript(grid, palette, key, VOXEL_SIZE),
 		"map edge with empty neighbours"
+	)
+
+	var empty := VoxelGrid.new()
+	_assert_same_arrays(
+		_build_native(empty, palette, key),
+		VoxelMesher.build_chunk_arrays_gdscript(empty, palette, key, VOXEL_SIZE),
+		"empty chunk"
 	)
 
 
@@ -103,11 +106,11 @@ func test_benchmark_200_chunks() -> void:
 	var grids: Array[VoxelGrid] = []
 	for index in 20:
 		grids.append(_make_random_grid(palette, random, index))
-	VoxelMesher.build_chunk_arrays(grids[0], palette, Vector3i.ZERO, VOXEL_SIZE)
+	VoxelMesher.build_chunk_arrays_gdscript(grids[0], palette, Vector3i.ZERO, VOXEL_SIZE)
 	_build_native(grids[0], palette, Vector3i.ZERO)
 	var start := Time.get_ticks_usec()
 	for index in 200:
-		VoxelMesher.build_chunk_arrays(
+		VoxelMesher.build_chunk_arrays_gdscript(
 			grids[index % grids.size()], palette, Vector3i.ZERO, VOXEL_SIZE
 		)
 	var script_time := Time.get_ticks_usec() - start
@@ -126,10 +129,7 @@ func test_benchmark_200_chunks() -> void:
 
 
 func _require_native_build_arrays() -> bool:
-	if (
-		not FileAccess.file_exists(EXTENSION_PATH)
-		and not OS.has_environment("VOXEL_REQUIRE_NATIVE")
-	):
+	if not VoxelMesher.has_native_binary() and not OS.has_environment("VOXEL_REQUIRE_NATIVE"):
 		pending("Build voxel_native to exercise the native backend.")
 		return false
 	var available := ClassDB.class_has_method(NATIVE_CLASS, &"build_arrays")
@@ -180,3 +180,94 @@ func _assert_same_arrays(actual: Dictionary, expected: Dictionary, fixture: Stri
 				var_to_bytes(arrays[index]) == var_to_bytes(reference[index]),
 				"%s %s array %d is byte-identical" % [fixture, surface, index]
 			)
+
+
+func test_native_defaults_to_enabled() -> void:
+	if not _require_native_build_arrays():
+		return
+	assert_true(VoxelMesher.use_native)
+
+
+func test_fallback_when_native_disabled() -> void:
+	var palette := DefaultPalette.build()
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i.ONE, palette.id_of(&"brick"))
+	var enabled: bool = VoxelMesher.use_native
+	VoxelMesher.use_native = false
+	var arrays := VoxelMesher.build_chunk_arrays(grid, palette, Vector3i.ZERO, VOXEL_SIZE)
+	var backend := VoxelMesher.backend_id()
+	VoxelMesher.use_native = enabled
+	assert_eq(backend, "gdscript")
+	assert_eq((arrays.opaque[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(), 24)
+	assert_eq((arrays.opaque[Mesh.ARRAY_INDEX] as PackedInt32Array).size(), 36)
+	assert_true(arrays.emissive.is_empty())
+	assert_true(arrays.water.is_empty())
+
+
+func test_backend_id_in_cache_key() -> void:
+	if not _require_native_build_arrays():
+		return
+	var enabled: bool = VoxelMesher.use_native
+	var params := OverworldParams.new()
+	var assets: Dictionary[StringName, VoxelAsset] = {}
+	VoxelMesher.use_native = false
+	var script_asset_key := AssetLibrary.cache_key("res://tests", VOXEL_SIZE, assets)
+	var script_world_key := DioramaGenerator.cache_key_for(params, "same asset key")
+	VoxelMesher.use_native = true
+	var native_asset_key := AssetLibrary.cache_key("res://tests", VOXEL_SIZE, assets)
+	var native_world_key := DioramaGenerator.cache_key_for(params, "same asset key")
+	var backend := VoxelMesher.backend_id()
+	VoxelMesher.use_native = enabled
+	assert_true(backend.begins_with("native-"))
+	assert_ne(script_asset_key, native_asset_key)
+	assert_ne(script_world_key, native_world_key)
+
+
+func test_native_overworld_columns_match_gdscript() -> void:
+	if not _require_native_build_arrays():
+		return
+	var has_columns := ClassDB.class_has_method(NATIVE_CLASS, &"build_overworld_columns")
+	assert_true(has_columns, "The native extension must build Overworld columns.")
+	if not has_columns:
+		return
+	var enabled := VoxelMesher.use_native
+	var palette := DefaultPalette.build()
+	var params := OverworldParams.new()
+	params.map_size = 319
+	params.river_width = 23
+	params.river_meander = 11
+	params.forest_band = 36
+	params.flower_density = 0.14
+	params.grass_tuft_density = 0.3
+	for ground in [0, 32]:
+		params.ground_y = ground
+		params.world_seed = -1739 + ground
+		var layout_params := params.duplicate() as OverworldParams
+		if ground == 32:
+			layout_params.world_seed += 113
+			layout_params.ground_y += 2
+			layout_params.flower_density = 0.0
+			layout_params.grass_tuft_density = 0.0
+		var layout := OverworldLayout.new(layout_params)
+		for area in [Rect2i(-1, -1, 142, 135), Rect2i(1, 161, 318, 159), Rect2i(297, 29, 65, 110)]:
+			var context := OverworldTerrain._make_context(
+				VoxelGrid.new(),
+				palette,
+				params,
+				layout,
+				area.intersection(Rect2i(0, 0, params.map_size, params.map_size))
+			)
+			assert_false(OverworldTerrain._build_native_columns(context).is_empty())
+			var reference := VoxelGrid.new()
+			VoxelMesher.use_native = false
+			OverworldTerrain.build_region(reference, palette, params, layout, area)
+			var actual := VoxelGrid.new()
+			VoxelMesher.use_native = true
+			OverworldTerrain.build_region(actual, palette, params, layout, area)
+			assert_eq(actual.chunk_keys(), reference.chunk_keys(), "chunk order for %s" % area)
+			for key in reference.chunk_keys():
+				assert_true(
+					actual.get_chunk(key) == reference.get_chunk(key),
+					"ground %d, area %s, chunk %s" % [ground, area, key]
+				)
+	VoxelMesher.use_native = enabled

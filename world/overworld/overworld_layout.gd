@@ -45,6 +45,10 @@ static func _configure(noise: FastNoiseLite, noise_seed: int, frequency: float) 
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 
 
+func get_column_noises() -> Dictionary:
+	return {"edge": _edge, "fray": _fray}
+
+
 ## 0 = open meadow, 1 = deep forest; trees grow densely from 0.5 up.
 func forest_strength(x: int, z: int) -> float:
 	var size := params.map_size

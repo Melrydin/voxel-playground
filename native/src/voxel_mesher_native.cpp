@@ -282,9 +282,12 @@ struct ChunkMesh {
 
 } // namespace
 
-String VoxelMesherNative::version() { return "1"; }
+String VoxelMesherNative::version() { return "2"; }
 
 void VoxelMesherNative::_bind_methods() {
+    ClassDB::bind_static_method("VoxelMesherNative",
+                                D_METHOD("build_overworld_columns", "area", "options", "tables", "noises"),
+                                &VoxelMesherNative::build_overworld_columns);
     ClassDB::bind_static_method("VoxelMesherNative", D_METHOD("version"), &VoxelMesherNative::version);
     ClassDB::bind_static_method("VoxelMesherNative",
                                 D_METHOD("build_arrays", "padded", "chunk", "palette", "faces", "voxel_size"),
