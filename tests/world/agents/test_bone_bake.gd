@@ -86,9 +86,12 @@ func test_crowd_mesh_preserves_rigid_bones_at_lower_detail() -> void:
 	var arrays := coarse.surface_get_arrays(0)
 	var bones: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	# The crowd mesh stores UVs at 16 bits, so a bone reads back slightly off its integer.
+	# villager.gdshader rounds with int(UV.x + 0.5); the test reads it the same way.
 	for vertex in range(0, indices.size(), 3):
-		var bone := bones[indices[vertex]].x
-		assert_between(bone, 0.0, 19.0)
-		assert_eq(bone, floorf(bone))
-		assert_eq(bones[indices[vertex + 1]].x, bone)
-		assert_eq(bones[indices[vertex + 2]].x, bone)
+		var raw := bones[indices[vertex]].x
+		var bone := floori(raw + 0.5)
+		assert_almost_eq(raw, float(bone), 0.01)
+		assert_between(bone, 0, 19)
+		assert_eq(floori(bones[indices[vertex + 1]].x + 0.5), bone)
+		assert_eq(floori(bones[indices[vertex + 2]].x + 0.5), bone)
