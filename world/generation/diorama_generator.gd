@@ -7,9 +7,6 @@ extends Node3D
 
 signal generated(stats: Dictionary)
 
-const SHADER := preload("res://voxel/shaders/voxel.gdshader")
-const WATER_SHADER := preload("res://voxel/shaders/water.gdshader")
-const WINDOW_EMISSION := 3.0
 ## From the cabin pivot to the ground in front of its door (CabinRecipe.DOOR_CENTER, front
 ## wall plus step); the footpath starts there.
 const CABIN_DOOR_OFFSET := Vector3i(-12, 0, 35)
@@ -42,13 +39,7 @@ const VILLAGE_SIZE_METRES := 100.0
 var last_stats: Dictionary = {}
 ## The plan of the last generate(), for nodes that place more on the same world.
 var last_plan: WorldPlan
-var _opaque_material: ShaderMaterial
-var _emissive_material: ShaderMaterial
-var _lod_opaque_material: ShaderMaterial
-var _lod_emissive_material: ShaderMaterial
-var _sway_opaque_material: ShaderMaterial
-var _sway_emissive_material: ShaderMaterial
-var _water_material: ShaderMaterial
+var _materials: WorldMaterials
 var _seasonal := SeasonalAssets.new()
 
 
@@ -79,14 +70,14 @@ func generate(force: bool = false) -> void:
 	var start := Time.get_ticks_msec()
 	var stats := {"voxels": 0, "from_cache": false}
 	var plan := plan_world(params, asset_folder)
-	apply_palette(plan.palette)
+	WorldMaterials.apply_palette(plan.palette)
 	last_plan = plan
 	if params.streaming:
 		_start_streaming(plan, start)
 		return
 	_remove_child_named("WorldStreamer")
 	var meshes := _load_or_build(force, stats, plan)
-	_water_material = make_water_material(plan.blueprint.flow_map(), params)
+	_materials.water = WorldMaterials.make_water_material(plan.blueprint.flow_map(), params)
 	_spawn_chunks(meshes)
 	stats.asset_triangles = _spawn_assets(plan)
 	GenerationStats.count_into(stats, meshes, plan)
@@ -182,43 +173,7 @@ static func _by_chunk_name(
 func _ensure_materials() -> void:
 	if params == null:
 		params = DioramaParams.new()
-	_opaque_material = make_material(0.0, params.voxel_size)
-	_emissive_material = make_material(WINDOW_EMISSION, params.voxel_size)
-	_sway_opaque_material = make_material(0.0, params.voxel_size, params.wind_sway)
-	_sway_emissive_material = make_material(WINDOW_EMISSION, params.voxel_size, params.wind_sway)
-	_lod_opaque_material = make_material(0.0, params.voxel_size * 2.0, params.wind_sway)
-	_lod_emissive_material = make_material(
-		WINDOW_EMISSION, params.voxel_size * 2.0, params.wind_sway
-	)
-
-
-static func make_material(
-	emission_energy: float, voxel_size: float, wind_sway: float = 0.0
-) -> ShaderMaterial:
-	var material := ShaderMaterial.new()
-	material.shader = SHADER
-	material.set_shader_parameter(&"voxel_size", voxel_size)
-	material.set_shader_parameter(&"wind_sway", wind_sway)
-	if emission_energy > 0.0:
-		material.set_shader_parameter(&"emission_energy", emission_energy)
-	return material
-
-
-## The shaders read every material colour from this global texture, the asset preview too.
-static func apply_palette(palette: VoxelPalette) -> void:
-	var texture := ImageTexture.create_from_image(SeasonPalette.build_image(palette))
-	RenderingServer.global_shader_parameter_set(&"voxel_palette", texture)
-
-
-## A world without water still gets a material, so a stray water voxel shows instead of failing.
-static func make_water_material(flow: Image, world: WorldParams) -> ShaderMaterial:
-	var material := ShaderMaterial.new()
-	material.shader = WATER_SHADER
-	material.set_shader_parameter(&"voxel_size", world.voxel_size)
-	material.set_shader_parameter(&"map_size_m", world.world_size() * world.voxel_size)
-	if flow != null:
-		material.set_shader_parameter(&"flow_map", ImageTexture.create_from_image(flow))
-	return material
+	_materials = WorldMaterials.new(params)
 
 
 func _build_meshes(stats: Dictionary, plan: WorldPlan) -> Dictionary[Vector3i, ArrayMesh]:
@@ -326,18 +281,9 @@ func _spawn_chunks(meshes: Dictionary[Vector3i, ArrayMesh]) -> void:
 		instance.position = Vector3(key) * region_length
 		for surface in instance.mesh.get_surface_count():
 			instance.set_surface_override_material(
-				surface, _surface_material(instance.mesh.surface_get_name(surface))
+				surface, _materials.surface_material(instance.mesh.surface_get_name(surface))
 			)
 		container.add_child(instance)
-
-
-func _surface_material(surface_name: String) -> ShaderMaterial:
-	match surface_name:
-		"emissive":
-			return _emissive_material
-		"water":
-			return _water_material
-	return _opaque_material
 
 
 ## Assets without a placement are not meshed, except the leafless twins of placed trees.
@@ -371,12 +317,12 @@ func load_asset_tiles(plan: WorldPlan, selection: Dictionary) -> AssetTiles:
 	tiles.full = AssetLibrary.load_meshes(
 		_selected(plan.assets, selection),
 		params.voxel_size,
-		_sway_opaque_material,
-		_sway_emissive_material,
+		_materials.sway_opaque,
+		_materials.sway_emissive,
 		asset_folder,
 		asset_cache_root
 	)
-	_keep_still(tiles.full, _opaque_material, _emissive_material)
+	_keep_still(tiles.full, _materials.opaque, _materials.emissive)
 	tiles.half = _load_lod_meshes(_selected(lod_available, selection), lod_folder)
 	_seasonal.remember(tiles.full, tiles.half)
 	return tiles
@@ -391,15 +337,15 @@ func _load_lod_meshes(
 	var meshes := AssetLibrary.load_meshes(
 		lod_assets,
 		params.voxel_size * 2.0,
-		_lod_opaque_material,
-		_lod_emissive_material,
+		_materials.lod_opaque,
+		_materials.lod_emissive,
 		lod_folder,
 		asset_cache_root + AssetLibrary.LOD_CACHE_SUFFIX
 	)
 	_keep_still(
 		meshes,
-		make_material(0.0, params.voxel_size * 2.0),
-		make_material(WINDOW_EMISSION, params.voxel_size * 2.0)
+		WorldMaterials.make_material(0.0, params.voxel_size * 2.0),
+		WorldMaterials.make_material(WorldMaterials.WINDOW_EMISSION, params.voxel_size * 2.0)
 	)
 	return meshes
 
@@ -418,9 +364,9 @@ func set_leafless(leafless: bool) -> void:
 func _start_streaming(plan: WorldPlan, start: int) -> void:
 	for container in ["Chunks", "Assets", "AssetShadows", "AssetsFar", "WorldStreamer"]:
 		_remove_child_named(container)
-	_water_material = make_water_material(plan.blueprint.flow_map(), params)
+	_materials.water = WorldMaterials.make_water_material(plan.blueprint.flow_map(), params)
 	var materials := {
-		"opaque": _opaque_material, "emissive": _emissive_material, "water": _water_material
+		"opaque": _materials.opaque, "emissive": _materials.emissive, "water": _materials.water
 	}
 	var streamer := WorldStreamer.new()
 	streamer.name = "WorldStreamer"

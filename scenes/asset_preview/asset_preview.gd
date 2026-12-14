@@ -12,7 +12,7 @@ const VOXEL_SIZE := 0.05
 func _ready() -> void:
 	var options := CliOptions.parse(OS.get_cmdline_user_args())
 	var palette := DefaultPalette.build()
-	DioramaGenerator.apply_palette(palette)
+	WorldMaterials.apply_palette(palette)
 	var asset_name := StringName(options.get("asset", "pine_1"))
 	var assets := AssetLibrary.load_folder(AssetLibrary.ASSET_FOLDER, palette)
 	if not assets.has(asset_name):
@@ -33,7 +33,7 @@ func _spawn_plate(palette: VoxelPalette) -> void:
 	var low := Vector3i(-PLATE_HALF, -2, -PLATE_HALF)
 	var high := Vector3i(PLATE_HALF - 1, -1, PLATE_HALF - 1)
 	grid.fill_box(low, high, palette.id_of(&"meadow_mid"))
-	var material := DioramaGenerator.make_material(0.0, VOXEL_SIZE)
+	var material := WorldMaterials.make_material(0.0, VOXEL_SIZE)
 	for key in grid.chunk_keys():
 		var arrays := VoxelMesher.build_chunk_arrays(grid, palette, key, VOXEL_SIZE)
 		var instance := MeshInstance3D.new()
@@ -43,8 +43,8 @@ func _spawn_plate(palette: VoxelPalette) -> void:
 
 
 func _spawn_asset(assets: Dictionary[StringName, VoxelAsset], asset_name: StringName) -> void:
-	var opaque := DioramaGenerator.make_material(0.0, VOXEL_SIZE)
-	var emissive := DioramaGenerator.make_material(DioramaGenerator.WINDOW_EMISSION, VOXEL_SIZE)
+	var opaque := WorldMaterials.make_material(0.0, VOXEL_SIZE)
+	var emissive := WorldMaterials.make_material(WorldMaterials.WINDOW_EMISSION, VOXEL_SIZE)
 	var meshes := AssetLibrary.load_meshes(assets, VOXEL_SIZE, opaque, emissive)
 	var instance := MeshInstance3D.new()
 	instance.mesh = meshes.get(asset_name)
