@@ -189,7 +189,10 @@ func _spawn_some(wanted: Array[Vector2i]) -> void:
 func _spawn(result: RegionResult) -> void:
 	var node := Node3D.new()
 	node.name = "region_%d_%d" % [result.region.x, result.region.y]
-	node.add_child(_terrain_instance(result))
+	var terrain := _terrain_instance(result)
+	node.add_child(terrain)
+	if _params.terrain_shadow_distance > 0.0 and terrain.mesh != null:
+		node.add_child(_terrain_shadow(terrain))
 	var layers: Array[Node3D] = []
 	for layer_name in ["Near", "Shadows", "Far"]:
 		var layer := Node3D.new()
@@ -207,6 +210,7 @@ func _terrain_instance(result: RegionResult) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.name = "Terrain"
 	instance.mesh = VoxelMesher.build_mesh(result.terrain, null, null)
+	instance.cast_shadow = AssetTiles.NO_SHADOW
 	instance.position = (
 		Vector3(result.region.x, 0, result.region.y) * _region_voxels() * _params.voxel_size
 	)
@@ -217,3 +221,20 @@ func _terrain_instance(result: RegionResult) -> MeshInstance3D:
 		if material != null:
 			instance.set_surface_override_material(surface, material)
 	return instance
+
+
+## The sun's shadow pass would draw every loaded region; this copy shares the mesh and only
+## casts within the distance. It needs the same materials, as their vertex shader runs in that pass.
+func _terrain_shadow(terrain: MeshInstance3D) -> MeshInstance3D:
+	var shadow := MeshInstance3D.new()
+	shadow.name = "TerrainShadow"
+	shadow.mesh = terrain.mesh
+	shadow.position = terrain.position
+	for surface in terrain.mesh.get_surface_count():
+		shadow.set_surface_override_material(
+			surface, terrain.get_surface_override_material(surface)
+		)
+	shadow.cast_shadow = AssetTiles.SHADOWS_ONLY
+	shadow.visibility_range_end = _params.terrain_shadow_distance
+	shadow.visibility_range_end_margin = AssetTiles.LOD_RANGE_MARGIN
+	return shadow

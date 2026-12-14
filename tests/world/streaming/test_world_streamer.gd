@@ -28,10 +28,12 @@ static func _params() -> OverworldParams:
 	return params
 
 
-func _streamer(spawns_per_frame: int = 2) -> WorldStreamer:
+func _streamer(spawns_per_frame: int = 2, shadow_distance: float = 20.0) -> WorldStreamer:
 	var streamer := WorldStreamer.new()
 	streamer.spawns_per_frame = spawns_per_frame
-	streamer.setup(_params(), AssetTiles.new(), {}, SeasonalAssets.new())
+	var params := _params()
+	params.terrain_shadow_distance = shadow_distance
+	streamer.setup(params, AssetTiles.new(), {}, SeasonalAssets.new())
 	return streamer
 
 
@@ -198,3 +200,30 @@ func test_visible_regions_are_built_before_prefetch_regions() -> void:
 	add_child_autofree(streamer)
 	await _settle(streamer)
 	assert_eq(shown, [Vector2i(3, 3), Vector2i(0, 0)])
+
+
+## Terrain shadows are only worth their cost near the camera; far terrain must not cast.
+func test_region_terrain_casts_shadow_only_through_its_ranged_copy() -> void:
+	var streamer := _streamer()
+	streamer.focus = Vector2(6.4, 6.4)
+	add_child_autofree(streamer)
+	await _settle(streamer)
+	var terrain := streamer.get_node("region_1_1/Terrain") as MeshInstance3D
+	var shadow := streamer.get_node("region_1_1/TerrainShadow") as MeshInstance3D
+	assert_eq(terrain.cast_shadow, AssetTiles.NO_SHADOW)
+	assert_eq(shadow.cast_shadow, AssetTiles.SHADOWS_ONLY)
+	assert_same(shadow.mesh, terrain.mesh)
+	assert_eq(shadow.position, terrain.position)
+	assert_eq(shadow.visibility_range_end, 20.0)
+	assert_eq(shadow.visibility_range_end_margin, AssetTiles.LOD_RANGE_MARGIN)
+	assert_eq(shadow.get_surface_override_material(0), terrain.get_surface_override_material(0))
+
+
+func test_zero_terrain_shadow_distance_adds_no_shadow_copy() -> void:
+	var streamer := _streamer(2, 0.0)
+	streamer.focus = Vector2(6.4, 6.4)
+	add_child_autofree(streamer)
+	await _settle(streamer)
+	assert_null(streamer.get_node_or_null("region_1_1/TerrainShadow"))
+	var terrain := streamer.get_node("region_1_1/Terrain") as MeshInstance3D
+	assert_eq(terrain.cast_shadow, AssetTiles.NO_SHADOW)
