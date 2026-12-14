@@ -58,7 +58,7 @@ Format and lint:
 tools/quality/gate.sh   # gdformat + gdlint + check_gdscript (uses the gdtoolkit pipx venv)
 ```
 
-Build the optional mesher and Overworld column builder with SCons on Linux x86-64.
+Build the optional mesher, Overworld column builder and downsampler with SCons on Linux x86-64.
 
 ```bash
 git submodule update --init native/godot-cpp

@@ -20,8 +20,11 @@ directory. To use the native backend in an exported build, configure the
 export to ship the descriptor and shared library as loose files.
 
 To require the extension in GUT, run the suite with `VOXEL_REQUIRE_NATIVE=1`.
-The native tests compare the mesh arrays and Overworld voxel chunks with
-their GDScript reference implementations.
+The native tests compare the mesh arrays, Overworld voxel chunks and
+half-resolution grids with their GDScript reference implementations. The asset
+build tool downsamples natively when the extension is present, and the output
+must stay byte-identical: rebuilding the assets must leave `assets/voxel/lod/`
+unchanged in Git.
 
 Bump `VoxelMesherNative::version()` when changing native output so both
 the terrain and asset cache keys change.
