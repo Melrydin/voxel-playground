@@ -439,6 +439,12 @@ func _start_streaming(plan: WorldPlan, start: int) -> void:
 	generated.emit(last_stats)
 
 
+## The decoded assets stay resident through last_plan; once the agents have started nothing reads them.
+func release_voxel_assets() -> void:
+	if last_plan != null:
+		last_plan.assets.clear()
+
+
 ## An empty list gives an empty selection, which load_asset_tiles reads as every asset.
 static func _selection_of(names: Array[StringName]) -> Dictionary:
 	var selection := {}

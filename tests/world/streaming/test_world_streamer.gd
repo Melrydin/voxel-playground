@@ -197,6 +197,26 @@ func test_leafless_reaches_loaded_and_new_regions() -> void:
 		assert_same(tile.multimesh.mesh, meshes[bare], str(tile.get_path()))
 
 
+## The plan's decoded voxel assets are only needed to start the agents; the streamer and the
+## season swap must run on the meshes they already hold.
+func test_streamer_keeps_working_after_assets_are_released() -> void:
+	var generator := _generator(_params())
+	add_child_autofree(generator)
+	var streamer: WorldStreamer = generator.get_node("WorldStreamer")
+	streamer.view_radius = 3.0
+	streamer.focus = Vector2(1.0, 1.0)
+	await _settle(streamer)
+	assert_false(streamer.loaded_regions().has(Vector2i(3, 3)))
+	generator.release_voxel_assets()
+	assert_true(generator.last_plan.assets.is_empty())
+	generator.set_leafless(true)
+	streamer.focus = Vector2(25.0, 25.0)
+	await _settle(streamer)
+	assert_true(streamer.loaded_regions().has(Vector2i(3, 3)), "a new corner loads")
+	for tile in _oak_tiles(streamer):
+		assert_true(SeasonalAssets.VARIANTS.values().has(tile.get_meta(SeasonalAssets.ASSET_META)))
+
+
 func test_visible_regions_are_built_before_prefetch_regions() -> void:
 	var streamer := _streamer()
 	streamer.max_tasks = 1

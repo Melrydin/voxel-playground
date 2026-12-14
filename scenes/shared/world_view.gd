@@ -83,6 +83,7 @@ func _start_agents() -> void:
 	_director.sheep_count = counts.x
 	_director.npc_count = counts.y
 	_director.start(_generator.last_plan, _generator.params)
+	_generator.release_voxel_assets()
 
 
 func _apply_time_of_day() -> void:
