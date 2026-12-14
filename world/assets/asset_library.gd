@@ -182,8 +182,8 @@ static func _join_by_asset(
 		offsets[asset.name].append(Vector3(key * VoxelGrid.CHUNK_SIZE - asset.pivot) * voxel_size)
 	var named: Dictionary[String, ArrayMesh] = {}
 	for asset_name in parts:
-		var merged := VoxelMesher.merge_arrays(parts[asset_name], offsets[asset_name])
-		var mesh := VoxelMesher.build_mesh(merged, null, null)
+		var merged := VoxelMeshArrays.merge_arrays(parts[asset_name], offsets[asset_name])
+		var mesh := VoxelMeshArrays.build_mesh(merged, null, null)
 		if mesh != null:
 			named[asset_name] = mesh
 	return named

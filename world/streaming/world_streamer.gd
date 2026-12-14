@@ -209,7 +209,7 @@ func _spawn(result: RegionResult) -> void:
 func _terrain_instance(result: RegionResult) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.name = "Terrain"
-	instance.mesh = VoxelMesher.build_mesh(result.terrain, null, null)
+	instance.mesh = VoxelMeshArrays.build_mesh(result.terrain, null, null)
 	instance.cast_shadow = AssetTiles.NO_SHADOW
 	instance.position = (
 		Vector3(result.region.x, 0, result.region.y) * _region_voxels() * _params.voxel_size

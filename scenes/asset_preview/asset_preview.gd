@@ -37,7 +37,7 @@ func _spawn_plate(palette: VoxelPalette) -> void:
 	for key in grid.chunk_keys():
 		var arrays := VoxelMesher.build_chunk_arrays(grid, palette, key, VOXEL_SIZE)
 		var instance := MeshInstance3D.new()
-		instance.mesh = VoxelMesher.build_mesh(arrays, material, material)
+		instance.mesh = VoxelMeshArrays.build_mesh(arrays, material, material)
 		instance.position = Vector3(key * VoxelGrid.CHUNK_SIZE) * VOXEL_SIZE
 		add_child(instance)
 

@@ -207,7 +207,7 @@ func _mesh_grid(grid: VoxelGrid, palette: VoxelPalette) -> Dictionary[Vector3i, 
 	WorkerThreadPool.wait_for_group_task_completion(task)
 	var meshes: Dictionary[Vector3i, ArrayMesh] = {}
 	for index in keys.size():
-		var mesh := VoxelMesher.build_mesh(results[index], null, null)
+		var mesh := VoxelMeshArrays.build_mesh(results[index], null, null)
 		if mesh != null:
 			mesh.set_meta(VOXEL_COUNT_META, _region_voxel_count(grid, regions[keys[index]]))
 			meshes[keys[index]] = mesh
@@ -249,7 +249,7 @@ static func mesh_region(
 	for key in chunk_keys:
 		parts.append(VoxelMesher.build_chunk_arrays(grid, palette, key, voxel_size))
 		offsets.append(Vector3(key * VoxelGrid.CHUNK_SIZE - origin) * voxel_size)
-	return VoxelMesher.merge_arrays(parts, offsets)
+	return VoxelMeshArrays.merge_arrays(parts, offsets)
 
 
 static func _region_voxel_count(grid: VoxelGrid, chunk_keys: Array) -> int:

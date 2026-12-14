@@ -78,7 +78,7 @@ static func _mesh_bones(bones: Dictionary[int, BoneGrid]) -> ArrayMesh:
 			_apply_skin(chunk.opaque, bone, voxels.palette)
 			parts.append(chunk)
 			offsets.append(Vector3(key * VoxelGrid.CHUNK_SIZE) * size)
-	return VoxelMesher.build_mesh(VoxelMesher.merge_arrays(parts, offsets), null, null)
+	return VoxelMeshArrays.build_mesh(VoxelMeshArrays.merge_arrays(parts, offsets), null, null)
 
 
 static func _apply_skin(surface: Array, bone: int, palette: VoxelPalette) -> void:

@@ -112,14 +112,14 @@ func test_emissive_goes_to_emissive_surface() -> void:
 
 func test_build_mesh_null_when_empty() -> void:
 	var arrays := _mesh(VoxelGrid.new())
-	assert_null(VoxelMesher.build_mesh(arrays, null, null))
+	assert_null(VoxelMeshArrays.build_mesh(arrays, null, null))
 
 
 func test_build_mesh_has_both_surfaces() -> void:
 	var grid := VoxelGrid.new()
 	grid.set_voxel(Vector3i.ONE, palette.id_of(&"window_glow"))
 	grid.set_voxel(Vector3i(5, 5, 5), palette.id_of(&"brick"))
-	var mesh := VoxelMesher.build_mesh(_mesh(grid), null, null)
+	var mesh := VoxelMeshArrays.build_mesh(_mesh(grid), null, null)
 	assert_eq(mesh.get_surface_count(), 2)
 	assert_eq(mesh.surface_get_name(0), "opaque")
 	assert_eq(mesh.surface_get_name(1), "emissive")
@@ -175,7 +175,7 @@ func test_merge_offsets_vertices_and_indices() -> void:
 	var grid := VoxelGrid.new()
 	grid.set_voxel(Vector3i.ZERO, palette.id_of(&"brick"))
 	var part := _mesh(grid)
-	var merged := VoxelMesher.merge_arrays(
+	var merged := VoxelMeshArrays.merge_arrays(
 		[part, part] as Array[Dictionary], PackedVector3Array([Vector3.ZERO, Vector3(5, 0, 0)])
 	)
 	var vertices: PackedVector3Array = merged.opaque[Mesh.ARRAY_VERTEX]
@@ -277,7 +277,7 @@ func test_build_mesh_names_water_surface() -> void:
 	var grid := VoxelGrid.new()
 	grid.set_voxel(Vector3i.ONE, palette.id_of(&"water"))
 	grid.set_voxel(Vector3i(5, 5, 5), palette.id_of(&"brick"))
-	var mesh := VoxelMesher.build_mesh(_mesh(grid), null, null)
+	var mesh := VoxelMeshArrays.build_mesh(_mesh(grid), null, null)
 	assert_eq(mesh.get_surface_count(), 2)
 	assert_eq(mesh.surface_get_name(1), "water")
 
@@ -346,7 +346,7 @@ func _all_surfaces_grid() -> VoxelGrid:
 
 ## Compressed attributes halve vertex memory; a surface added without the flag falls back silently.
 func test_every_surface_is_compressed() -> void:
-	var mesh := VoxelMesher.build_mesh(_mesh(_all_surfaces_grid()), null, null, null)
+	var mesh := VoxelMeshArrays.build_mesh(_mesh(_all_surfaces_grid()), null, null, null)
 	assert_eq(mesh.get_surface_count(), 3, "opaque, emissive and water all exist")
 	for surface in mesh.get_surface_count():
 		var format := mesh.surface_get_format(surface)
@@ -367,10 +367,10 @@ func test_compression_keeps_cells_and_palette_columns() -> void:
 	far_grid.set_voxel(Vector3i(31, 31, 31), 1)
 	var far_part := VoxelMesher.build_chunk_arrays(far_grid, far_palette, Vector3i.ZERO, voxel_size)
 	var parts: Array[Dictionary] = [_mesh(_all_surfaces_grid()), far_part]
-	var source := VoxelMesher.merge_arrays(
+	var source := VoxelMeshArrays.merge_arrays(
 		parts, PackedVector3Array([Vector3.ZERO, Vector3(11.2, 3.0, 11.2)])
 	)
-	var mesh := VoxelMesher.build_mesh(source, null, null, null)
+	var mesh := VoxelMeshArrays.build_mesh(source, null, null, null)
 	assert_eq(mesh.get_surface_count(), 3)
 	var inputs: Array = [source.opaque, source.emissive, source.water]
 	var max_position_error := 0.0
