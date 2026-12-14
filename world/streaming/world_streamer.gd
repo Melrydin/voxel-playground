@@ -26,7 +26,6 @@ var _bounds: Dictionary[StringName, Rect2i] = {}
 var _jobs: Dictionary[Vector2i, RegionJob] = {}
 var _finished: Dictionary[Vector2i, RegionResult] = {}
 var _loaded: Dictionary[Vector2i, Node3D] = {}
-var _far_materials: Dictionary = {}
 
 
 ## One region's build on a worker thread. It holds its own copies of everything it reads, so
@@ -194,8 +193,6 @@ func _spawn(result: RegionResult) -> void:
 	node.add_child(terrain)
 	if _params.terrain_shadow_distance > 0.0 and terrain.mesh != null:
 		node.add_child(_terrain_shadow(terrain))
-	if _params.terrain_lod_distance > 0.0 and terrain.mesh != null:
-		_add_far_terrain(node, terrain, result)
 	var layers: Array[Node3D] = []
 	for layer_name in ["Near", "Shadows", "Far"]:
 		var layer := Node3D.new()
@@ -241,44 +238,3 @@ func _terrain_shadow(terrain: MeshInstance3D) -> MeshInstance3D:
 	shadow.visibility_range_end = _params.terrain_shadow_distance
 	shadow.visibility_range_end_margin = AssetTiles.LOD_RANGE_MARGIN
 	return shadow
-
-
-## Margins stay zero: with fade off Godot turns them into hysteresis, and a margin on both
-## ends leaves a band where neither mesh draws (whole regions went missing at the switch).
-## The half-resolution twin takes over beyond terrain_lod_distance and casts no shadow, as the
-## shadow copy keeps the fine mesh.
-func _add_far_terrain(node: Node3D, terrain: MeshInstance3D, result: RegionResult) -> void:
-	terrain.visibility_range_end = _params.terrain_lod_distance
-	terrain.visibility_range_end_margin = 0.0
-	var far := MeshInstance3D.new()
-	far.name = "TerrainFar"
-	far.mesh = VoxelMesher.build_mesh(result.terrain_far, null, null)
-	if far.mesh == null:
-		terrain.visibility_range_end = 0.0
-		return
-	far.position = terrain.position
-	far.cast_shadow = AssetTiles.NO_SHADOW
-	far.visibility_range_begin = _params.terrain_lod_distance
-	far.visibility_range_begin_margin = 0.0
-	if _far_materials.is_empty():
-		_far_materials = _make_far_materials()
-	for surface in far.mesh.get_surface_count():
-		var material: Material = _far_materials.get(far.mesh.surface_get_name(surface))
-		if material != null:
-			far.set_surface_override_material(surface, material)
-	node.add_child(far)
-
-
-## The shaders find each cube from voxel_size, so the coarse mesh needs twice the size.
-func _make_far_materials() -> Dictionary:
-	var coarse_size := _params.voxel_size * 2.0
-	var materials := {
-		"opaque": DioramaGenerator.make_material(0.0, coarse_size),
-		"emissive": DioramaGenerator.make_material(DioramaGenerator.WINDOW_EMISSION, coarse_size)
-	}
-	var water: ShaderMaterial = _materials.get("water")
-	if water != null:
-		var coarse_water := water.duplicate() as ShaderMaterial
-		coarse_water.set_shader_parameter(&"voxel_size", coarse_size)
-		materials["water"] = coarse_water
-	return materials

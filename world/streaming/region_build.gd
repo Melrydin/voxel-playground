@@ -25,31 +25,11 @@ static func build(
 	result.terrain = DioramaGenerator.mesh_region(
 		grid, palette, key, own, params.terrain_region_chunks, params.voxel_size
 	)
-	if params.terrain_lod_distance > 0.0:
-		result.terrain_far = _mesh_far(grid, palette, area, params)
 	for chunk in own:
 		result.voxel_count += grid.chunk_voxel_count(chunk)
 	if not footprints.is_empty():
 		result.placements = blueprint.place_assets_in(footprints, bounds, area)
 	return result
-
-
-## The region at half resolution. Its origin is the region's corner, so the fine border columns
-## fall into coarse cells below the solid threshold and drop out, leaving the border walls.
-static func _mesh_far(
-	grid: VoxelGrid, palette: VoxelPalette, area: Rect2i, params: WorldParams
-) -> Dictionary:
-	var coarse := CoarseTerrain.downsample(
-		grid, palette, Vector3i(area.position.x, 0, area.position.y), area.size.x / 2
-	)
-	return DioramaGenerator.mesh_region(
-		coarse.grid,
-		palette,
-		Vector3i.ZERO,
-		coarse.grid.chunk_keys(),
-		params.terrain_region_chunks,
-		params.voxel_size * 2.0
-	)
 
 
 ## The grid's chunks that belong to the region, without the borrowed border columns.

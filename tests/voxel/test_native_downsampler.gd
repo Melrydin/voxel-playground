@@ -34,12 +34,6 @@ func test_terrain_like_grid_matches_at_even_pivot() -> void:
 	_assert_same_coarse_grid(_terrain_asset(Vector3i.ZERO), "terrain at pivot zero")
 
 
-func test_lowered_threshold_matches_reference() -> void:
-	if not _native_available():
-		return
-	_assert_same_coarse_grid(_terrain_asset(Vector3i(-3, 5, 7)), "terrain at threshold 4", 4)
-
-
 func test_tie_goes_to_first_material_met() -> void:
 	if not _native_available():
 		return
@@ -130,12 +124,10 @@ func _terrain_asset(pivot: Vector3i) -> VoxelAsset:
 	return asset
 
 
-func _assert_same_coarse_grid(
-	asset: VoxelAsset, label: String, threshold: int = VoxelDownsampler.SOLID_THRESHOLD
-) -> void:
+func _assert_same_coarse_grid(asset: VoxelAsset, label: String) -> void:
 	# Called directly, so a silent GDScript fallback in the dispatch cannot make this pass vacuously.
-	var native := VoxelDownsampler.downsample_native(asset, threshold)
-	var reference := VoxelDownsampler.downsample_gdscript(asset, threshold)
+	var native := VoxelDownsampler.downsample_native(asset)
+	var reference := VoxelDownsampler.downsample_gdscript(asset)
 	assert_gt(reference.grid.voxel_count(), 0, "%s: the fixture must not be empty" % label)
 	var keys := reference.grid.chunk_keys()
 	# Saved files list chunks in this order, so rebuilding assets must not shuffle it.

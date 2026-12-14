@@ -11,31 +11,26 @@ const SOLID_THRESHOLD := 5
 const NATIVE_CLASS := &"VoxelDownsamplerNative"
 
 
-## solid_threshold lowers the bar for thin shells such as the terrain's two-voxel ground.
-static func downsample(asset: VoxelAsset, solid_threshold: int = SOLID_THRESHOLD) -> VoxelAsset:
+static func downsample(asset: VoxelAsset) -> VoxelAsset:
 	if (
 		VoxelMesher.is_native_enabled()
 		and ClassDB.class_has_method(NATIVE_CLASS, &"downsample_chunks")
 	):
-		return downsample_native(asset, solid_threshold)
-	return downsample_gdscript(asset, solid_threshold)
+		return downsample_native(asset)
+	return downsample_gdscript(asset)
 
 
-static func downsample_gdscript(
-	asset: VoxelAsset, solid_threshold: int = SOLID_THRESHOLD
-) -> VoxelAsset:
+static func downsample_gdscript(asset: VoxelAsset) -> VoxelAsset:
 	var coarse := _empty_copy(asset)
 	var hidden_flags := _hidden_flags(asset.palette)
 	for cell in _touched_cells(asset):
-		var id := _cell_id(asset, cell, hidden_flags, solid_threshold)
+		var id := _cell_id(asset, cell, hidden_flags)
 		if id != 0:
 			coarse.grid.set_voxel(cell, id)
 	return coarse
 
 
-static func downsample_native(
-	asset: VoxelAsset, solid_threshold: int = SOLID_THRESHOLD
-) -> VoxelAsset:
+static func downsample_native(asset: VoxelAsset) -> VoxelAsset:
 	var coarse := _empty_copy(asset)
 	var chunks: Dictionary = {}
 	for key in asset.grid.chunk_keys():
@@ -46,7 +41,7 @@ static func downsample_native(
 		chunks,
 		asset.pivot,
 		_hidden_flags(asset.palette),
-		solid_threshold
+		SOLID_THRESHOLD
 	)
 	for key: Vector3i in result:
 		coarse.grid.set_chunk(key, result[key])
@@ -83,16 +78,14 @@ static func _touched_cells(asset: VoxelAsset) -> Dictionary[Vector3i, bool]:
 
 ## The most frequent drawn material of the 8 fine cells, hidden when only filler is there,
 ## 0 below SOLID_THRESHOLD. Ties go to the material met first.
-static func _cell_id(
-	asset: VoxelAsset, cell: Vector3i, hidden_flags: PackedByteArray, solid_threshold: int
-) -> int:
+static func _cell_id(asset: VoxelAsset, cell: Vector3i, hidden_flags: PackedByteArray) -> int:
 	var solid := PackedByteArray()
 	var base := asset.pivot + cell * 2
 	for corner in 8:
 		var id := asset.grid.get_voxel(base + Vector3i(corner & 1, (corner >> 1) & 1, corner >> 2))
 		if id != 0:
 			solid.append(id)
-	if solid.size() < solid_threshold:
+	if solid.size() < SOLID_THRESHOLD:
 		return 0
 	var drawn := Array(solid).filter(func(id: int) -> bool: return hidden_flags[id] == 0)
 	if drawn.is_empty():
