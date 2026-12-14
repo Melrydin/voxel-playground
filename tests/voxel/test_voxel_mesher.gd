@@ -354,12 +354,27 @@ func test_every_surface_is_compressed() -> void:
 
 
 ## The shaders find each cube's cell and palette column from position and UV; quantization must
-## stay far below half a voxel and keep every column.
+## stay far below half a voxel and keep every column
+## (the shaders use int(UV.y + 0.5)). The surface spans a full 12.8 m region and
+## one voxel uses column 250, because 16-bit error grows with the AABB and half floats lose
+## integers only high up.
 func test_compression_keeps_cells_and_palette_columns() -> void:
 	var voxel_size := 0.05
-	var source := _mesh(_all_surfaces_grid())
+	var far_palette := VoxelPalette.new()
+	far_palette.add(palette.get_def(palette.id_of(&"bark")))
+	far_palette.color_ids = PackedInt32Array([0, 250])
+	var far_grid := VoxelGrid.new()
+	far_grid.set_voxel(Vector3i(31, 31, 31), 1)
+	var far_part := VoxelMesher.build_chunk_arrays(far_grid, far_palette, Vector3i.ZERO, voxel_size)
+	var parts: Array[Dictionary] = [_mesh(_all_surfaces_grid()), far_part]
+	var source := VoxelMesher.merge_arrays(
+		parts, PackedVector3Array([Vector3.ZERO, Vector3(11.2, 3.0, 11.2)])
+	)
 	var mesh := VoxelMesher.build_mesh(source, null, null, null)
+	assert_eq(mesh.get_surface_count(), 3)
 	var inputs: Array = [source.opaque, source.emissive, source.water]
+	var max_position_error := 0.0
+	var max_column := 0
 	for surface in mesh.get_surface_count():
 		var before: Array = inputs[surface]
 		var after := mesh.surface_get_arrays(surface)
@@ -371,6 +386,12 @@ func test_compression_keeps_cells_and_palette_columns() -> void:
 		var new_uvs: PackedVector2Array = after[Mesh.ARRAY_TEX_UV]
 		assert_eq(new_positions.size(), positions.size())
 		for index in positions.size():
-			assert_lt(new_positions[index].distance_to(positions[index]), 0.01 * voxel_size)
+			var error := new_positions[index].distance_to(positions[index])
+			max_position_error = maxf(max_position_error, error)
+			max_column = maxi(max_column, floori(uvs[index].y + 0.5))
+			assert_lt(error, 0.01 * voxel_size)
 			assert_lt(new_normals[index].distance_to(normals[index]), 0.01)
-			assert_eq(roundi(new_uvs[index].y + 0.5), roundi(uvs[index].y + 0.5))
+			assert_lt(absf(new_uvs[index].x - uvs[index].x), 0.01)
+			assert_eq(floori(new_uvs[index].y + 0.5), floori(uvs[index].y + 0.5))
+	assert_gte(max_column, 250, "a high palette column is covered")
+	gut.p("max position error %s m" % max_position_error)
