@@ -278,13 +278,24 @@ func test_real_assets_keep_bush_count_and_clusters() -> void:
 
 
 ## A placed asset the blueprint does not list gets no mesh in a streaming world and vanishes.
+## The workshop and pen only appear with their offsets and real bounds, so both are required.
 func test_every_placed_asset_is_placeable() -> void:
-	var blueprint := OverworldBlueprint.new(params)
+	var scene_params := OverworldParams.new()
+	scene_params.factory_hall_offset = Vector2i(-145, -98)
+	scene_params.sheep_pen_offset = Vector2i(145, 0)
+	var assets := AssetLibrary.load_folder(AssetLibrary.ASSET_FOLDER, DefaultPalette.build())
+	var bounds: Dictionary[StringName, Rect2i] = {}
+	for asset_name in [OverworldPlacer.HALL_ASSET, OverworldPlacer.PEN_ASSET]:
+		bounds[asset_name] = AssetPlacer.footprint_rect_of(assets[asset_name])
+	var blueprint := OverworldBlueprint.new(scene_params)
 	var placeable := blueprint.placeable_assets()
-	var placed := blueprint.place_assets(_real_footprints())
-	assert_gt(placed.size(), 0)
-	for placement in placed:
+	var names: Array[StringName] = []
+	for placement in blueprint.place_assets(_real_footprints(), bounds):
 		assert_has(placeable, placement.asset)
+		names.append(placement.asset)
+	assert_has(names, OverworldPlacer.HALL_ASSET)
+	assert_has(names, OverworldPlacer.PEN_ASSET)
+	assert_has(names, OverworldPlacer.CABIN_ASSET)
 
 
 func test_no_bushes_when_bush_count_is_zero() -> void:
