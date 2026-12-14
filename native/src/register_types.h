@@ -1,14 +1,8 @@
 #pragma once
 
-#include <godot_cpp/classes/ref_counted.hpp>
-#include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/core/defs.hpp>
+#include <godot_cpp/godot.hpp>
 
-class VoxelMesherNative : public godot::RefCounted {
-    GDCLASS(VoxelMesherNative, godot::RefCounted)
-
-  protected:
-    static void _bind_methods();
-
-  public:
-    static godot::String version();
-};
+extern "C" GDExtensionBool GDE_EXPORT voxel_native_init(GDExtensionInterfaceGetProcAddress get_proc_address,
+                                                        GDExtensionClassLibraryPtr library,
+                                                        GDExtensionInitialization *initialization);

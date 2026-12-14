@@ -1,14 +1,8 @@
 #include "register_types.h"
 
-#include <godot_cpp/godot.hpp>
+#include "voxel_mesher_native.h"
 
 using namespace godot;
-
-String VoxelMesherNative::version() { return "1"; }
-
-void VoxelMesherNative::_bind_methods() {
-    ClassDB::bind_static_method("VoxelMesherNative", D_METHOD("version"), &VoxelMesherNative::version);
-}
 
 static void initialize(ModuleInitializationLevel level) {
     if (level == MODULE_INITIALIZATION_LEVEL_SCENE) {

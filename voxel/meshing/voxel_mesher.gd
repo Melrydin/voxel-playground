@@ -45,6 +45,16 @@ class FaceTable:
 	var ao_offsets := PackedInt32Array()
 	var ao_curve := PackedFloat32Array(AO_CURVE)
 
+	func to_dictionaries() -> Dictionary:
+		return {
+			"normals": normals,
+			"normal_offsets": normal_offsets,
+			"shades": shades,
+			"corners": corners,
+			"ao_offsets": ao_offsets,
+			"ao_curve": ao_curve,
+		}
+
 	func duplicate_for_thread() -> FaceTable:
 		var copy := FaceTable.new()
 		copy.normals = normals.duplicate()
@@ -77,6 +87,15 @@ class PaletteTable:
 			emissive.append(int(definition.emissive))
 			hidden.append(int(definition.hidden))
 			liquid.append(int(definition.liquid))
+
+	func to_dictionaries() -> Dictionary:
+		return {
+			"color_ids": color_ids,
+			"variations": variations,
+			"emissive": emissive,
+			"hidden": hidden,
+			"liquid": liquid,
+		}
 
 
 class SurfaceBuilder:
