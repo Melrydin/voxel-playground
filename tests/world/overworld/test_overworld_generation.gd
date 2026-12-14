@@ -5,7 +5,7 @@ extends GutTest
 
 const ASSET_CACHE := "user://voxel_cache_test_assets"
 
-var generator: DioramaGenerator
+var generator: WorldGenerator
 
 
 func before_all() -> void:
@@ -18,7 +18,7 @@ func before_all() -> void:
 	params.river_meander = 12
 	params.bush_count = 20
 	params.view_radius = 40.0
-	generator = DioramaGenerator.new()
+	generator = WorldGenerator.new()
 	generator.params = params
 	generator.use_cache = false
 	generator.asset_cache_root = ASSET_CACHE

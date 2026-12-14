@@ -47,7 +47,7 @@ var _step_ms := 0.0
 var _view_sync_ms := 0.0
 
 
-func start(plan: DioramaGenerator.WorldPlan, params: WorldParams) -> void:
+func start(plan: WorldGenerator.WorldPlan, params: WorldParams) -> void:
 	_params = params
 	var bounds := _bounds_of(plan.assets)
 	_walk = _build_walk_map(plan, bounds, params)
@@ -64,7 +64,7 @@ func start(plan: DioramaGenerator.WorldPlan, params: WorldParams) -> void:
 
 
 func _build_walk_map(
-	plan: DioramaGenerator.WorldPlan, bounds: Dictionary[StringName, Rect2i], params: WorldParams
+	plan: WorldGenerator.WorldPlan, bounds: Dictionary[StringName, Rect2i], params: WorldParams
 ) -> WalkMap:
 	if plan.placement_area.has_area():
 		return WalkMap.from_area(
@@ -174,7 +174,7 @@ func _bounds_of(assets: Dictionary[StringName, VoxelAsset]) -> Dictionary[String
 	return bounds
 
 
-func _make_sheep_view(plan: DioramaGenerator.WorldPlan) -> HerdView:
+func _make_sheep_view(plan: WorldGenerator.WorldPlan) -> HerdView:
 	var view := HerdView.new()
 	view.name = "Sheep"
 	view.capacity = maxi(sheep_count, 1)
@@ -191,7 +191,7 @@ func _make_sheep_view(plan: DioramaGenerator.WorldPlan) -> HerdView:
 
 ## The full and the half-resolution sheep mesh, cached apart from the world's assets, since
 ## each cache root keeps only its newest key.
-func _sheep_meshes(plan: DioramaGenerator.WorldPlan) -> Array[Mesh]:
+func _sheep_meshes(plan: WorldGenerator.WorldPlan) -> Array[Mesh]:
 	var folder := AssetLibrary.ASSET_FOLDER
 	var lod_folder := folder.path_join(AssetLibrary.LOD_SUBFOLDER)
 	var full: Dictionary[StringName, VoxelAsset] = {SHEEP_ASSET: plan.assets[SHEEP_ASSET]}
@@ -217,7 +217,7 @@ func _creature_material(voxel_size: float) -> ShaderMaterial:
 
 ## The loop round the cabin the first man and woman walk; empty in a world without a cabin.
 func _house_points(
-	plan: DioramaGenerator.WorldPlan, bounds: Dictionary[StringName, Rect2i]
+	plan: WorldGenerator.WorldPlan, bounds: Dictionary[StringName, Rect2i]
 ) -> Array[Vector2]:
 	var size := _params.voxel_size
 	var cabin := Rect2()
@@ -226,7 +226,7 @@ func _house_points(
 		if placement.asset == &"cabin":
 			var pivot := Vector2(placement.position.x, placement.position.z) * size
 			cabin = WalkMap.turned_rect(bounds[&"cabin"], placement.quarter_turns, pivot, size)
-			var offset := DioramaGenerator.CABIN_DOOR_OFFSET
+			var offset := WorldGenerator.CABIN_DOOR_OFFSET
 			door = pivot + Vector2(offset.x, offset.z) * size
 	if not cabin.has_area():
 		return []

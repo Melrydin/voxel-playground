@@ -212,10 +212,10 @@ func test_backend_id_in_cache_key() -> void:
 	var assets: Dictionary[StringName, VoxelAsset] = {}
 	VoxelMesher.use_native = false
 	var script_asset_key := AssetLibrary.cache_key("res://tests", VOXEL_SIZE, assets)
-	var script_world_key := DioramaGenerator.cache_key_for(params, "same asset key")
+	var script_world_key := WorldGenerator.cache_key_for(params, "same asset key")
 	VoxelMesher.use_native = true
 	var native_asset_key := AssetLibrary.cache_key("res://tests", VOXEL_SIZE, assets)
-	var native_world_key := DioramaGenerator.cache_key_for(params, "same asset key")
+	var native_world_key := WorldGenerator.cache_key_for(params, "same asset key")
 	var backend := VoxelMesher.backend_id()
 	VoxelMesher.use_native = enabled
 	assert_true(backend.begins_with("native-"))

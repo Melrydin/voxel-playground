@@ -5,7 +5,7 @@ class_name GenerationStats
 
 
 static func count_into(
-	stats: Dictionary, meshes: Dictionary[Vector3i, ArrayMesh], plan: DioramaGenerator.WorldPlan
+	stats: Dictionary, meshes: Dictionary[Vector3i, ArrayMesh], plan: WorldGenerator.WorldPlan
 ) -> void:
 	stats.voxels = _count_chunk_voxels(meshes)
 	stats.asset_voxels = _count_asset_voxels(plan)
@@ -18,11 +18,11 @@ static func count_into(
 static func _count_chunk_voxels(meshes: Dictionary[Vector3i, ArrayMesh]) -> int:
 	var total := 0
 	for mesh: ArrayMesh in meshes.values():
-		total += mesh.get_meta(DioramaGenerator.VOXEL_COUNT_META, 0)
+		total += mesh.get_meta(WorldGenerator.VOXEL_COUNT_META, 0)
 	return total
 
 
-static func _count_asset_voxels(plan: DioramaGenerator.WorldPlan) -> int:
+static func _count_asset_voxels(plan: WorldGenerator.WorldPlan) -> int:
 	var per_asset: Dictionary[StringName, int] = {}
 	var total := 0
 	for placement in plan.placements:

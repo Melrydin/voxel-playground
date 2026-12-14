@@ -3,7 +3,7 @@ extends GutTest
 ## regions in parallel must not let worker threads disturb each other.
 
 var params: OverworldParams
-var plan: DioramaGenerator.WorldPlan
+var plan: WorldGenerator.WorldPlan
 var footprints: Dictionary[StringName, int] = {}
 var bounds: Dictionary[StringName, Rect2i] = {}
 
@@ -18,7 +18,7 @@ func before_all() -> void:
 	params.river_meander = 10
 	params.puddle_count = 2
 	params.terrain_region_chunks = 4
-	plan = DioramaGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
+	plan = WorldGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
 	for asset_name in plan.assets:
 		footprints[asset_name] = AssetPlacer.footprint_of(plan.assets[asset_name])
 		bounds[asset_name] = AssetPlacer.footprint_rect_of(plan.assets[asset_name])
@@ -26,10 +26,10 @@ func before_all() -> void:
 
 func _full_region_arrays(grid: VoxelGrid, region: Vector2i) -> Dictionary:
 	var key := Vector3i(region.x, 0, region.y)
-	var regions := DioramaGenerator.group_by_region(grid.chunk_keys(), 4)
+	var regions := WorldGenerator.group_by_region(grid.chunk_keys(), 4)
 	var chunks: Array[Vector3i] = []
 	chunks.assign(regions[key])
-	return DioramaGenerator.mesh_region(grid, plan.palette, key, chunks, 4, params.voxel_size)
+	return WorldGenerator.mesh_region(grid, plan.palette, key, chunks, 4, params.voxel_size)
 
 
 func _sorted_vertices(arrays: Dictionary) -> Array:
@@ -48,7 +48,7 @@ func _build(region: Vector2i) -> RegionResult:
 
 
 func test_region_matches_full_build() -> void:
-	var grid := DioramaGenerator.build_grid(params, plan)
+	var grid := WorldGenerator.build_grid(params, plan)
 	for region in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
 		var result := _build(region)
 		assert_eq(result.region, region)
@@ -56,7 +56,7 @@ func test_region_matches_full_build() -> void:
 		assert_eq(_sorted_vertices(result.terrain), _sorted_vertices(full), str(region))
 		var expected_count := 0
 		for key in grid.chunk_keys():
-			if DioramaGenerator.region_of(key, 4) == Vector3i(region.x, 0, region.y):
+			if WorldGenerator.region_of(key, 4) == Vector3i(region.x, 0, region.y):
 				expected_count += grid.chunk_voxel_count(key)
 		assert_eq(result.voxel_count, expected_count, str(region))
 

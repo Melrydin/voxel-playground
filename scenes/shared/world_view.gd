@@ -25,7 +25,7 @@ var _sampler := PerfSampler.new()
 
 @onready var _camera: OrbitCamera = $Camera
 @onready var _label: Label = $Hud/FpsLabel
-@onready var _generator: DioramaGenerator = $DioramaGenerator
+@onready var _generator: WorldGenerator = $WorldGenerator
 @onready var _weather: WeatherController = get_node_or_null("Weather")
 @onready var _director: AgentDirector = get_node_or_null("AgentDirector")
 
@@ -120,7 +120,7 @@ func _screenshot_when_ready() -> void:
 
 func _apply_map_size() -> void:
 	var size := int(String(_options.get("map-size", "0")))
-	var generator: DioramaGenerator = $DioramaGenerator
+	var generator: WorldGenerator = $WorldGenerator
 	if size > 0 and generator.params is OverworldParams:
 		var params := generator.params.duplicate() as OverworldParams
 		params.map_size = size

@@ -84,7 +84,7 @@ func clearing_radius() -> int:
 
 
 func door() -> Vector3i:
-	return cabin_position() + DioramaGenerator.CABIN_DOOR_OFFSET
+	return cabin_position() + WorldGenerator.CABIN_DOOR_OFFSET
 
 
 ## X of the path's middle at depth z: straight out of the door, then wandering.

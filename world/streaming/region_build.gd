@@ -22,7 +22,7 @@ static func build(
 	var own := own_chunks(grid, key, params.terrain_region_chunks)
 	var result := RegionResult.new()
 	result.region = region
-	result.terrain = DioramaGenerator.mesh_region(
+	result.terrain = WorldGenerator.mesh_region(
 		grid, palette, key, own, params.terrain_region_chunks, params.voxel_size
 	)
 	for chunk in own:
@@ -36,6 +36,6 @@ static func build(
 static func own_chunks(grid: VoxelGrid, region: Vector3i, region_chunks: int) -> Array[Vector3i]:
 	var own: Array[Vector3i] = []
 	for chunk in grid.chunk_keys():
-		if DioramaGenerator.region_of(chunk, region_chunks) == region:
+		if WorldGenerator.region_of(chunk, region_chunks) == region:
 			own.append(chunk)
 	return own

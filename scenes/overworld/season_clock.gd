@@ -7,7 +7,7 @@ extends Node
 @export var season: float = 1.0
 ## Seconds for a whole year; 0 keeps the season still.
 @export var year_seconds: float = 0.0
-@export var generator: DioramaGenerator
+@export var generator: WorldGenerator
 
 var _leafless := false
 var _weather_snow := 0.0

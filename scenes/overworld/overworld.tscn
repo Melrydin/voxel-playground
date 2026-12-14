@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scenes/shared/world_view.gd" id="1_view"]
-[ext_resource type="Script" path="res://world/generation/diorama_generator.gd" id="2_gen"]
+[ext_resource type="Script" path="res://world/generation/world_generator.gd" id="2_gen"]
 [ext_resource type="Script" path="res://scenes/overworld/overworld_camera.gd" id="3_cam"]
 [ext_resource type="PackedScene" path="res://scenes/overworld/overworld_lighting.tscn" id="4_light"]
 [ext_resource type="Script" path="res://world/overworld/overworld_params.gd" id="5_params"]
@@ -25,7 +25,7 @@ script = ExtResource("1_view")
 
 [node name="Lighting" parent="." instance=ExtResource("4_light")]
 
-[node name="DioramaGenerator" type="Node3D" parent="."]
+[node name="WorldGenerator" type="Node3D" parent="."]
 script = ExtResource("2_gen")
 params = SubResource("Resource_overworld")
 
@@ -34,7 +34,7 @@ script = ExtResource("6_agents")
 
 [node name="SeasonClock" type="Node" parent="." node_paths=PackedStringArray("generator")]
 script = ExtResource("7_season")
-generator = NodePath("../DioramaGenerator")
+generator = NodePath("../WorldGenerator")
 
 [node name="Weather" parent="." node_paths=PackedStringArray("lighting", "season_clock") instance=ExtResource("8_weather")]
 lighting = NodePath("../Lighting")

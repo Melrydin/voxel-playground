@@ -39,7 +39,7 @@ func after_all() -> void:
 
 
 func test_generator_builds_what_the_blueprint_builds() -> void:
-	var generator := DioramaGenerator.new()
+	var generator := WorldGenerator.new()
 	generator.params = SlabParams.new()
 	generator.use_cache = false
 	watch_signals(generator)

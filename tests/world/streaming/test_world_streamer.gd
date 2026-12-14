@@ -115,8 +115,8 @@ func test_spawn_budget_per_frame() -> void:
 	assert_eq(total, 16)
 
 
-func _generator(params: OverworldParams) -> DioramaGenerator:
-	var generator := DioramaGenerator.new()
+func _generator(params: OverworldParams) -> WorldGenerator:
+	var generator := WorldGenerator.new()
 	generator.params = params
 	generator.use_cache = false
 	generator.asset_cache_root = ASSET_CACHE

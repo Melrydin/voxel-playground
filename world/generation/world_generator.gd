@@ -1,5 +1,5 @@
 @tool
-class_name DioramaGenerator
+class_name WorldGenerator
 extends Node3D
 ## Builds a whole world from its WorldParams: the terrain as region meshes from the voxel grid,
 ## and the voxel assets (cabin, trees, bushes) placed as instances. Generated children have no owner, so

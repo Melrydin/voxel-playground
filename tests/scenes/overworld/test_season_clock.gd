@@ -4,7 +4,7 @@ extends GutTest
 
 
 class CountingGenerator:
-	extends DioramaGenerator
+	extends WorldGenerator
 	var calls: Array[bool] = []
 
 	func set_leafless(leafless: bool) -> void:

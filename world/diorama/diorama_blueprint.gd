@@ -14,7 +14,7 @@ var path_rect: Rect2i
 func _init(diorama: DioramaParams) -> void:
 	params = diorama
 	layout = WorldLayout.new(diorama)
-	var door := layout.cabin_position() + DioramaGenerator.CABIN_DOOR_OFFSET
+	var door := layout.cabin_position() + WorldGenerator.CABIN_DOOR_OFFSET
 	var length := diorama.island_size - door.z
 	path_rect = Rect2i(door.x - PATH_WIDTH / 2, door.z, PATH_WIDTH, length)
 

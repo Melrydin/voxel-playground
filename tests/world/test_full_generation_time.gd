@@ -11,7 +11,7 @@ func after_all() -> void:
 
 
 func test_full_generation_under_budget() -> void:
-	var generator := DioramaGenerator.new()
+	var generator := WorldGenerator.new()
 	generator.params = DioramaParams.new()
 	generator.use_cache = false
 	watch_signals(generator)

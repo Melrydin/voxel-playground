@@ -39,8 +39,8 @@ func test_one_cabin_at_the_centre() -> void:
 
 func test_overworld_scene_places_the_compact_workshop_left_and_behind_the_cabin() -> void:
 	var scene := OVERWORLD_SCENE.instantiate()
-	var generator := scene.get_node("DioramaGenerator") as DioramaGenerator
-	var plan := DioramaGenerator.plan_world(generator.params, generator.asset_folder)
+	var generator := scene.get_node("WorldGenerator") as WorldGenerator
+	var plan := WorldGenerator.plan_world(generator.params, generator.asset_folder)
 	var halls := plan.placements.filter(
 		func(placement: AssetPlacement) -> bool: return placement.asset == &"workshop"
 	)
@@ -76,8 +76,8 @@ func test_overworld_scene_places_the_compact_workshop_left_and_behind_the_cabin(
 ## The sheep pen stands right of the cabin, clear of it, and nothing grows inside the fence.
 func test_overworld_scene_places_the_sheep_pen_right_of_the_cabin() -> void:
 	var scene := OVERWORLD_SCENE.instantiate()
-	var generator := scene.get_node("DioramaGenerator") as DioramaGenerator
-	var plan := DioramaGenerator.plan_world(generator.params, generator.asset_folder)
+	var generator := scene.get_node("WorldGenerator") as WorldGenerator
+	var plan := WorldGenerator.plan_world(generator.params, generator.asset_folder)
 	var pens := plan.placements.filter(
 		func(placement: AssetPlacement) -> bool: return placement.asset == &"sheep_pen"
 	)

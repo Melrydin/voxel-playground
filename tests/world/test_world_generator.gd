@@ -35,8 +35,8 @@ func _small() -> DioramaParams:
 	return params
 
 
-func _generator(params: DioramaParams, use_cache: bool) -> DioramaGenerator:
-	var generator := DioramaGenerator.new()
+func _generator(params: DioramaParams, use_cache: bool) -> WorldGenerator:
+	var generator := WorldGenerator.new()
 	generator.params = params
 	generator.use_cache = use_cache
 	generator.asset_cache_root = ASSET_CACHE
@@ -46,10 +46,10 @@ func _generator(params: DioramaParams, use_cache: bool) -> DioramaGenerator:
 func generator_key(params: DioramaParams) -> String:
 	var assets := AssetLibrary.load_folder(AssetLibrary.ASSET_FOLDER, DefaultPalette.build())
 	var asset_key := AssetLibrary.cache_key(AssetLibrary.ASSET_FOLDER, params.voxel_size, assets)
-	return DioramaGenerator.cache_key_for(params, asset_key)
+	return WorldGenerator.cache_key_for(params, asset_key)
 
 
-func _instance_count(generator: DioramaGenerator) -> int:
+func _instance_count(generator: WorldGenerator) -> int:
 	var total := 0
 	for child in generator.get_node("Assets").get_children():
 		total += (child as MultiMeshInstance3D).multimesh.instance_count
@@ -76,8 +76,8 @@ func test_stats_count_terrain_and_asset_cubes() -> void:
 	watch_signals(generator)
 	add_child_autofree(generator)
 	var stats: Dictionary = get_signal_parameters(generator, "generated")[0]
-	var plan := DioramaGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
-	assert_eq(stats.voxels, DioramaGenerator.build_grid(params, plan).voxel_count())
+	var plan := WorldGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
+	assert_eq(stats.voxels, WorldGenerator.build_grid(params, plan).voxel_count())
 	var asset_voxels := 0
 	for placement in plan.placements:
 		var asset: VoxelAsset = plan.assets[placement.asset]
@@ -119,9 +119,9 @@ func test_region_positions_scale_with_voxel_size() -> void:
 
 
 func test_region_of_floors_negative_keys() -> void:
-	assert_eq(DioramaGenerator.region_of(Vector3i(-1, 3, -9), 8), Vector3i(-1, 0, -2))
-	assert_eq(DioramaGenerator.region_of(Vector3i(7, -2, 8), 8), Vector3i(0, 0, 1))
-	assert_eq(DioramaGenerator.region_of(Vector3i(5, 0, 6), 3), Vector3i(1, 0, 2))
+	assert_eq(WorldGenerator.region_of(Vector3i(-1, 3, -9), 8), Vector3i(-1, 0, -2))
+	assert_eq(WorldGenerator.region_of(Vector3i(7, -2, 8), 8), Vector3i(0, 0, 1))
+	assert_eq(WorldGenerator.region_of(Vector3i(5, 0, 6), 3), Vector3i(1, 0, 2))
 
 
 ## Thousands of 1.6 m chunk nodes cost draw calls and culling; the terrain is drawn per region.
@@ -129,10 +129,10 @@ func test_terrain_is_merged_into_regions() -> void:
 	var params := _small()
 	var generator := _generator(params, false)
 	add_child_autofree(generator)
-	var plan := DioramaGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
+	var plan := WorldGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
 	var regions := {}
-	for key in DioramaGenerator.build_grid(params, plan).chunk_keys():
-		regions[DioramaGenerator.region_of(key, params.terrain_region_chunks)] = true
+	for key in WorldGenerator.build_grid(params, plan).chunk_keys():
+		regions[WorldGenerator.region_of(key, params.terrain_region_chunks)] = true
 	assert_eq(generator.get_node("Chunks").get_child_count(), regions.size())
 	assert_eq(generator.last_stats.terrain_meshes, regions.size())
 
@@ -210,19 +210,19 @@ func test_cache_ignored_after_param_change() -> void:
 ## Editing a builder must invalidate cached meshes, not only changing parameters.
 func test_cache_key_covers_builder_code() -> void:
 	var params := _small()
-	var key := DioramaGenerator.cache_key_for(params, "assets")
+	var key := WorldGenerator.cache_key_for(params, "assets")
 	assert_ne(key, params.cache_key())
 	assert_string_starts_with(key, params.cache_key())
-	assert_eq(key, DioramaGenerator.cache_key_for(params, "assets"))
+	assert_eq(key, WorldGenerator.cache_key_for(params, "assets"))
 	assert_ne(
-		key, DioramaGenerator.cache_key_for(params, "other assets"), "placement follows the assets"
+		key, WorldGenerator.cache_key_for(params, "other assets"), "placement follows the assets"
 	)
-	assert_has(DioramaGenerator.code_sources(), "res://world/assets/asset_placer.gd")
+	assert_has(WorldGenerator.code_sources(), "res://world/assets/asset_placer.gd")
 
 
 ## Every script that can change a mesh must be in the key; a hand-kept list missed some.
 func test_code_sources_cover_all_voxel_and_world_scripts() -> void:
-	var sources := DioramaGenerator.code_sources()
+	var sources := WorldGenerator.code_sources()
 	for source in AssetLibrary.code_sources():
 		assert_has(sources, source)
 	for section in ["assets", "diorama", "generation", "overworld"]:
@@ -234,7 +234,7 @@ func test_code_sources_cover_all_voxel_and_world_scripts() -> void:
 
 ## Agents walk on the terrain but never shape it; their edits must not cost a 25 s rebuild.
 func test_code_sources_skip_agent_scripts() -> void:
-	for source in DioramaGenerator.code_sources():
+	for source in WorldGenerator.code_sources():
 		assert_false(source.begins_with("res://world/agents/"), source)
 
 
@@ -245,7 +245,7 @@ func test_two_worlds_keep_their_own_terrain_cache() -> void:
 	var params := _small()
 	add_child_autofree(_generator(params, true))
 	var other: WorldParams = preload("res://tests/world/test_world_blueprint.gd").SlabParams.new()
-	var slab := DioramaGenerator.new()
+	var slab := WorldGenerator.new()
 	slab.params = other
 	slab.asset_cache_root = ASSET_CACHE
 	add_child_autofree(slab)
@@ -308,7 +308,7 @@ func test_instances_are_split_into_tiles() -> void:
 	var params := _small()
 	var generator := _generator(params, false)
 	add_child_autofree(generator)
-	var plan := DioramaGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
+	var plan := WorldGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
 	var expected := {}
 	for placement in plan.placements:
 		var tile := Vector2i(placement.position.x, placement.position.z) / params.asset_tile_size
@@ -357,7 +357,7 @@ func test_diorama_has_no_wind() -> void:
 		assert_true(sway == null or is_zero_approx(float(sway)), child.name)
 
 
-func _tile_meshes(generator: DioramaGenerator) -> Dictionary[String, Mesh]:
+func _tile_meshes(generator: WorldGenerator) -> Dictionary[String, Mesh]:
 	var meshes: Dictionary[String, Mesh] = {}
 	for layer in ["Assets", "AssetShadows", "AssetsFar"]:
 		for child in generator.get_node(layer).get_children():

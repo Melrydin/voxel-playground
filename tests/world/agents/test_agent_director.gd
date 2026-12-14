@@ -8,9 +8,9 @@ var params: OverworldParams
 
 func before_all() -> void:
 	var scene := (load("res://scenes/overworld/overworld.tscn") as PackedScene).instantiate()
-	params = (scene.get_node("DioramaGenerator") as DioramaGenerator).params
+	params = (scene.get_node("WorldGenerator") as WorldGenerator).params
 	scene.free()
-	var plan := DioramaGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
+	var plan := WorldGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
 	director = AgentDirector.new()
 	add_child(director)
 	director.start(plan, params)
@@ -61,7 +61,7 @@ func test_agents_stand_on_the_ground() -> void:
 func test_large_streaming_map_keeps_agent_navigation_local() -> void:
 	var large := params.duplicate() as OverworldParams
 	large.map_size = 20000
-	var plan := DioramaGenerator.plan_world(large, AssetLibrary.ASSET_FOLDER)
+	var plan := WorldGenerator.plan_world(large, AssetLibrary.ASSET_FOLDER)
 	var area := Rect2i(9000, 9000, 2000, 2000)
 	assert_eq(plan.placement_area, area)
 	assert_true(
