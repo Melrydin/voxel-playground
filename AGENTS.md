@@ -109,8 +109,8 @@ per asset under `user://voxel_cache_asset_meshes/<asset>/<key>/`, their half-res
 (`~/.local/share/godot/app_userdata/voxel-playground/`); each asset keeps only its newest key, and
 startup deletes the obsolete roots in `MeshCache.OBSOLETE_ROOTS`.
 The terrain key covers every parameter, every script in `DioramaGenerator.CODE_FOLDERS`
-(`voxel/`, `world/`, `world/overworld/`) and the asset key; the asset key covers the `.vxa` files, every script in `voxel/`, the
-voxel size and the palette colours. An uncached build takes about 10 s for the diorama and
+(`voxel/`, `world/`, `world/overworld/`) and the folder-wide `AssetLibrary.cache_key()`. Each asset's mesh key covers the mesher backend
+ID, every script in `voxel/`, that asset's `.vxa` bytes, the voxel size and its own palette. An uncached build takes about 10 s for the diorama and
 about 25 s for the overworld. Opening the project in
 the editor also builds (the generator is `@tool`); every script it calls must be `@tool` too,
 or it silently builds nothing.
