@@ -272,3 +272,31 @@ func test_zero_terrain_shadow_distance_adds_no_shadow_copy() -> void:
 	assert_null(streamer.get_node_or_null("region_1_1/TerrainShadow"))
 	var terrain := streamer.get_node("region_1_1/Terrain") as MeshInstance3D
 	assert_eq(terrain.cast_shadow, AssetTiles.NO_SHADOW)
+
+
+func test_far_terrain_swaps_by_distance() -> void:
+	var streamer := _streamer()
+	streamer.focus = Vector2(6.4, 6.4)
+	add_child_autofree(streamer)
+	await _settle(streamer)
+	var node := streamer.get_node("region_1_1")
+	var far := node.get_node_or_null("TerrainFar") as MeshInstance3D
+	var near := node.get_node("Terrain") as MeshInstance3D
+	assert_not_null(far)
+	assert_eq(far.visibility_range_begin, 45.0)
+	assert_eq(near.visibility_range_end, 45.0)
+	assert_eq(far.cast_shadow, AssetTiles.NO_SHADOW)
+	assert_eq(far.position, near.position)
+
+
+func test_zero_lod_distance_builds_no_far_terrain() -> void:
+	var streamer := WorldStreamer.new()
+	var params := _params()
+	params.terrain_lod_distance = 0.0
+	streamer.setup(params, AssetTiles.new(), {}, SeasonalAssets.new())
+	streamer.focus = Vector2(6.4, 6.4)
+	add_child_autofree(streamer)
+	await _settle(streamer)
+	var node := streamer.get_node("region_1_1")
+	assert_null(node.get_node_or_null("TerrainFar"))
+	assert_eq((node.get_node("Terrain") as MeshInstance3D).visibility_range_end, 0.0)

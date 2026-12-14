@@ -6,5 +6,7 @@ extends RefCounted
 
 var region: Vector2i
 var terrain: Dictionary = {}
+## The same region at half resolution, empty when the world has no terrain LOD.
+var terrain_far: Dictionary = {}
 var placements: Array[AssetPlacement] = []
 var voxel_count := 0

@@ -94,3 +94,43 @@ func test_ground_height_on_trail_and_meadow() -> void:
 	var on_trail := roundi(blueprint.layout.path_center(z))
 	assert_eq(blueprint.ground_height(on_trail, z), params.ground_y - OverworldTerrain.TRAIL_DEPTH)
 	assert_eq(blueprint.ground_height(on_trail + 60, z), params.ground_y)
+
+
+func _index_count(arrays: Dictionary) -> int:
+	var total := 0
+	for surface in ["opaque", "emissive", "water"]:
+		if not arrays[surface].is_empty():
+			total += arrays[surface][Mesh.ARRAY_INDEX].size()
+	return total
+
+
+func test_region_far_terrain_has_fewer_triangles() -> void:
+	var result := _build(Vector2i(1, 1))
+	assert_false(result.terrain_far.is_empty())
+	assert_lt(_index_count(result.terrain_far), _index_count(result.terrain) * 0.4)
+
+
+func test_region_far_terrain_keeps_water() -> void:
+	var result := _build(Vector2i(0, 0))
+	assert_false(result.terrain.water.is_empty(), "the river crosses region 0, 0")
+	assert_false(result.terrain_far.water.is_empty())
+
+
+## The coarse grid ends at the region edge, so its border walls act as skirts over the
+## sub-voxel gap to the fine neighbour.
+func test_region_far_terrain_keeps_border_skirts() -> void:
+	var result := _build(Vector2i(1, 1))
+	var vertices: PackedVector3Array = result.terrain_far.opaque[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = result.terrain_far.opaque[Mesh.ARRAY_NORMAL]
+	var skirts := 0
+	for index in vertices.size():
+		if is_zero_approx(vertices[index].x) and absf(normals[index].x) > 0.5:
+			skirts += 1
+	assert_gt(skirts, 0)
+
+
+func test_zero_lod_distance_builds_no_far_terrain() -> void:
+	params.terrain_lod_distance = 0.0
+	var result := _build(Vector2i(1, 1))
+	params.terrain_lod_distance = 45.0
+	assert_true(result.terrain_far.is_empty())
