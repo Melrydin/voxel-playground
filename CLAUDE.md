@@ -113,13 +113,13 @@ material a recipe uses does need a rebuild.
 
 Each world is a `WorldParams` resource (`DioramaParams`, `OverworldParams`) whose
 `create_blueprint()` returns a `WorldBlueprint` that places the assets, builds the terrain and
-hands over the water's flow map; `DioramaGenerator` builds any of them.
+hands over the water's flow map; `WorldGenerator` builds any of them.
 
 Placed assets are MultiMeshes per asset and tile. The overworld uses region-sized tiles and the
 diorama uses `asset_tile_size` (240 voxels by default). Near the camera
 the full mesh shows and the half-resolution copy casts its shadow; beyond `lod_distance` (70 m,
 in `WorldParams`) the copy replaces both. The cabin keeps its own full shadow
-(`DioramaGenerator.OWN_SHADOW_ASSETS`), because its one-voxel window frames vanish in the copy.
+(`WorldGenerator.OWN_SHADOW_ASSETS`), because its one-voxel window frames vanish in the copy.
 The streaming overworld meshes only `WorldBlueprint.placeable_assets()` plus their bare twins.
 Vertex colours carry only face shade × AO as grey (white for glowing and water faces), `UV.x`
 the material's variation and `UV.y` its column in the season palette; `voxel.gdshader` gives
@@ -128,17 +128,17 @@ each cube its brightness from a hash of its cell. Only then can the mesher merge
 attributes (16-bit positions within the surface AABB), so the cell lookup keeps its half-voxel
 offset. The colours come from the global shader texture `voxel_palette` (`SeasonPalette`,
 256 × 4, linear; rows spring, summer, autumn, winter from `DefaultPalette.SEASONS`), set by
-`DioramaGenerator.apply_palette`; the shaders blend two rows by the global `season`, and
+`WorldMaterials.apply_palette`; the shaders blend two rows by the global `season`, and
 `snow_cover` whitens a share of the upward faces.
 A loaded `.vxa` keeps its file-local ids, so its palette's `color_ids` name the world column.
 `SeasonClock` in `overworld.tscn` (`year_seconds` 0 = frozen) sets both globals from
-`SeasonState` and calls `DioramaGenerator.set_leafless`, which swaps every oak tile in all three
+`SeasonState` and calls `WorldGenerator.set_leafless`, which swaps every oak tile in all three
 layers for its `oak_<n>_bare` twin (`SeasonalAssets`); a season change rebuilds nothing.
 Materials marked `liquid` (`water`, `water_deep`) still cull their neighbours, as the water is
 drawn opaque, but go into a third surface `water`, drawn by `voxel/shaders/water.gdshader` with the
 flow map (RG direction, B speed, A foam). Wind is `wind_sway` in `voxel.gdshader` (metres at a
 5 m crown, from `WorldParams.wind_sway`, 0 in the diorama); the cell hash reads the unswayed
-position, and `DioramaGenerator.STILL_ASSETS` (the cabin) never sway. The overworld's map edge
+position, and `WorldGenerator.STILL_ASSETS` (the cabin) never sway. The overworld's map edge
 hides behind dense `FogVolume` walls over a wide ground plane (`overworld_lighting.tscn`): mist
 shows only on geometry, never on the plain background colour.
 
@@ -166,9 +166,9 @@ An asset's key covers the mesher backend ID, which carries the native version fo
 every script under `voxel/`, its `.vxa` bytes, the voxel size and its own palette's names,
 variations and colour columns. Each asset keeps only its newest key, so a changed asset
 rebuilds alone. The diorama's terrain key includes the mesher backend ID too. At startup
-`DioramaGenerator.generate` deletes the obsolete roots listed in `MeshCache.OBSOLETE_ROOTS`:
+`WorldGenerator.generate` deletes the obsolete roots listed in `MeshCache.OBSOLETE_ROOTS`:
 the old `voxel_cache_overworld`, `voxel_cache_assets[_lod]` and `voxel_cache_agents[_lod]`.
-Once the agents have started, `world_view.gd` calls `DioramaGenerator.release_voxel_assets()`,
+Once the agents have started, `world_view.gd` calls `WorldGenerator.release_voxel_assets()`,
 which empties `last_plan.assets` and frees about 30 MB of static memory.
 The editor also builds the world through the `@tool` generator. Its runtime dependencies
 need `@tool` too.
