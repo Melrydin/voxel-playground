@@ -334,3 +334,43 @@ func test_uv_y_uses_the_palette_colour_column() -> void:
 	var arrays := VoxelMesher.build_chunk_arrays(grid, local, Vector3i.ZERO, 0.05)
 	for uv: Vector2 in arrays.opaque[Mesh.ARRAY_TEX_UV]:
 		assert_eq(uv.y, float(palette.id_of(&"bark")))
+
+
+func _all_surfaces_grid() -> VoxelGrid:
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i(1, 1, 1), palette.id_of(&"brick"))
+	grid.set_voxel(Vector3i(5, 1, 1), palette.id_of(&"window_glow"))
+	grid.set_voxel(Vector3i(9, 1, 1), palette.id_of(&"water"))
+	return grid
+
+
+## Compressed attributes halve vertex memory; a surface added without the flag falls back silently.
+func test_every_surface_is_compressed() -> void:
+	var mesh := VoxelMesher.build_mesh(_mesh(_all_surfaces_grid()), null, null, null)
+	assert_eq(mesh.get_surface_count(), 3, "opaque, emissive and water all exist")
+	for surface in mesh.get_surface_count():
+		var format := mesh.surface_get_format(surface)
+		assert_ne(format & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES, 0, "surface %d" % surface)
+
+
+## The shaders find each cube's cell and palette column from position and UV; quantization must
+## stay far below half a voxel and keep every column.
+func test_compression_keeps_cells_and_palette_columns() -> void:
+	var voxel_size := 0.05
+	var source := _mesh(_all_surfaces_grid())
+	var mesh := VoxelMesher.build_mesh(source, null, null, null)
+	var inputs: Array = [source.opaque, source.emissive, source.water]
+	for surface in mesh.get_surface_count():
+		var before: Array = inputs[surface]
+		var after := mesh.surface_get_arrays(surface)
+		var positions: PackedVector3Array = before[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = before[Mesh.ARRAY_NORMAL]
+		var uvs: PackedVector2Array = before[Mesh.ARRAY_TEX_UV]
+		var new_positions: PackedVector3Array = after[Mesh.ARRAY_VERTEX]
+		var new_normals: PackedVector3Array = after[Mesh.ARRAY_NORMAL]
+		var new_uvs: PackedVector2Array = after[Mesh.ARRAY_TEX_UV]
+		assert_eq(new_positions.size(), positions.size())
+		for index in positions.size():
+			assert_lt(new_positions[index].distance_to(positions[index]), 0.01 * voxel_size)
+			assert_lt(new_normals[index].distance_to(normals[index]), 0.01)
+			assert_eq(roundi(new_uvs[index].y + 0.5), roundi(uvs[index].y + 0.5))

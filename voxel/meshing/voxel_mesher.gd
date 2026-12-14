@@ -338,7 +338,9 @@ static func _add_surface(
 ) -> void:
 	if arrays.is_empty():
 		return
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.add_surface_from_arrays(
+		Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES
+	)
 	mesh.surface_set_name(mesh.get_surface_count() - 1, surface_name)
 	if material != null:
 		mesh.surface_set_material(mesh.get_surface_count() - 1, material)
