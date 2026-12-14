@@ -8,6 +8,9 @@ class_name CoarseTerrain
 ## The ground is only two voxels thick, and the trail and river bed one: a coarse cell holding
 ## half its fine cells is already surface, where the assets' threshold of five would cut holes.
 const SOLID_THRESHOLD := 4
+const COLUMN_OFFSETS: Array[Vector2i] = [
+	Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)
+]
 
 
 ## The fine grid's coarse copy, cell c covering fine cells pivot + 2c + {0,1}³, kept to the
@@ -21,31 +24,43 @@ static func downsample(
 	asset.pivot = pivot
 	var coarse := VoxelDownsampler.downsample(asset, SOLID_THRESHOLD)
 	_clip(coarse.grid, region_cells)
-	for key in coarse.grid.chunk_keys():
-		_recolour_chunk(coarse.grid, grid, pivot, key)
+	_recolour_surface(coarse.grid, grid, pivot)
 	return coarse
 
 
-static func _recolour_chunk(
-	coarse: VoxelGrid, fine: VoxelGrid, pivot: Vector3i, key: Vector3i
+## Columns are found per full-height stack of chunks, so terrain may cross a chunk boundary.
+static func _recolour_surface(coarse: VoxelGrid, fine: VoxelGrid, pivot: Vector3i) -> void:
+	var stacks: Dictionary[Vector2i, Array] = {}
+	for key in coarse.chunk_keys():
+		var stack: Array = stacks.get(Vector2i(key.x, key.z), [])
+		stack.append(key)
+		stacks[Vector2i(key.x, key.z)] = stack
+	for stack: Array in stacks.values():
+		stack.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return a.y > b.y)
+		_recolour_stack(coarse, fine, pivot, stack)
+
+
+static func _recolour_stack(
+	coarse: VoxelGrid, fine: VoxelGrid, pivot: Vector3i, stack: Array
 ) -> void:
-	var data := coarse.get_chunk(key)
-	var origin := key * VoxelGrid.CHUNK_SIZE
 	for column in VoxelGrid.CHUNK_SIZE * VoxelGrid.CHUNK_SIZE:
-		var local_x := column & VoxelGrid.CHUNK_MASK
-		var local_z := column >> VoxelGrid.CHUNK_SHIFT
-		var top := _top_index(data, local_x, local_z)
-		if top < 0:
-			continue
-		var cell := origin + Vector3i(local_x, top, local_z)
-		var id := _surface_id(fine, pivot + cell * 2)
-		if id != 0 and coarse.get_voxel(cell) != id:
-			coarse.set_voxel(cell, id)
+		for key: Vector3i in stack:
+			var top := _top_index(coarse.get_chunk(key), column)
+			if top < 0:
+				continue
+			var cell := (
+				key * VoxelGrid.CHUNK_SIZE
+				+ Vector3i(column & VoxelGrid.CHUNK_MASK, top, column >> VoxelGrid.CHUNK_SHIFT)
+			)
+			var id := _surface_id(fine, pivot + cell * 2)
+			if id != 0 and coarse.get_voxel(cell) != id:
+				coarse.set_voxel(cell, id)
+			break
 
 
-## The index of the highest solid voxel in a chunk's column, or -1.
-static func _top_index(data: PackedByteArray, local_x: int, local_z: int) -> int:
-	var base := local_x | (local_z << (VoxelGrid.CHUNK_SHIFT * 2))
+## The index of the highest solid voxel in a chunk's column (x | z << 5), or -1.
+static func _top_index(data: PackedByteArray, column: int) -> int:
+	var base := (column & VoxelGrid.CHUNK_MASK) | ((column >> VoxelGrid.CHUNK_SHIFT) << 10)
 	for local_y in range(VoxelGrid.CHUNK_SIZE - 1, -1, -1):
 		if data[base | (local_y << VoxelGrid.CHUNK_SHIFT)] != 0:
 			return local_y
@@ -61,7 +76,7 @@ static func _surface_id(fine: VoxelGrid, corner: Vector3i) -> int:
 ## The topmost fine voxel of each of the four columns of a coarse cell, empty columns left out.
 static func _column_tops(fine: VoxelGrid, corner: Vector3i) -> Array[int]:
 	var tops: Array[int] = []
-	for offset in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+	for offset in COLUMN_OFFSETS:
 		var id := fine.get_voxel(corner + Vector3i(offset.x, 1, offset.y))
 		if id == 0:
 			id = fine.get_voxel(corner + Vector3i(offset.x, 0, offset.y))

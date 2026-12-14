@@ -154,13 +154,23 @@ func test_region_far_terrain_keeps_meadow_patches() -> void:
 
 ## The trail and the river bed are one voxel thick, so a coarse cell holds only half of its fine
 ## cells; with the assets' threshold of five they became holes showing the fallback ground.
-func test_coarse_terrain_covers_every_column_inside_the_region() -> void:
-	var area := Rect2i(Vector2i.ZERO, Vector2i(128, 128))
+func test_coarse_terrain_covers_every_column_where_the_trail_and_river_run() -> void:
+	var blueprint := params.create_blueprint() as OverworldBlueprint
+	var trail_x := roundi(blueprint.layout.path_center(200))
+	# Region 0, 0 holds the river; this one the trail, which starts below z = 128.
+	for region in [Vector2i(0, 0), Vector2i(trail_x / 128, 1)]:
+		assert_eq(_empty_coarse_columns(blueprint, region), 0, str(region))
+
+
+func _empty_coarse_columns(blueprint: WorldBlueprint, region: Vector2i) -> int:
+	var area := Rect2i(region * 128, Vector2i(128, 128))
 	var grid := VoxelGrid.new()
-	var blueprint := params.create_blueprint()
 	var palette := DefaultPalette.build()
 	blueprint.build_terrain_region(grid, palette, area.grow(1))
-	var coarse := CoarseTerrain.downsample(grid, palette, Vector3i.ZERO, 64).grid
+	var pivot := Vector3i(area.position.x, 0, area.position.y)
+	var coarse := CoarseTerrain.downsample(grid, palette, pivot, 64).grid
+	for key in coarse.chunk_keys():
+		assert_true(key.x >= 0 and key.z >= 0 and key.x < 2 and key.z < 2, str(key))
 	var empty_columns := 0
 	for x in 64:
 		for z in 64:
@@ -168,6 +178,4 @@ func test_coarse_terrain_covers_every_column_inside_the_region() -> void:
 			for y in range(0, 64):
 				solid = solid or coarse.get_voxel(Vector3i(x, y, z)) != 0
 			empty_columns += int(not solid)
-	assert_eq(empty_columns, 0)
-	for key in coarse.chunk_keys():
-		assert_true(key.x >= 0 and key.z >= 0 and key.x < 2 and key.z < 2, str(key))
+	return empty_columns
