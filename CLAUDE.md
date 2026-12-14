@@ -124,10 +124,12 @@ The streaming overworld meshes only `WorldBlueprint.placeable_assets()` plus the
 Vertex colours carry only face shade × AO as grey (white for glowing and water faces), `UV.x`
 the material's variation and `UV.y` its column in the season palette; `voxel.gdshader` gives
 each cube its brightness from a hash of its cell. Only then can the mesher merge equal faces
-(same material, same AO at all four corners) into rectangles. The colours come from the global
-shader texture `voxel_palette` (`SeasonPalette`, 256 × 4, linear; rows spring, summer, autumn,
-winter from `DefaultPalette.SEASONS`), set by `DioramaGenerator.apply_palette`; the shaders
-blend two rows by the global `season`, and `snow_cover` whitens a share of the upward faces.
+(same material, same AO at all four corners) into rectangles. Surfaces are added with compressed
+attributes (16-bit positions within the surface AABB), so the cell lookup keeps its half-voxel
+offset. The colours come from the global shader texture `voxel_palette` (`SeasonPalette`,
+256 × 4, linear; rows spring, summer, autumn, winter from `DefaultPalette.SEASONS`), set by
+`DioramaGenerator.apply_palette`; the shaders blend two rows by the global `season`, and
+`snow_cover` whitens a share of the upward faces.
 A loaded `.vxa` keeps its file-local ids, so its palette's `color_ids` name the world column.
 `SeasonClock` in `overworld.tscn` (`year_seconds` 0 = frozen) sets both globals from
 `SeasonState` and calls `DioramaGenerator.set_leafless`, which swaps every oak tile in all three
