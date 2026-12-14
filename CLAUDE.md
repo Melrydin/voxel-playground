@@ -157,10 +157,19 @@ A streamed region's terrain casts no shadow itself; a shadow-only copy casts wit
 The overworld has no terrain mesh cache. The diorama retains its terrain cache under
 `user://voxel_cache/<params-hash>_<code-hash>/`. The terrain key covers every parameter,
 the scripts in `voxel/` and `world/` recursively (excluding `mesh_cache.gd` and the agents),
-and the asset key. Meshes from `.vxa` assets still use `user://voxel_cache_assets/<hash>/`
-and `user://voxel_cache_assets_lod/<hash>/`. The asset key covers the `.vxa` files, every
-script under `voxel/`, the voxel size and the palette's names, variations and colour columns.
-Both keys include the mesher backend ID, which carries the native version for C++ builds.
+and the folder-wide asset key from `AssetLibrary.cache_key()`. Meshes from `.vxa` assets are
+cached per asset under `<root>/<asset_name>/<asset_key>/`, so scenes that load different
+selections no longer evict each other. The roots are `user://voxel_cache_asset_meshes` and
+`user://voxel_cache_asset_meshes_lod` for the world's assets, and
+`user://voxel_cache_agent_meshes` and `user://voxel_cache_agent_meshes_lod` for the agents.
+An asset's key covers the mesher backend ID, which carries the native version for C++ builds,
+every script under `voxel/`, its `.vxa` bytes, the voxel size and its own palette's names,
+variations and colour columns. Each asset keeps only its newest key, so a changed asset
+rebuilds alone. The diorama's terrain key includes the mesher backend ID too. At startup
+`DioramaGenerator.generate` deletes the obsolete roots listed in `MeshCache.OBSOLETE_ROOTS`:
+the old `voxel_cache_overworld`, `voxel_cache_assets[_lod]` and `voxel_cache_agents[_lod]`.
+Once the agents have started, `world_view.gd` calls `DioramaGenerator.release_voxel_assets()`,
+which empties `last_plan.assets` and frees about 30 MB of static memory.
 The editor also builds the world through the `@tool` generator. Its runtime dependencies
 need `@tool` too.
 

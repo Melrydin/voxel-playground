@@ -104,8 +104,10 @@ shows only on geometry, never on the plain background colour.
 Terrain meshes are cached under `user://voxel_cache<suffix>/<params-hash>_<code-hash>/`, one root
 per world type (no suffix for the diorama, `_overworld` for the overworld), because each root
 keeps only its newest key; asset meshes
-under `user://voxel_cache_assets/<hash>/`, their half-resolution copies under
-`user://voxel_cache_assets_lod/<hash>/` (`~/.local/share/godot/app_userdata/voxel-playground/`).
+per asset under `user://voxel_cache_asset_meshes/<asset>/<key>/`, their half-resolution copies under
+`user://voxel_cache_asset_meshes_lod/`, the agents' under `user://voxel_cache_agent_meshes[_lod]/`
+(`~/.local/share/godot/app_userdata/voxel-playground/`); each asset keeps only its newest key, and
+startup deletes the obsolete roots in `MeshCache.OBSOLETE_ROOTS`.
 The terrain key covers every parameter, every script in `DioramaGenerator.CODE_FOLDERS`
 (`voxel/`, `world/`, `world/overworld/`) and the asset key; the asset key covers the `.vxa` files, every script in `voxel/`, the
 voxel size and the palette colours. An uncached build takes about 10 s for the diorama and
