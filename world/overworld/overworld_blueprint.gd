@@ -13,6 +13,16 @@ func _init(overworld: OverworldParams) -> void:
 	layout = OverworldLayout.new(overworld)
 
 
+func placeable_assets() -> Array[StringName]:
+	var names: Array[StringName] = []
+	names.append_array(AssetPlacer.OAKS)
+	names.append_array(AssetPlacer.BUSHES)
+	names.append_array(
+		[OverworldPlacer.CABIN_ASSET, OverworldPlacer.HALL_ASSET, OverworldPlacer.PEN_ASSET]
+	)
+	return names
+
+
 func place_assets(
 	footprints: Dictionary[StringName, int], bounds: Dictionary[StringName, Rect2i] = {}
 ) -> Array[AssetPlacement]:

@@ -23,6 +23,7 @@ const BUSHES_PER_OAK := 2
 const MEADOW_BUSH_SHARE := 1.75
 ## bush_count means bushes on a map this wide; larger maps keep the density.
 const BUSH_REFERENCE_MAP := 2000
+const CABIN_ASSET := &"cabin"
 const HALL_ASSET := &"workshop"
 const PEN_ASSET := &"sheep_pen"
 const FOREST_RANK := 2 << 31
@@ -130,8 +131,8 @@ static func _make_placing(
 static func _landmarks(placing: Placing) -> Array[AssetPlacement]:
 	var placed: Array[AssetPlacement] = []
 	var cabin := placing.layout.cabin_position()
-	if placing.footprints.has(&"cabin"):
-		placed.append(AssetPlacement.new(&"cabin", cabin, 0))
+	if placing.footprints.has(CABIN_ASSET):
+		placed.append(AssetPlacement.new(CABIN_ASSET, cabin, 0))
 	if placing.hall_area.has_area():
 		var offset := placing.params.factory_hall_offset
 		placed.append(AssetPlacement.new(HALL_ASSET, cabin + Vector3i(offset.x, 0, offset.y), 0))

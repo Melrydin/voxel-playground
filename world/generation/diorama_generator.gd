@@ -424,13 +424,26 @@ func _start_streaming(plan: WorldPlan, start: int) -> void:
 	var streamer := WorldStreamer.new()
 	streamer.name = "WorldStreamer"
 	streamer.setup(
-		params, load_asset_tiles(plan, {}), materials, _seasonal, plan.footprints, plan.bounds
+		params,
+		load_asset_tiles(plan, _selection_of(plan.blueprint.placeable_assets())),
+		materials,
+		_seasonal,
+		plan.footprints,
+		plan.bounds
 	)
 	add_child(streamer)
 	last_stats = {"streaming": true, "placements": plan.placements.size()}
 	last_stats.seconds = (Time.get_ticks_msec() - start) / 1000.0
 	Log.info("streaming world ready: %s" % last_stats, "Generator")
 	generated.emit(last_stats)
+
+
+## An empty list gives an empty selection, which load_asset_tiles reads as every asset.
+static func _selection_of(names: Array[StringName]) -> Dictionary:
+	var selection := {}
+	for asset_name in names:
+		selection[asset_name] = true
+	return selection
 
 
 func _remove_child_named(child_name: String) -> void:

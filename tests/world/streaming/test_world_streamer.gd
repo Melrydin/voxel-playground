@@ -148,6 +148,22 @@ func test_streaming_generator_starts_a_streamer() -> void:
 	assert_gt(water, 0, "the river crosses some regions")
 
 
+## The overworld places only oaks, bushes and three buildings; meshing the pines, birches and
+## the factory hall as well cost hundreds of MB of video memory.
+func test_streaming_generator_meshes_only_placeable_assets() -> void:
+	var params := _params()
+	params.view_radius = 30.0
+	var generator := _generator(params)
+	add_child_autofree(generator)
+	var streamer: WorldStreamer = generator.get_node("WorldStreamer")
+	var names := streamer.tiles.full.keys()
+	assert_does_not_have(names, &"factory_hall")
+	assert_does_not_have(names, &"pine_1")
+	assert_has(names, &"cabin")
+	assert_has(names, &"oak_1_bare")
+	assert_does_not_have(streamer.tiles.half.keys(), &"factory_hall")
+
+
 ## Winter must reach regions already shown and regions that appear later.
 func test_leafless_reaches_loaded_and_new_regions() -> void:
 	var generator := _generator(_params())

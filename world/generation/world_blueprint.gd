@@ -4,6 +4,11 @@ extends RefCounted
 ## How one world type is laid out: where the assets stand and what the terrain looks like.
 
 
+## The assets place_assets can use; a streaming world meshes only these. Empty means every asset.
+func placeable_assets() -> Array[StringName]:
+	return []
+
+
 func place_assets(
 	_footprints: Dictionary[StringName, int], _bounds: Dictionary[StringName, Rect2i] = {}
 ) -> Array[AssetPlacement]:

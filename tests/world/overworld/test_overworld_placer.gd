@@ -277,6 +277,16 @@ func test_real_assets_keep_bush_count_and_clusters() -> void:
 	assert_gte(float(near) / bushes.size(), 0.5, "share of bushes next to an oak")
 
 
+## A placed asset the blueprint does not list gets no mesh in a streaming world and vanishes.
+func test_every_placed_asset_is_placeable() -> void:
+	var blueprint := OverworldBlueprint.new(params)
+	var placeable := blueprint.placeable_assets()
+	var placed := blueprint.place_assets(_real_footprints())
+	assert_gt(placed.size(), 0)
+	for placement in placed:
+		assert_has(placeable, placement.asset)
+
+
 func test_no_bushes_when_bush_count_is_zero() -> void:
 	var bare := OverworldParams.new()
 	bare.bush_count = 0
