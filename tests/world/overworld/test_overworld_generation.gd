@@ -10,6 +10,7 @@ var generator: DioramaGenerator
 
 func before_all() -> void:
 	MeshCache.root = "user://voxel_cache_test"
+	MeshCache.obsolete_roots = []
 	var params := OverworldParams.new()
 	params.map_size = 320
 	params.forest_band = 40
@@ -28,6 +29,7 @@ func after_all() -> void:
 	generator.free()
 	MeshCache.clear_all()
 	MeshCache.root = MeshCache.DEFAULT_ROOT
+	MeshCache.obsolete_roots = MeshCache.OBSOLETE_ROOTS.duplicate()
 
 
 func _settled() -> WorldStreamer:

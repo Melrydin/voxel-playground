@@ -5,6 +5,7 @@ const ASSET_CACHE := "user://voxel_cache_test_assets"
 
 func before_all() -> void:
 	MeshCache.root = "user://voxel_cache_test"
+	MeshCache.obsolete_roots = []
 
 
 func after_all() -> void:
@@ -12,6 +13,18 @@ func after_all() -> void:
 	MeshCache.clear_all(ASSET_CACHE)
 	MeshCache.clear_all(ASSET_CACHE + AssetLibrary.LOD_CACHE_SUFFIX)
 	MeshCache.root = MeshCache.DEFAULT_ROOT
+	MeshCache.obsolete_roots = MeshCache.OBSOLETE_ROOTS.duplicate()
+
+
+func test_generate_removes_obsolete_roots() -> void:
+	var stale := "user://test_obsolete_generate"
+	DirAccess.make_dir_recursive_absolute(stale.path_join("key"))
+	FileAccess.open(stale.path_join("key/x.res"), FileAccess.WRITE).close()
+	MeshCache.obsolete_roots = [stale] as Array[String]
+	var generator := _generator(_small(), false)
+	add_child_autofree(generator)
+	assert_false(DirAccess.dir_exists_absolute(stale))
+	MeshCache.obsolete_roots = []
 
 
 func _small() -> DioramaParams:

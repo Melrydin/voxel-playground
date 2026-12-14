@@ -7,7 +7,12 @@ const ASSET_CACHE := "user://voxel_cache_test_stream_assets"
 const MAX_FRAMES := 900
 
 
+func before_all() -> void:
+	MeshCache.obsolete_roots = []
+
+
 func after_all() -> void:
+	MeshCache.obsolete_roots = MeshCache.OBSOLETE_ROOTS.duplicate()
 	MeshCache.clear_all(ASSET_CACHE)
 	MeshCache.clear_all(ASSET_CACHE + AssetLibrary.LOD_CACHE_SUFFIX)
 

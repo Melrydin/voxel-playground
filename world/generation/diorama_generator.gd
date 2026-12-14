@@ -74,7 +74,7 @@ func regenerate() -> void:
 
 
 func generate(force: bool = false) -> void:
-	MeshCache.remove_obsolete_roots()
+	MeshCache.remove_obsolete_roots(MeshCache.obsolete_roots)
 	_ensure_materials()
 	var start := Time.get_ticks_msec()
 	var stats := {"voxels": 0, "from_cache": false}

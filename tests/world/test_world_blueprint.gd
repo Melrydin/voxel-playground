@@ -28,12 +28,14 @@ class SlabParams:
 
 func before_all() -> void:
 	MeshCache.root = "user://voxel_cache_test"
+	MeshCache.obsolete_roots = []
 
 
 func after_all() -> void:
 	MeshCache.clear_all()
 	MeshCache.clear_all(MeshCache.root + "_slab")
 	MeshCache.root = MeshCache.DEFAULT_ROOT
+	MeshCache.obsolete_roots = MeshCache.OBSOLETE_ROOTS.duplicate()
 
 
 func test_generator_builds_what_the_blueprint_builds() -> void:

@@ -2,6 +2,14 @@ extends GutTest
 ## Spec budget: a full rebuild without cache stays under 30 s.
 
 
+func before_all() -> void:
+	MeshCache.obsolete_roots = []
+
+
+func after_all() -> void:
+	MeshCache.obsolete_roots = MeshCache.OBSOLETE_ROOTS.duplicate()
+
+
 func test_full_generation_under_budget() -> void:
 	var generator := DioramaGenerator.new()
 	generator.params = DioramaParams.new()

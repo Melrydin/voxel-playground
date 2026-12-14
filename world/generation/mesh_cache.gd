@@ -18,6 +18,8 @@ const OBSOLETE_ROOTS: Array[String] = [
 	"user://voxel_cache_agents_lod",
 ]
 
+## Tests empty this so generating a world never deletes the real folders.
+static var obsolete_roots: Array[String] = OBSOLETE_ROOTS.duplicate()
 ## Tests point this elsewhere so they never wipe the real cache.
 static var root: String = DEFAULT_ROOT
 
