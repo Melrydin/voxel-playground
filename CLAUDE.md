@@ -58,6 +58,20 @@ Format and lint:
 tools/quality/gate.sh   # gdformat + gdlint + check_gdscript (uses the gdtoolkit pipx venv)
 ```
 
+Build the optional mesher and Overworld column builder with SCons on Linux x86-64.
+
+```bash
+git submodule update --init native/godot-cpp
+pipx install scons
+scons -C native platform=linux target=template_debug
+scons -C native platform=linux target=template_release
+```
+
+The editor and debug runs use the debug build. Godot selects GDScript when the
+matching native build is absent and logs the selected backend when the generator
+starts. Set `VOXEL_REQUIRE_NATIVE=1` for GUT runs that must exercise the extension.
+See [native/README.md](native/README.md) for the binding version and cache rules.
+
 Look and performance checks without a person at the mouse (not headless):
 
 ```bash
@@ -141,6 +155,7 @@ the scripts in `voxel/` and `world/` recursively (excluding `mesh_cache.gd` and 
 and the asset key. Meshes from `.vxa` assets still use `user://voxel_cache_assets/<hash>/`
 and `user://voxel_cache_assets_lod/<hash>/`. The asset key covers the `.vxa` files, every
 script under `voxel/`, the voxel size and the palette's names, variations and colour columns.
+Both keys include the mesher backend ID, which carries the native version for C++ builds.
 The editor also builds the world through the `@tool` generator. Its runtime dependencies
 need `@tool` too.
 

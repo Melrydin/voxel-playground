@@ -12,6 +12,16 @@ scons -C native platform=linux target=template_debug
 scons -C native platform=linux target=template_release
 ```
 
-Open the editor once after building so Godot discovers the extension. For a
-headless scan, run `godot --headless --path /path/to/voxel-playground --editor --quit`.
-The libraries and their descriptor live together in `native/bin/`.
+Start or restart Godot after building. The editor and debug runs load
+`template_debug`. Release runs load `template_release`. Godot uses GDScript
+when the matching library and descriptor are absent. Both live in
+`native/bin/`, which is ignored by Git. These commands cover runs from the project
+directory. To use the native backend in an exported build, configure the
+export to ship the descriptor and shared library as loose files.
+
+To require the extension in GUT, run the suite with `VOXEL_REQUIRE_NATIVE=1`.
+The native tests compare the mesh arrays and Overworld voxel chunks with
+their GDScript reference implementations.
+
+Bump `VoxelMesherNative::version()` when changing native output so both
+the terrain and asset cache keys change.
