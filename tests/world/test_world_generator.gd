@@ -347,6 +347,21 @@ func test_fine_and_lod_ranges_meet_at_lod_distance() -> void:
 	assert_eq(far_count, _instance_count(generator) - 1, "every asset but the cabin")
 
 
+## Visibility fade is off, so a margin would leave a band round lod_distance where a tile's Near
+## and Far layers both stay hidden until the camera leaves it.
+func test_lod_layers_have_no_range_margins() -> void:
+	var generator := _generator(_small(), false)
+	add_child_autofree(generator)
+	var checked := 0
+	for layer in ["Assets", "AssetShadows", "AssetsFar"]:
+		for child in generator.get_node(layer).get_children():
+			var instance := child as MultiMeshInstance3D
+			assert_eq(instance.visibility_range_begin_margin, 0.0, "%s begin" % child.name)
+			assert_eq(instance.visibility_range_end_margin, 0.0, "%s end" % child.name)
+			checked += 1
+	assert_gt(checked, 0)
+
+
 ## The diorama keeps its still look; only the overworld has wind.
 func test_diorama_has_no_wind() -> void:
 	var generator := _generator(_small(), false)

@@ -236,5 +236,4 @@ func _terrain_shadow(terrain: MeshInstance3D) -> MeshInstance3D:
 		)
 	shadow.cast_shadow = AssetTiles.SHADOWS_ONLY
 	shadow.visibility_range_end = _params.terrain_shadow_distance
-	shadow.visibility_range_end_margin = AssetTiles.LOD_RANGE_MARGIN
 	return shadow

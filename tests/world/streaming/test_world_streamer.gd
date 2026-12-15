@@ -255,7 +255,7 @@ func test_region_terrain_casts_shadow_only_through_its_ranged_copy() -> void:
 	assert_same(shadow.mesh, terrain.mesh)
 	assert_eq(shadow.position, terrain.position)
 	assert_eq(shadow.visibility_range_end, 20.0)
-	assert_eq(shadow.visibility_range_end_margin, AssetTiles.LOD_RANGE_MARGIN)
+	assert_eq(shadow.visibility_range_end_margin, 0.0)
 	assert_gt(shadow.mesh.get_surface_count(), 0)
 	for surface in shadow.mesh.get_surface_count():
 		var override := shadow.get_surface_override_material(surface)

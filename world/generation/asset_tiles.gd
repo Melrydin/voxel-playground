@@ -9,8 +9,6 @@ extends RefCounted
 const SHADOWS_ONLY := GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 const NO_SHADOW := GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 const SHADOW_ON := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-## Metres of hysteresis at lod_distance, so a tile on the line does not flip every frame.
-const LOD_RANGE_MARGIN := 1.0
 
 var full: Dictionary[StringName, ArrayMesh] = {}
 var half: Dictionary[StringName, ArrayMesh] = {}
@@ -78,9 +76,6 @@ func _add_lod(
 	near.visibility_range_end = lod_distance
 	shadow.visibility_range_end = lod_distance
 	far.visibility_range_begin = lod_distance
-	near.visibility_range_end_margin = LOD_RANGE_MARGIN
-	shadow.visibility_range_end_margin = LOD_RANGE_MARGIN
-	far.visibility_range_begin_margin = LOD_RANGE_MARGIN
 	shadow_layer.add_child(shadow)
 	far_layer.add_child(far)
 
