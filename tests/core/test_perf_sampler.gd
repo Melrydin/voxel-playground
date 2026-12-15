@@ -45,3 +45,36 @@ func test_format_names_the_numbers() -> void:
 	assert_string_contains(line, "avg 100.0 fps")
 	assert_string_contains(line, "100 draws")
 	assert_string_contains(line, "2.0 M prims")
+
+
+func test_percentiles_use_nearest_rank_without_changing_samples() -> void:
+	assert_eq(RenderSamples.percentile_ms(PackedFloat64Array(), 0.99), -1.0)
+	var values := PackedFloat64Array([8, 1, 2, 3])
+	assert_eq(RenderSamples.percentile_ms(values, 0.95), 8.0)
+	assert_eq(RenderSamples.percentile_ms(values, 0.5), 2.0)
+	assert_eq(values[0], 8.0)
+
+
+func test_render_times_ignore_unavailable_measurements_independently() -> void:
+	var samples := RenderSamples.new()
+	samples.add_render(2.0, 0.0)
+	samples.add_render(-1.0, NAN)
+	var report := samples.summary()
+	assert_eq(report.gpu_count, 0)
+	assert_null(report.gpu_ms)
+	assert_eq(report.cpu_count, 1)
+	assert_eq(report.cpu_ms.p95, 2.0)
+	samples.add_render(INF, 4.0)
+	assert_eq(samples.summary().gpu_ms.p99, 4.0)
+	assert_eq(samples.summary().cpu_count, 1)
+
+
+func test_frame_percentiles_use_milliseconds_and_preserve_low_fps() -> void:
+	var sampler := PerfSampler.new()
+	for i in range(1, 101):
+		sampler.add_frame(i / 1000.0, 0, 0, 0)
+	var summary := sampler.summary()
+	assert_almost_eq(summary.frame_ms.p50, 50.0, 0.001)
+	assert_almost_eq(summary.frame_ms.p95, 95.0, 0.001)
+	assert_almost_eq(summary.frame_ms.p99, 99.0, 0.001)
+	assert_almost_eq(summary.low_1_percent_fps, 10.0, 0.001)

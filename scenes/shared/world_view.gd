@@ -4,6 +4,7 @@ extends Node3D
 ##   -- --screenshot=<png> [--yaw=<deg>] [--pitch=<deg>] [--distance=<m>] [--target=<x>,<z>]
 ##   -- --fps-report=<seconds> [--spot=<name>]   logs FPS, draw calls and memory (vsync off)
 ##      after a warm-up, then quits
+##   Add --perf-detail to --fps-report for viewport timings and streaming statistics.
 ##   -- --agents=<sheep>,<villagers>   overrides the overworld's agent counts
 ##   -- --time=<hour>   starts the overworld's lighting at that hour (e.g. 23 for night)
 ##   -- --weather=<name>   clear, overcast, rain, storm or snow
@@ -21,6 +22,8 @@ var _started_at := 0
 var _first_view_logged := false
 var _prefetch_logged := false
 var _last_focus := Vector2.INF
+var _render_samples: RenderSamples
+var _measured_viewport := RID()
 var _sampler := PerfSampler.new()
 
 @onready var _camera: OrbitCamera = $Camera
@@ -37,6 +40,10 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
+	if _options.has("perf-detail") and _options.has("fps-report"):
+		_render_samples = RenderSamples.new()
+		_measured_viewport = get_viewport().get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(_measured_viewport, true)
 	_fit_overworld()
 	_apply_camera_options()
 	_apply_time_of_day()
@@ -45,6 +52,11 @@ func _ready() -> void:
 	_start_agents()
 	if _options.has("screenshot"):
 		_screenshot_when_ready.call_deferred()
+
+
+func _exit_tree() -> void:
+	if _measured_viewport.is_valid():
+		RenderingServer.viewport_set_measure_render_time(_measured_viewport, false)
 
 
 func _process(delta: float) -> void:
@@ -234,6 +246,11 @@ func _track_fps(delta: float, duration: float) -> void:
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	)
+	if _render_samples != null:
+		_render_samples.add_render(
+			RenderingServer.viewport_get_measured_render_time_cpu(_measured_viewport),
+			RenderingServer.viewport_get_measured_render_time_gpu(_measured_viewport)
+		)
 	if _elapsed >= FPS_WARMUP_SECONDS + duration:
 		Log.info(_report_line(), "Perf")
 		get_tree().quit()
