@@ -16,7 +16,7 @@ extends Resource
 @export var terrain_region_chunks: int = 8
 ## Metres from the camera beyond which a tile shows the half-resolution copies.
 @export var lod_distance: float = 70.0
-## Metres from the camera within which streamed terrain casts shadows; 0 casts none.
+## Metres from the camera to a region within which its streamed terrain casts shadows; 0 casts none.
 @export var terrain_shadow_distance: float = 30.0
 ## Metres the crown of a 5 m tree sways in the wind; 0 keeps every asset still.
 @export var wind_sway: float = 0.0

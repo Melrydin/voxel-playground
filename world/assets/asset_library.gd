@@ -2,7 +2,7 @@
 class_name AssetLibrary
 ## Loads the .vxa voxel assets and meshes every asset once, so the world can place many
 ## instances of it. Each asset becomes one mesh whose vertices are measured from its pivot;
-## meshes are cached per content of the asset folder.
+## meshes are cached per asset, under <root>/<asset>/<key>/.
 
 const ASSET_FOLDER := "res://assets/voxel"
 const CACHE_ROOT := "user://voxel_cache_asset_meshes"

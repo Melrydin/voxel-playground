@@ -82,7 +82,7 @@ func generate(force: bool = false) -> void:
 	stats.asset_triangles = _spawn_assets(plan)
 	GenerationStats.count_into(stats, meshes, plan)
 	stats.seconds = (Time.get_ticks_msec() - start) / 1000.0
-	Log.info("diorama ready: %s" % stats, "Generator")
+	Log.info("world ready: %s" % stats, "Generator")
 	last_stats = stats
 	generated.emit(stats)
 

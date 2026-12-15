@@ -217,20 +217,20 @@ static func _grid_oaks(
 static func _winners(
 	candidates: Array[Candidate], decide_area: Rect2i, reach: int
 ) -> Array[Candidate]:
-	var buckets := buckets(candidates, reach)
+	var bucketed := buckets(candidates, reach)
 	var winners: Array[Candidate] = []
 	for candidate in candidates:
 		if not decide_area.has_point(Vector2i(candidate.spot.x, candidate.spot.z)):
 			continue
-		if not _outranked(candidate, buckets, reach):
+		if not _outranked(candidate, bucketed, reach):
 			winners.append(candidate)
 	return winners
 
 
 static func _outranked(
-	candidate: Candidate, buckets: Dictionary[Vector2i, Array], reach: int
+	candidate: Candidate, bucketed: Dictionary[Vector2i, Array], reach: int
 ) -> bool:
-	for other: Candidate in nearby(candidate.spot, buckets, reach):
+	for other: Candidate in nearby(candidate.spot, bucketed, reach):
 		if other != candidate and other.rank > candidate.rank and other.overlaps(candidate):
 			return true
 	return false
@@ -238,13 +238,13 @@ static func _outranked(
 
 ## Bucketed by twice the largest reach, so every overlap partner sits in the 3 × 3 buckets around.
 static func buckets(candidates: Array[Candidate], reach: int) -> Dictionary[Vector2i, Array]:
-	var buckets: Dictionary[Vector2i, Array] = {}
+	var bucketed: Dictionary[Vector2i, Array] = {}
 	for candidate in candidates:
 		var key := _bucket_of(candidate.spot, reach)
-		if not buckets.has(key):
-			buckets[key] = []
-		buckets[key].append(candidate)
-	return buckets
+		if not bucketed.has(key):
+			bucketed[key] = []
+		bucketed[key].append(candidate)
+	return bucketed
 
 
 static func _bucket_of(spot: Vector3i, reach: int) -> Vector2i:
@@ -252,13 +252,13 @@ static func _bucket_of(spot: Vector3i, reach: int) -> Vector2i:
 	return Vector2i(floori(spot.x / size), floori(spot.z / size))
 
 
-static func nearby(spot: Vector3i, buckets: Dictionary[Vector2i, Array], reach: int) -> Array:
+static func nearby(spot: Vector3i, bucketed: Dictionary[Vector2i, Array], reach: int) -> Array:
 	var key := _bucket_of(spot, reach)
-	var nearby := []
+	var found := []
 	for dz in range(-1, 2):
 		for dx in range(-1, 2):
-			nearby.append_array(buckets.get(key + Vector2i(dx, dz), []))
-	return nearby
+			found.append_array(bucketed.get(key + Vector2i(dx, dz), []))
+	return found
 
 
 static func pick(placing: Placing, family: Array[StringName], spot: Vector3i) -> StringName:
