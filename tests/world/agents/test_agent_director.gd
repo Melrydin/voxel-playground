@@ -2,11 +2,14 @@ extends GutTest
 ## The director wires the agents into the overworld scene: what it spawns there is what the
 ## user asked for, twelve sheep in the pen and a man and a woman walking round the cabin.
 
+const CACHE := "user://voxel_cache_test_agents"
+
 var director: AgentDirector
 var params: OverworldParams
 
 
 func before_all() -> void:
+	AgentDirector.cache_root = CACHE
 	var scene := (load("res://scenes/overworld/overworld.tscn") as PackedScene).instantiate()
 	params = (scene.get_node("WorldGenerator") as WorldGenerator).params
 	scene.free()
@@ -18,6 +21,9 @@ func before_all() -> void:
 
 func after_all() -> void:
 	director.free()
+	MeshCache.clear_all(CACHE)
+	MeshCache.clear_all(CACHE + AssetLibrary.LOD_CACHE_SUFFIX)
+	AgentDirector.cache_root = AgentDirector.DEFAULT_CACHE_ROOT
 
 
 func test_twelve_sheep_in_the_pen() -> void:

@@ -7,7 +7,7 @@ extends Node3D
 const SHEEP_ASSET := &"sheep"
 const VILLAGER_BODIES: Array[StringName] = [&"villager_man", &"villager_woman"]
 const BAKED_FOLDER := "res://assets/characters/baked"
-const AGENT_CACHE_ROOT := "user://voxel_cache_agent_meshes"
+const DEFAULT_CACHE_ROOT := "user://voxel_cache_agent_meshes"
 ## In-game hours per real second; far villagers stand at their schedule's current stop.
 const HOURS_PER_SECOND := 1.0 / 30.0
 const START_HOUR := 8.0
@@ -23,6 +23,9 @@ const CROWD_POPULATION := 256
 const CROWD_NEAR_INTERVAL := 3
 ## Keep nearby off-screen agents whose silhouettes or shadows can reach the view.
 const CULL_MARGIN_METRES := 6.0
+
+## The agents' mesh cache root; tests point it elsewhere.
+static var cache_root: String = DEFAULT_CACHE_ROOT
 
 @export var sheep_count: int = 12
 @export var npc_count: int = 2
@@ -200,9 +203,9 @@ func _sheep_meshes(plan: WorldGenerator.WorldPlan) -> Array[Mesh]:
 	}
 	var size := _params.voxel_size
 	var unused := StandardMaterial3D.new()
-	var near := AssetLibrary.load_meshes(full, size, unused, unused, folder, AGENT_CACHE_ROOT)
+	var near := AssetLibrary.load_meshes(full, size, unused, unused, folder, cache_root)
 	var far := AssetLibrary.load_meshes(
-		half, size * 2.0, unused, unused, lod_folder, AGENT_CACHE_ROOT + "_lod"
+		half, size * 2.0, unused, unused, lod_folder, cache_root + AssetLibrary.LOD_CACHE_SUFFIX
 	)
 	return [near[SHEEP_ASSET], far[SHEEP_ASSET]]
 
