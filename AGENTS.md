@@ -86,34 +86,39 @@ Each world is a `WorldParams` resource (`DioramaParams`, `OverworldParams`) whos
 `create_blueprint()` returns a `WorldBlueprint` that places the assets, builds the terrain and
 hands over the water's flow map; `WorldGenerator` builds any of them.
 
-Placed assets are MultiMeshes per asset and 240-voxel tile (`asset_tile_size`). Near the camera
-the full mesh shows and the half-resolution copy casts its shadow; beyond `lod_distance` (70 m,
-in `WorldParams`) the copy replaces both. The cabin keeps its own full shadow
-(`WorldGenerator.OWN_SHADOW_ASSETS`), because its one-voxel window frames vanish in the copy.
-Vertex colours carry the material colour with face shade and AO, `UV.x` the material's
-variation; `voxel.gdshader` gives each cube its brightness from a hash of its cell. Only then
-can the mesher merge equal faces (same material, same AO at all four corners) into rectangles.
+Placed assets are MultiMeshes per asset and tile. The overworld uses region-sized tiles and the
+diorama uses `asset_tile_size` (240 voxels by default). Near the camera the full mesh shows and
+the half-resolution copy casts its shadow; beyond `lod_distance` (70 m, in `WorldParams`) the
+copy replaces both, with no range margins, so the layers meet without a gap. The cabin keeps its
+own full shadow (`WorldGenerator.OWN_SHADOW_ASSETS`), because its one-voxel window frames vanish
+in the copy. The streaming overworld meshes only `WorldBlueprint.placeable_assets()` plus their
+bare twins. A streamed region's terrain casts no shadow itself; a shadow-only copy casts within
+`WorldParams.terrain_shadow_distance` (30 m by default, 0 turns terrain shadows off).
+Vertex colours carry only face shade × AO as grey (white for glowing and water faces), `UV.x`
+the material's variation and `UV.y` its column in the season palette; `voxel.gdshader` gives
+each cube its brightness from a hash of its cell. Only then can the mesher merge equal faces
+(same material, same AO at all four corners) into rectangles. Surfaces use compressed attributes
+(16-bit positions within the surface AABB), so the cell lookup keeps its half-voxel offset.
 Materials marked `liquid` (`water`, `water_deep`) still cull their neighbours, as the water is
-drawn opaque, but go into a third surface `water`, drawn by `voxel/water.gdshader` with the
-flow map (RG direction, B speed, A foam). Wind is `wind_sway` in `voxel.gdshader` (metres at a
-5 m crown, from `WorldParams.wind_sway`, 0 in the diorama); the cell hash reads the unswayed
-position, and `WorldGenerator.STILL_ASSETS` (the cabin) never sway. The overworld's map edge
-hides behind dense `FogVolume` walls over a wide ground plane (`overworld_lighting.tscn`): mist
-shows only on geometry, never on the plain background colour.
+drawn opaque, but go into a third surface `water`, drawn by `voxel/shaders/water.gdshader` with
+the flow map (RG direction, B speed, A foam). Wind is `wind_sway` in `voxel.gdshader` (metres at
+a 5 m crown, from `WorldParams.wind_sway`, 0 in the diorama); the cell hash reads the unswayed
+position, and `WorldGenerator.STILL_ASSETS` (cabin, factory hall, workshop and sheep pen) never
+sway. The overworld's map edge hides behind dense `FogVolume` walls over a wide ground plane
+(`overworld_lighting.tscn`): mist shows only on geometry, never on the plain background colour.
 
-Terrain meshes are cached under `user://voxel_cache<suffix>/<params-hash>_<code-hash>/`, one root
-per world type (no suffix for the diorama, `_overworld` for the overworld), because each root
-keeps only its newest key; asset meshes
-per asset under `user://voxel_cache_asset_meshes/<asset>/<key>/`, their half-resolution copies under
+The diorama's terrain meshes are cached under `user://voxel_cache/<params-hash>_<code-hash>/`.
+The overworld has no terrain cache. Asset meshes are cached per asset under
+`user://voxel_cache_asset_meshes/<asset>/<key>/`, their half-resolution copies under
 `user://voxel_cache_asset_meshes_lod/`, the agents' under `user://voxel_cache_agent_meshes[_lod]/`
-(`~/.local/share/godot/app_userdata/voxel-playground/`); each asset keeps only its newest key, and
-startup deletes the obsolete roots in `MeshCache.OBSOLETE_ROOTS`.
-The terrain key covers every parameter, every script in `WorldGenerator.CODE_FOLDERS`
-(`voxel/`, `world/`, `world/overworld/`) and the folder-wide `AssetLibrary.cache_key()`. Each asset's mesh key covers the mesher backend
-ID, every script in `voxel/`, that asset's `.vxa` bytes, the voxel size and its own palette. An uncached build takes about 10 s for the diorama and
-about 25 s for the overworld. Opening the project in
-the editor also builds (the generator is `@tool`); every script it calls must be `@tool` too,
-or it silently builds nothing.
+(`~/.local/share/godot/app_userdata/voxel-playground/`). Each asset keeps only its newest key,
+and startup deletes the obsolete roots in `MeshCache.OBSOLETE_ROOTS`, among them the old
+`voxel_cache_overworld`. The terrain key covers every parameter, every script under `voxel/` and
+`world/` (recursively, without `mesh_cache.gd` and `world/agents/`) and the folder-wide
+`AssetLibrary.cache_key()`. Each asset's mesh key covers the mesher backend ID, every script in
+`voxel/`, that asset's `.vxa` bytes, the voxel size and its own palette. An uncached diorama
+build takes about 10 s. Opening the project in the editor also builds (the generator is
+`@tool`); every script it calls must be `@tool` too, or it silently builds nothing.
 
 `docs/screenshots/` holds the accepted look; compare against it and `docs/references/`.
 

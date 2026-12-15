@@ -138,8 +138,8 @@ Materials marked `liquid` (`water`, `water_deep`) still cull their neighbours, a
 drawn opaque, but go into a third surface `water`, drawn by `voxel/shaders/water.gdshader` with the
 flow map (RG direction, B speed, A foam). Wind is `wind_sway` in `voxel.gdshader` (metres at a
 5 m crown, from `WorldParams.wind_sway`, 0 in the diorama); the cell hash reads the unswayed
-position, and `WorldGenerator.STILL_ASSETS` (the cabin) never sway. The overworld's map edge
-hides behind dense `FogVolume` walls over a wide ground plane (`overworld_lighting.tscn`): mist
+position, and `WorldGenerator.STILL_ASSETS` (cabin, factory hall, workshop, sheep pen) never sway.
+The overworld's map edge hides behind dense `FogVolume` walls over a wide ground plane (`overworld_lighting.tscn`): mist
 shows only on geometry, never on the plain background colour.
 
 Terrain is meshed in 32³ chunks, joined over the full height into square regions of
