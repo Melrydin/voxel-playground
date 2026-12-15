@@ -115,6 +115,7 @@ func test_changed_asset_rebuilds_only_itself() -> void:
 	AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
 	var a_key_before := _key_of(assets[&"a"], 0.05)
 	var b_path := _mesh_path("b", assets[&"b"])
+	assert_true(FileAccess.file_exists(b_path))
 	var b_time := FileAccess.get_modified_time(b_path)
 	OS.delay_msec(1100)
 	_write("a", [Vector3i.ZERO, Vector3i.ONE], Vector3i.ZERO)
