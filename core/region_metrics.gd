@@ -14,8 +14,11 @@ static func describe(terrain: Dictionary) -> Dictionary:
 		if arrays.is_empty():
 			continue
 		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var counts: Array = report.directions_by_surface[surface]
 		for index in range(0, normals.size(), 4):
-			directions[_direction(normals[index])] += 1
+			counts[_direction(normals[index])] += 1
+		for axis in directions.size():
+			directions[axis] += counts[axis]
 		var count := normals.size() >> 2
 		report.surfaces[surface] = count
 		report.quad_count += count
@@ -33,8 +36,11 @@ static func summarize(records: Array[Dictionary]) -> Dictionary:
 		report.array_bytes += record.array_bytes
 		for surface: String in SURFACES:
 			report.surfaces[surface] += record.surfaces[surface]
-		for index in directions.size():
-			directions[index] += record.directions[index]
+			var counts: Array = report.directions_by_surface[surface]
+			for index in directions.size():
+				var count: int = record.directions_by_surface[surface][index]
+				counts[index] += count
+				directions[index] += count
 	report.directions = directions
 	for phase: String in PHASES:
 		var values := PackedFloat64Array()
@@ -45,7 +51,15 @@ static func summarize(records: Array[Dictionary]) -> Dictionary:
 
 
 static func _empty_report() -> Dictionary:
-	return {"quad_count": 0, "array_bytes": 0, "surfaces": {"opaque": 0, "emissive": 0, "water": 0}}
+	var by_surface := {}
+	for surface: String in SURFACES:
+		by_surface[surface] = [0, 0, 0, 0, 0, 0]
+	return {
+		"quad_count": 0,
+		"array_bytes": 0,
+		"surfaces": {"opaque": 0, "emissive": 0, "water": 0},
+		"directions_by_surface": by_surface,
+	}
 
 
 ## VoxelMesher.FACES order: +X, -X, +Y, -Y, +Z, -Z.

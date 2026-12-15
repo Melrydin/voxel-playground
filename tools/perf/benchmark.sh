@@ -42,13 +42,14 @@ run_spot() {
         echo "$name: expected one [Perf] line" >&2
         return 1
     fi
-    sed -n 's/^.*\[Perf\] //p' <<< "$output"
     if ((detail)); then
         if [[ $(grep -cF '[PerfJSON] {' <<< "$output") != 1 ]]; then
             echo "$name: expected one [PerfJSON] report" >&2
             return 1
         fi
-        grep -o '\[PerfJSON\] .*' <<< "$output"
+        grep -oE '\[Perf(JSON)?\] .*' <<< "$output"
+    else
+        sed -n 's/^.*\[Perf\] //p' <<< "$output"
     fi
 }
 

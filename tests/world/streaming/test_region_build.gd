@@ -121,3 +121,19 @@ func test_region_measurement_is_opt_in() -> void:
 	assert_gt(measured.metrics.surfaces.water, 0)
 	assert_gte(measured.metrics.columns_ms, 0.0)
 	assert_gte(measured.metrics.meshing_ms, 0.0)
+
+
+func test_surface_directions_survive_region_aggregation() -> void:
+	var grid := VoxelGrid.new()
+	var palette := DefaultPalette.build()
+	grid.set_voxel(Vector3i.ONE, palette.id_of(&"brick"))
+	grid.set_voxel(Vector3i(2, 1, 1), palette.id_of(&"water"))
+	var terrain := VoxelMesher.build_chunk_arrays(grid, palette, Vector3i.ZERO, 0.05)
+	var record := RegionMetrics.describe(terrain)
+	for phase: String in RegionMetrics.PHASES:
+		record[phase] = 0.0
+	var report := RegionMetrics.summarize([record, record])
+	assert_eq(report.directions_by_surface.opaque, [0, 2, 2, 2, 2, 2])
+	assert_eq(report.directions_by_surface.water, [2, 0, 2, 2, 2, 2])
+	assert_eq(report.directions_by_surface.emissive, [0, 0, 0, 0, 0, 0])
+	assert_eq(report.directions, [2, 2, 4, 4, 4, 4])
