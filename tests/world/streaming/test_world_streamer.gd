@@ -84,6 +84,7 @@ func test_moving_focus_frees_old_regions() -> void:
 
 func test_region_finished_after_leaving_is_dropped() -> void:
 	var streamer := _streamer()
+	streamer.measure = true
 	var shown: Array[Vector2i] = []
 	streamer.region_shown.connect(func(region: Vector2i) -> void: shown.append(region))
 	streamer.focus = Vector2(1.0, 1.0)
@@ -94,6 +95,7 @@ func test_region_finished_after_leaving_is_dropped() -> void:
 	await _settle(streamer)
 	assert_does_not_have(shown, Vector2i(0, 0))
 	assert_null(streamer.get_node_or_null("region_0_0"))
+	assert_eq(streamer.region_counts().discarded, 1)
 
 
 func test_spawn_budget_per_frame() -> void:
@@ -272,3 +274,23 @@ func test_zero_terrain_shadow_distance_adds_no_shadow_copy() -> void:
 	assert_null(streamer.get_node_or_null("region_1_1/TerrainShadow"))
 	var terrain := streamer.get_node("region_1_1/Terrain") as MeshInstance3D
 	assert_eq(terrain.cast_shadow, AssetTiles.NO_SHADOW)
+
+
+func test_metrics_are_delivered_once_per_spawn() -> void:
+	var streamer := _streamer()
+	streamer.measure = true
+	streamer.focus = Vector2(6.4, 6.4)
+	streamer.visible_area = Rect2(1, 1, 2, 2)
+	add_child_autofree(streamer)
+	await _settle(streamer)
+	var records := streamer.take_metrics()
+	assert_eq(records.size(), 4)
+	assert_true(streamer.take_metrics().is_empty())
+	assert_eq(streamer.region_counts().visible_requested, 1)
+	assert_eq(streamer.region_counts().pending, 0)
+	var report := RegionMetrics.summarize(records)
+	assert_gt(report.quad_count, 0)
+	assert_eq(report.spawned, 4)
+	for record in records:
+		assert_gte(record.spawn_ms, record.mesh_ms)
+		assert_gte(record.spawn_ms, record.assets_ms)

@@ -19,7 +19,7 @@ const BYTES_PER_MEGABYTE := 1_048_576.0
 var _options: Dictionary = {}
 var _elapsed := 0.0
 var _started_at := 0
-var _first_view_logged := false
+var _first_visible_ms := -1
 var _prefetch_logged := false
 var _last_focus := Vector2.INF
 var _render_samples: RenderSamples
@@ -44,6 +44,9 @@ func _ready() -> void:
 		_render_samples = RenderSamples.new()
 		_measured_viewport = get_viewport().get_viewport_rid()
 		RenderingServer.viewport_set_measure_render_time(_measured_viewport, true)
+		var streamer := _streamer()
+		if streamer != null:
+			streamer.measure = true
 	_fit_overworld()
 	_apply_camera_options()
 	_apply_time_of_day()
@@ -175,8 +178,8 @@ func _predict_view(view: Rect2, step: Vector2, delta: float) -> Rect2:
 
 func _log_first_view(streamer: WorldStreamer) -> void:
 	var seconds := (Time.get_ticks_msec() - _started_at) / 1000.0
-	if not _first_view_logged and streamer.pending_visible() == 0:
-		_first_view_logged = true
+	if _first_visible_ms < 0 and streamer.pending_visible() == 0:
+		_first_visible_ms = Time.get_ticks_msec() - _started_at
 		Log.info("first full view in %.2f s" % seconds, "Streaming")
 	if not _prefetch_logged and streamer.pending_in_view() == 0:
 		_prefetch_logged = true
@@ -252,11 +255,14 @@ func _track_fps(delta: float, duration: float) -> void:
 			RenderingServer.viewport_get_measured_render_time_gpu(_measured_viewport)
 		)
 	if _elapsed >= FPS_WARMUP_SECONDS + duration:
-		Log.info(_report_line(), "Perf")
+		var summary := _sampler.summary()
+		Log.info(_report_line(summary), "Perf")
+		if _render_samples != null:
+			Log.info(JSON.stringify(_detail_report(summary)), "PerfJSON")
 		get_tree().quit()
 
 
-func _report_line() -> String:
+func _report_line(summary: Dictionary) -> String:
 	var video := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / BYTES_PER_MEGABYTE
 	var static_memory := Performance.get_monitor(Performance.MEMORY_STATIC) / BYTES_PER_MEGABYTE
 	var simulation := _director.last_step_ms() if _director != null else 0.0
@@ -265,10 +271,65 @@ func _report_line() -> String:
 		"%s | %s | vram %d MB | static %d MB | sim %.2f ms | views %.2f ms"
 		% [
 			spot_name(_options),
-			PerfSampler.format(_sampler.summary()),
+			PerfSampler.format(summary),
 			video,
 			static_memory,
 			simulation,
 			views
 		]
 	)
+
+
+func _detail_report(summary: Dictionary) -> Dictionary:
+	var report := _render_samples.summary()
+	report.merge(summary)
+	report.merge(_run_metadata())
+	report.draws = summary.avg_draw_calls
+	report.primitives = summary.avg_primitives
+	report.vram = int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED))
+	report.first_visible_ms = _first_visible_ms if _first_visible_ms >= 0 else null
+	var streamer := _streamer()
+	if streamer != null:
+		var regions := RegionMetrics.summarize(streamer.take_metrics())
+		regions.merge(streamer.region_counts())
+		report.region_stats = regions
+	else:
+		report.region_stats = null
+	return report
+
+
+func _run_metadata() -> Dictionary:
+	var size := get_viewport().get_texture().get_size()
+	return {
+		"schema": 1,
+		"session_id": _options.get("session-id", str(OS.get_process_id())),
+		"revision": _options.get("revision", null),
+		"spot": spot_name(_options),
+		"seed": _generator.params.world_seed,
+		"backend": VoxelMesher.backend_id(),
+		"resolution": [size.x, size.y],
+		"map_size": _generator.params.world_size(),
+		"route": _options.get("route", "static"),
+		"weather": _weather.weather_name if _weather != null else null,
+		"agents": _agent_metrics(),
+		"variant": _options.get("variant", "default"),
+		"target": [_camera.target.x, _camera.target.z],
+		"distance": _camera.distance,
+		"pitch": _camera.pitch_deg,
+		"yaw": _camera.yaw_deg,
+		"vram_unit": "bytes",
+	}
+
+
+func _agent_metrics() -> Dictionary:
+	if _director == null:
+		return {}
+	return {
+		"sheep": _director.sheep_count,
+		"villagers": _director.npc_count,
+		"smoothed_tick_ms":
+		{
+			"simulation": _director.last_step_ms(),
+			"views": _director.last_view_sync_ms(),
+		},
+	}

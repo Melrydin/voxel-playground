@@ -11,13 +11,16 @@ static func build(
 	palette: VoxelPalette,
 	footprints: Dictionary[StringName, int],
 	bounds: Dictionary[StringName, Rect2i],
-	region: Vector2i
+	region: Vector2i,
+	measure: bool = false
 ) -> RegionResult:
 	var size := params.terrain_region_chunks * VoxelGrid.CHUNK_SIZE
 	var area := Rect2i(region * size, Vector2i(size, size))
 	var blueprint := params.create_blueprint()
 	var grid := VoxelGrid.new()
+	var started := Time.get_ticks_usec() if measure else 0
 	blueprint.build_terrain_region(grid, palette, area.grow(1))
+	var built := Time.get_ticks_usec() if measure else 0
 	var key := Vector3i(region.x, 0, region.y)
 	var own := own_chunks(grid, key, params.terrain_region_chunks)
 	var result := RegionResult.new()
@@ -25,11 +28,20 @@ static func build(
 	result.terrain = WorldGenerator.mesh_region(
 		grid, palette, key, own, params.terrain_region_chunks, params.voxel_size
 	)
+	if measure:
+		_record_metrics(result, started, built)
 	for chunk in own:
 		result.voxel_count += grid.chunk_voxel_count(chunk)
 	if not footprints.is_empty():
 		result.placements = blueprint.place_assets_in(footprints, bounds, area)
 	return result
+
+
+static func _record_metrics(result: RegionResult, started: int, built: int) -> void:
+	var meshed := Time.get_ticks_usec()
+	result.metrics = RegionMetrics.describe(result.terrain)
+	result.metrics.columns_ms = (built - started) / 1000.0
+	result.metrics.meshing_ms = (meshed - built) / 1000.0
 
 
 ## The grid's chunks that belong to the region, without the borrowed border columns.

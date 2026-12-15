@@ -17,6 +17,9 @@ var view_radius := 60.0
 var visible_area := Rect2()
 var prefetch_area := Rect2()
 var tiles: AssetTiles
+var measure := false
+var _metrics: Array[Dictionary] = []
+var _discarded := 0
 var _params: WorldParams
 var _materials: Dictionary = {}
 var _seasonal: SeasonalAssets
@@ -36,11 +39,14 @@ class RegionJob:
 	var params: WorldParams
 	var footprints: Dictionary[StringName, int]
 	var bounds: Dictionary[StringName, Rect2i]
+	var measure := false
 	var task_id := -1
 	var result: RegionResult
 
 	func run() -> void:
-		result = RegionBuild.build(params, DefaultPalette.build(), footprints, bounds, region)
+		result = RegionBuild.build(
+			params, DefaultPalette.build(), footprints, bounds, region, measure
+		)
 
 
 ## materials maps surface names ("opaque", "emissive", "water") to their materials.
@@ -80,6 +86,21 @@ func _exit_tree() -> void:
 	for job in _jobs.values():
 		WorkerThreadPool.wait_for_task_completion(job.task_id)
 	_jobs.clear()
+
+
+func take_metrics() -> Array[Dictionary]:
+	var records := _metrics
+	_metrics = []
+	return records
+
+
+func region_counts() -> Dictionary:
+	return {
+		"loaded": _loaded.size(),
+		"visible_requested": _regions.covering(visible_area).size() if _regions != null else 0,
+		"pending": pending_in_view(),
+		"discarded": _discarded,
+	}
 
 
 func loaded_regions() -> Array[Vector2i]:
@@ -154,6 +175,8 @@ func _collect_finished(wanted: Array[Vector2i]) -> void:
 		_jobs.erase(region)
 		if wanted.has(region):
 			_finished[region] = job.result
+		elif measure:
+			_discarded += 1
 
 
 func _submit(wanted: Array[Vector2i]) -> void:
@@ -164,6 +187,7 @@ func _submit(wanted: Array[Vector2i]) -> void:
 			continue
 		var job := RegionJob.new()
 		job.region = region
+		job.measure = measure
 		job.params = _params.duplicate()
 		job.footprints = _footprints.duplicate()
 		job.bounds = _bounds.duplicate()
@@ -175,6 +199,8 @@ func _spawn_some(wanted: Array[Vector2i]) -> void:
 	for region in _finished.keys():
 		if not wanted.has(region):
 			_finished.erase(region)
+			if measure:
+				_discarded += 1
 	var spawned := 0
 	for region in wanted:
 		if spawned >= spawns_per_frame:
@@ -187,23 +213,41 @@ func _spawn_some(wanted: Array[Vector2i]) -> void:
 
 
 func _spawn(result: RegionResult) -> void:
+	var start := Time.get_ticks_usec() if measure else 0
 	var node := Node3D.new()
 	node.name = "region_%d_%d" % [result.region.x, result.region.y]
+	_add_terrain(node, result)
+	_add_assets(node, result)
+	add_child(node)
+	_loaded[result.region] = node
+	if measure:
+		result.metrics.spawn_ms = (Time.get_ticks_usec() - start) / 1000.0
+		_metrics.append(result.metrics)
+	region_shown.emit(result.region)
+
+
+func _add_terrain(node: Node3D, result: RegionResult) -> void:
+	var mesh_start := Time.get_ticks_usec() if measure else 0
 	var terrain := _terrain_instance(result)
+	if measure:
+		result.metrics.mesh_ms = (Time.get_ticks_usec() - mesh_start) / 1000.0
 	node.add_child(terrain)
 	if _params.terrain_shadow_distance > 0.0 and terrain.mesh != null:
 		node.add_child(_terrain_shadow(terrain))
+
+
+func _add_assets(node: Node3D, result: RegionResult) -> void:
 	var layers: Array[Node3D] = []
 	for layer_name in ["Near", "Shadows", "Far"]:
 		var layer := Node3D.new()
 		layer.name = layer_name
 		node.add_child(layer)
 		layers.append(layer)
+	var asset_start := Time.get_ticks_usec() if measure else 0
 	tiles.spawn(layers[0], layers[1], layers[2], result.placements)
+	if measure:
+		result.metrics.assets_ms = (Time.get_ticks_usec() - asset_start) / 1000.0
 	_seasonal.apply(layers[0], layers[1], layers[2])
-	add_child(node)
-	_loaded[result.region] = node
-	region_shown.emit(result.region)
 
 
 func _terrain_instance(result: RegionResult) -> MeshInstance3D:

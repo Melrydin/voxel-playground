@@ -94,3 +94,30 @@ func test_ground_height_on_trail_and_meadow() -> void:
 	var on_trail := roundi(blueprint.layout.path_center(z))
 	assert_eq(blueprint.ground_height(on_trail, z), params.ground_y - OverworldTerrain.TRAIL_DEPTH)
 	assert_eq(blueprint.ground_height(on_trail + 60, z), params.ground_y)
+
+
+func test_empty_region_has_no_payload() -> void:
+	var report := RegionMetrics.describe({})
+	assert_eq(report.quad_count, 0)
+	assert_eq(report.array_bytes, 0)
+
+
+func test_cube_has_six_directions_and_counts_index_bytes() -> void:
+	var grid := VoxelGrid.new()
+	var palette := DefaultPalette.build()
+	grid.set_voxel(Vector3i.ONE, palette.id_of(&"brick"))
+	var part := VoxelMesher.build_chunk_arrays(grid, palette, Vector3i.ZERO, 0.05)
+	var report := RegionMetrics.describe(part)
+	assert_eq(report.directions, PackedInt32Array([1, 1, 1, 1, 1, 1]))
+	assert_eq(report.surfaces.opaque, 6)
+	assert_eq(report.surfaces.water, 0)
+	assert_eq(report.array_bytes, 24 * (12 + 12 + 16 + 8) + 36 * 4)
+
+
+func test_region_measurement_is_opt_in() -> void:
+	assert_true(_build(Vector2i.ZERO).metrics.is_empty())
+	var measured := RegionBuild.build(params, DefaultPalette.build(), {}, {}, Vector2i.ZERO, true)
+	assert_gt(measured.metrics.quad_count, 0)
+	assert_gt(measured.metrics.surfaces.water, 0)
+	assert_gte(measured.metrics.columns_ms, 0.0)
+	assert_gte(measured.metrics.meshing_ms, 0.0)

@@ -8,3 +8,4 @@ var region: Vector2i
 var terrain: Dictionary = {}
 var placements: Array[AssetPlacement] = []
 var voxel_count := 0
+var metrics: Dictionary = {}

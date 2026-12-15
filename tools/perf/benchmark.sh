@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Runs the overworld at fixed camera spots and prints one perf line per spot.
+# Add --perf-detail for one additional [PerfJSON] record per spot.
 # Usage: tools/perf/benchmark.sh [seconds] [extra Godot user args...]
 # Only compare numbers from one sitting; the first (warm-up) run is thrown away.
 set -uo pipefail
@@ -16,23 +17,44 @@ SPOTS=(
     "storm|--target=50,50 --weather=storm"
 )
 
+detail=0
+metadata=()
+for argument in "$@"; do
+    if [[ "$argument" == --perf-detail || "$argument" == --perf-detail=* ]]; then
+        detail=1
+        revision=$(git describe --always --dirty 2>/dev/null || echo unknown)
+        metadata=("--session-id=$(date +%s)-$$" "--revision=$revision")
+    fi
+done
+
 run_spot() {
-    local name="$1" options="$2"
+    local name="$1" options="$2" output
     shift 2
-    # shellcheck disable=SC2086
-    "$GODOT" --path "$PWD" -- --fps-report="$SECONDS_PER_SPOT" --spot="$name" $options "$@" 2>&1 \
-        | grep -o '\[Perf\].*'
+    local -a camera
+    read -r -a camera <<< "$options"
+    if ! output=$("$GODOT" --path "$PWD" -- --fps-report="$SECONDS_PER_SPOT" --spot="$name" \
+        "${camera[@]}" "${metadata[@]}" "$@" 2>&1); then
+        echo "$name: Godot failed" >&2
+        echo "$output" >&2
+        return 1
+    fi
+    if [[ $(grep -cF '[Perf] ' <<< "$output") != 1 ]]; then
+        echo "$name: expected one [Perf] line" >&2
+        return 1
+    fi
+    sed -n 's/^.*\[Perf\] //p' <<< "$output"
+    if ((detail)); then
+        if [[ $(grep -cF '[PerfJSON] {' <<< "$output") != 1 ]]; then
+            echo "$name: expected one [PerfJSON] report" >&2
+            return 1
+        fi
+        grep -o '\[PerfJSON\] .*' <<< "$output"
+    fi
 }
 
-run_spot warmup "--target=50,50" "$@" > /dev/null
+run_spot warmup "--target=50,50" "$@" > /dev/null || exit 1
 failed=0
 for entry in "${SPOTS[@]}"; do
-    line=$(run_spot "${entry%%|*}" "${entry#*|}" "$@")
-    if [[ -z "$line" ]]; then
-        echo "${entry%%|*}: no perf line (script error?)" >&2
-        failed=1
-    else
-        echo "${line#\[Perf\] }"
-    fi
+    run_spot "${entry%%|*}" "${entry#*|}" "$@" || failed=1
 done
 exit "$failed"
