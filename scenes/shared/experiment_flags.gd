@@ -7,6 +7,7 @@ const SEAM_JOIN := &"join"
 const SEAM_LOWER := &"lower"
 const MAX_TERRAIN_SHADOW := 10000.0
 const VEGETATION_SHADOWS := &"shadows"
+const PARTICLES_LOW := &"low"
 
 ## `--seam=join` joins terrain rings exactly (the default); `lower` adds a dry cover that hangs one
 ## fine cell below the border. It only matters while `--terrain-rings` is above zero.
@@ -17,6 +18,8 @@ var vegetation: StringName = &""
 ## `--terrain-shadow=<metres>` overrides WorldParams.terrain_shadow_distance for measurements;
 ## negative keeps it. Only a plain decimal up to MAX_TERRAIN_SHADOW counts.
 var terrain_shadow := -1.0
+## `--particles=low` halves the rain and snow capacity (see WeatherController.particle_capacity).
+var low_particles := false
 
 
 static func parse(options: Dictionary) -> ExperimentFlags:
@@ -35,6 +38,12 @@ static func parse(options: Dictionary) -> ExperimentFlags:
 			Log.warn("ignoring --vegetation=%s (shadows)" % group, "ExperimentFlags")
 	if options.has("terrain-shadow"):
 		_parse_terrain_shadow(flags, String(options["terrain-shadow"]))
+	if options.has("particles"):
+		var mode := StringName(String(options["particles"]))
+		if mode == PARTICLES_LOW:
+			flags.low_particles = true
+		else:
+			Log.warn("ignoring --particles=%s (low)" % mode, "ExperimentFlags")
 	return flags
 
 

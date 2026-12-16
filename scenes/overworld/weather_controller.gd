@@ -13,6 +13,8 @@ const TRANSITION_SECONDS := 6.0
 const FLASH_INTERVAL := 14.0
 const HEIGHT_FIELD_SNAP := 2.0
 const HEIGHT_FIELD_Y := 13.0
+const DEFAULT_CAPACITY := Vector2i(6000, 4000)
+const LOW_CAPACITY := Vector2i(3000, 2000)
 
 @export var auto_change_seconds: float = 0.0
 @export var world_seed: int = 1
@@ -37,6 +39,22 @@ var _refresh_pending := false
 func _ready() -> void:
 	set_weather_seed(world_seed)
 	_apply_weather()
+
+
+## Fixed drop and flake capacity (x rain, y snow). Transitions never touch it, they use amount_ratio.
+static func particle_capacity(low: bool) -> Vector2i:
+	return LOW_CAPACITY if low else DEFAULT_CAPACITY
+
+
+## Sets the capacity once, before the first emission; changing `amount` while emitting restarts the
+## emitter, so a call during precipitation is refused.
+func apply_particle_capacity(low: bool) -> void:
+	if _rain.emitting or _snow.emitting:
+		Log.warn("particle capacity stays fixed while precipitation emits", "Weather")
+		return
+	var capacity := particle_capacity(low)
+	_rain.amount = capacity.x
+	_snow.amount = capacity.y
 
 
 func set_weather_seed(value: int) -> void:
