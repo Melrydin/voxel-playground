@@ -334,3 +334,53 @@ func test_face_cull_count_mode_reports_dropped_rectangles() -> void:
 	assert_gt(stats.culled, 0, "a camera far to +x drops the -x faces")
 	assert_lt(stats.culled, stats.rects)
 	assert_eq(String(stats.mode), "count")
+
+
+## One expensive region must not starve the queue: the first spawn of a frame is always allowed.
+func test_perf_20_1() -> void:
+	assert_true(SpawnBudget.allows(0, 1800, 1000, 2))
+
+
+func test_perf_20_2() -> void:
+	assert_false(SpawnBudget.allows(1, 1000, 1000, 2))
+
+
+func test_perf_20_3() -> void:
+	assert_false(SpawnBudget.allows(2, 0, 0, 2))
+
+
+## A limit of 0 is the old behaviour: only the per-frame cap counts.
+func test_budget_zero_keeps_the_per_frame_cap() -> void:
+	assert_true(SpawnBudget.allows(1, 999999, 0, 2))
+	assert_false(SpawnBudget.allows(0, 0, 0, 0), "a cap of 0 spawns nothing")
+
+
+## With a tiny budget every frame still spawns one region, so regions arrive one by one and none
+## is lost: this is what keeps the spike of a frame at one region's cost.
+func test_tiny_budget_spawns_one_region_per_frame_and_loses_none() -> void:
+	var streamer := _streamer(4)
+	streamer.spawn_budget_us = 1
+	streamer.focus = Vector2(6.4, 6.4)
+	add_child_autofree(streamer)
+	var most := 0
+	for frame in MAX_FRAMES:
+		await get_tree().process_frame
+		most = maxi(most, streamer.last_spawned)
+		if streamer.pending_in_view() == 0 and not streamer.busy():
+			break
+	assert_eq(most, 1, "never more than one region in a frame")
+	assert_eq(streamer.pending_in_view(), 0, "everything in view arrived")
+	assert_false(streamer.busy())
+
+
+## Jumping the focus must still end with the new view complete and no finished result left behind.
+func test_budgeted_streamer_settles_after_a_jump() -> void:
+	var streamer := _streamer(2)
+	streamer.spawn_budget_us = 1000
+	streamer.focus = Vector2(6.4, 6.4)
+	add_child_autofree(streamer)
+	await _settle(streamer)
+	streamer.focus = Vector2(20.0, 20.0)
+	await _settle(streamer)
+	assert_eq(streamer.pending_visible(), 0)
+	assert_false(streamer.busy(), "no finished region waits in the queue")

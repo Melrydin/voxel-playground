@@ -26,6 +26,7 @@ var _render_samples: RenderSamples
 var _measured_viewport := RID()
 var _sampler := PerfSampler.new()
 var _route_started := false
+var _frame_trace := PackedStringArray()
 
 @onready var _camera: OrbitCamera = $Camera
 @onready var _label: Label = $Hud/FpsLabel
@@ -50,6 +51,7 @@ func _ready() -> void:
 		if streamer != null:
 			streamer.measure = true
 	_apply_face_cull()
+	_apply_spawn_budget()
 	_fit_overworld()
 	_apply_camera_options()
 	_apply_route()
@@ -175,6 +177,18 @@ func _apply_face_cull() -> void:
 	streamer.face_cull = mode
 
 
+## --spawn-us=<n> limits the time a frame spends spawning streamed regions; 0 keeps the cap alone.
+func _apply_spawn_budget() -> void:
+	var streamer := _streamer()
+	if not _options.has("spawn-us") or streamer == null:
+		return
+	var value := String(_options["spawn-us"])
+	if not value.is_valid_int() or int(value) < 0:
+		Log.warn("ignoring --spawn-us=%s (a number of microseconds)" % value, "WorldView")
+		return
+	streamer.spawn_budget_us = int(value)
+
+
 func _fit_overworld() -> void:
 	var params := _generator.params as OverworldParams
 	var camera := _camera as OverworldCamera
@@ -277,6 +291,7 @@ func _track_fps(delta: float, duration: float) -> void:
 	if _elapsed < FPS_WARMUP_SECONDS:
 		return
 	_drive_route(_elapsed - FPS_WARMUP_SECONDS)
+	_trace_frame(delta)
 	_sampler.add_frame(
 		delta,
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
@@ -289,6 +304,7 @@ func _track_fps(delta: float, duration: float) -> void:
 			RenderingServer.viewport_get_measured_render_time_gpu(_measured_viewport)
 		)
 	if _elapsed >= FPS_WARMUP_SECONDS + duration:
+		_save_frame_trace()
 		var summary := _sampler.summary()
 		Log.info(_report_line(summary), "Perf")
 		if _render_samples != null:
@@ -327,6 +343,41 @@ func _pose_on_route(seconds: float) -> void:
 	_camera.yaw_deg = BenchmarkRoute.yaw_at(seconds)
 	_camera.pitch_deg = BenchmarkRoute.pitch_at(seconds)
 	_camera.set_distance(BenchmarkRoute.distance_at(seconds))
+
+
+## --frame-trace=<path> writes one CSV row per measured frame: its length, the regions spawned and
+## the microseconds spent spawning in it (this node runs before the streamer, so these are the
+## values of the frame `delta` measured), and the regions still missing in view and around it.
+func _trace_frame(delta: float) -> void:
+	var streamer := _streamer()
+	if not _options.has("frame-trace") or streamer == null:
+		return
+	_frame_trace.append(
+		(
+			"%.3f,%d,%d,%d,%d"
+			% [
+				delta * 1000.0,
+				streamer.last_spawned,
+				streamer.last_spawn_us,
+				streamer.pending_visible(),
+				streamer.pending_in_view()
+			]
+		)
+	)
+
+
+func _save_frame_trace() -> void:
+	if not _options.has("frame-trace"):
+		return
+	var file := FileAccess.open(String(_options["frame-trace"]), FileAccess.WRITE)
+	if file == null:
+		Log.warn(
+			"cannot write the frame trace: %s" % error_string(FileAccess.get_open_error()), "Perf"
+		)
+		return
+	file.store_line("frame_ms,spawned,spawn_us,missing_visible,pending")
+	for row in _frame_trace:
+		file.store_line(row)
 
 
 func _report_line(summary: Dictionary) -> String:

@@ -18,6 +18,12 @@ var visible_area := Rect2()
 var prefetch_area := Rect2()
 var tiles: AssetTiles
 var measure := false
+## Microseconds of spawning after which a frame spawns no further region; 0 uses only spawns_per_frame.
+## 500 caps the worst 1 km frames without slowing loading (docs/superpowers/results perf-20).
+var spawn_budget_us := 500
+## What the last _process spawned: region count and microseconds, for per-frame traces.
+var last_spawned := 0
+var last_spawn_us := 0
 ## Trial (--face-cull): "count" reports what skipping back-facing terrain directions would save.
 var face_cull: StringName = &""
 var _metrics: Array[Dictionary] = []
@@ -224,15 +230,18 @@ func _spawn_some(wanted: Array[Vector2i]) -> void:
 			_finished.erase(region)
 			if measure:
 				_discarded += 1
-	var spawned := 0
+	var started := Time.get_ticks_usec()
+	last_spawned = 0
 	for region in wanted:
-		if spawned >= spawns_per_frame:
-			return
+		var elapsed := Time.get_ticks_usec() - started
+		if not SpawnBudget.allows(last_spawned, elapsed, spawn_budget_us, spawns_per_frame):
+			break
 		if _finished.has(region):
 			var result := _finished[region]
 			_finished.erase(region)
 			_spawn(result)
-			spawned += 1
+			last_spawned += 1
+	last_spawn_us = Time.get_ticks_usec() - started
 
 
 func _spawn(result: RegionResult) -> void:
