@@ -7,12 +7,13 @@ const SEAM_JOIN := &"join"
 const SEAM_LOWER := &"lower"
 const MAX_TERRAIN_SHADOW := 10000.0
 const VEGETATION_SHADOWS := &"shadows"
+const VEGETATION_FOREST := &"forest"
 
 ## `--seam=join` joins terrain rings exactly (the default); `lower` adds a dry cover that hangs one
 ## fine cell below the border. It only matters while `--terrain-rings` is above zero.
 var seam_mode: StringName = SEAM_JOIN
 ## `--vegetation=shadows` shortens the shadow range of bushes and large trees. Empty keeps the
-## reference layout. (A `tiles` variant lost its paired measurements and is gone.)
+## reference layout. `forest` is a separate trial with the reference shadow settings.
 var vegetation: StringName = &""
 ## `--terrain-shadow=<metres>` overrides WorldParams.terrain_shadow_distance for measurements;
 ## negative keeps it. Only a plain decimal up to MAX_TERRAIN_SHADOW counts.
@@ -29,10 +30,10 @@ static func parse(options: Dictionary) -> ExperimentFlags:
 			Log.warn("ignoring --seam=%s (join or lower)" % value, "ExperimentFlags")
 	if options.has("vegetation"):
 		var group := StringName(String(options["vegetation"]))
-		if group == VEGETATION_SHADOWS:
+		if group == VEGETATION_SHADOWS or group == VEGETATION_FOREST:
 			flags.vegetation = group
 		else:
-			Log.warn("ignoring --vegetation=%s (shadows)" % group, "ExperimentFlags")
+			Log.warn("ignoring --vegetation=%s (shadows or forest)" % group, "ExperimentFlags")
 	if options.has("terrain-shadow"):
 		_parse_terrain_shadow(flags, String(options["terrain-shadow"]))
 	return flags

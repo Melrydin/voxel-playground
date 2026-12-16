@@ -17,6 +17,7 @@ var lod_distance := 70.0
 var tile_size := 240
 ## Experiment `--vegetation=shadows`: per-group shadow ranges, see VegetationLayers.
 var group_shadows := false
+var keep_forest_transforms := false
 ## Metres a 5 m crown sways at most with `wind_strength` 1; only the experiment reads it.
 var wind_sway := 0.0
 
@@ -81,11 +82,18 @@ func _add_lod(
 	far.cast_shadow = SHADOW_ON
 	near.visibility_range_end = lod_distance
 	shadow.visibility_range_end = lod_distance
-	far.visibility_range_begin = lod_distance
+	_configure_far(far, placed)
 	if group_shadows:
 		VegetationLayers.apply(self, near, shadow, far, placed)
 	shadow_layer.add_child(shadow)
 	far_layer.add_child(far)
+
+
+func _configure_far(far: MultiMeshInstance3D, placed: Array) -> void:
+	far.visibility_range_begin = lod_distance
+	var asset: StringName = far.get_meta(SeasonalAssets.ASSET_META)
+	if keep_forest_transforms and VegetationPolicy.group_of(asset) == VegetationPolicy.LARGE_TREE:
+		far.set_meta(ForestProxy.TRANSFORMS_META, placed)
 
 
 static func multimesh_instance(

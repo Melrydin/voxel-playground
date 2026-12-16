@@ -41,6 +41,7 @@ var last_stats: Dictionary = {}
 var last_plan: WorldPlan
 ## Experiment switch handed over by the view (`--vegetation=shadows`).
 var vegetation_shadows := false
+var vegetation_forest := false
 var _materials: WorldMaterials
 var _seasonal := SeasonalAssets.new()
 
@@ -380,6 +381,8 @@ func _start_streaming(plan: WorldPlan, start: int) -> void:
 		plan.footprints,
 		plan.bounds
 	)
+	if vegetation_forest:
+		streamer.forest = ForestStream.create(streamer.tiles, params.world_size())
 	add_child(streamer)
 	last_stats = {"streaming": true, "placements": plan.placements.size()}
 	last_stats.seconds = (Time.get_ticks_msec() - start) / 1000.0

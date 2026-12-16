@@ -1,12 +1,13 @@
 extends GutTest
 
 
-func test_vegetation_accepts_only_shadows() -> void:
+func test_vegetation_accepts_shadows_or_forest() -> void:
 	assert_eq(ExperimentFlags.parse({"vegetation": "shadows"}).vegetation, &"shadows")
+	assert_eq(ExperimentFlags.parse({"vegetation": "forest"}).vegetation, &"forest")
 
 
 func test_invalid_vegetation_is_ignored() -> void:
-	for value in ["huge", "tiles"]:
+	for value in ["huge", "tiles", "forest,shadows"]:
 		assert_eq(ExperimentFlags.parse({"vegetation": value}).vegetation, &"")
 		assert_push_warning("ignoring --vegetation=%s" % value)
 	assert_eq(ExperimentFlags.parse({}).vegetation, &"")

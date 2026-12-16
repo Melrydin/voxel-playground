@@ -27,6 +27,7 @@ var last_spawn_us := 0
 ## Trial (--face-cull): "count" reports what skipping back-facing terrain directions would save.
 var face_cull: StringName = &""
 var rings: TerrainRingStream
+var forest: ForestStream
 var height_field: GPUParticlesCollisionHeightField3D
 var _metrics: Array[Dictionary] = []
 var _discarded := 0
@@ -231,6 +232,9 @@ func apply_season() -> void:
 	for node in _loaded.values():
 		_seasonal.apply(node.get_node("Near"), node.get_node("Shadows"), node.get_node("Far"))
 
+	if forest != null:
+		forest.apply_season(_seasonal)
+
 
 func _region_voxels() -> int:
 	return _params.terrain_region_chunks * VoxelGrid.CHUNK_SIZE
@@ -239,6 +243,8 @@ func _region_voxels() -> int:
 func _unload_far(priority: Array[Vector2i]) -> void:
 	for region in _regions.to_unload(_loaded.keys(), focus, view_radius):
 		if not priority.has(region):
+			if forest != null:
+				forest.exclude_region(region, _loaded)
 			_loaded[region].queue_free()
 			_loaded.erase(region)
 			_opaque_directions.erase(region)
@@ -314,6 +320,8 @@ func _spawn(result: RegionResult) -> void:
 	_add_assets(node, result)
 	add_child(node)
 	_loaded[result.region] = node
+	if forest != null:
+		forest.include_region(self, result.region, _loaded, _seasonal)
 	if measure and rings == null:
 		result.metrics.spawn_ms = (Time.get_ticks_usec() - start) / 1000.0
 		_opaque_directions[result.region] = result.metrics.directions_by_surface.opaque.duplicate()

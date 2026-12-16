@@ -31,6 +31,11 @@ void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	instance_origin = MODEL_MATRIX[3].xyz;
+	float height_above_root = VERTEX.y;
+#ifdef FOREST_PROXY
+	instance_origin = (MODEL_MATRIX * vec4(CUSTOM0.xyz, 1.0)).xyz;
+	height_above_root = VERTEX.y - CUSTOM0.y;
+#endif
 #ifdef TERRAIN_COLOR8
 	palette_column = round(COLOR.a * 255.0);
 #endif
@@ -38,7 +43,7 @@ void vertex() {
 	if (sway > 0.0) {
 		// Only metres and the instance position go in, so the half-resolution copy and its
 		// shadow sway exactly like the full mesh.
-		float height = max(VERTEX.y, 0.0) / WIND_REFERENCE_HEIGHT;
+		float height = max(height_above_root, 0.0) / WIND_REFERENCE_HEIGHT;
 		float phase = dot(instance_origin.xz, vec2(0.37, 0.23));
 		float gust_time = TIME + weather_wind_offset;
 		float gust = sin(gust_time * 1.3 + phase) * 0.7 + sin(gust_time * 2.9 + phase * 1.7) * 0.3;
