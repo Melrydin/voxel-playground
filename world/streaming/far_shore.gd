@@ -8,6 +8,8 @@ extends RefCounted
 
 const NEIGHBOURS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
 const OWN_SIDES: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.DOWN]
+## Metres below which a wall end counts as collapsed onto the water top.
+const COLLAPSED := 0.000001
 
 
 static func add_walls(tile: FarRegionBuild.Tile, water: Vector2i, water_y: int) -> void:
@@ -71,7 +73,18 @@ static func _add_wall(
 			edge = PackedVector3Array([vertices[last], vertices[last - 1]])
 		_:
 			edge = PackedVector3Array([vertices[first], vertices[first + 1]])
-	var bottom := (water_y + 1) * tile.voxel_size
+	_add_wall_faces(tile, edge, (water_y + 1) * tile.voxel_size, direction, tile.uvs[id])
+
+
+## The quad between the water top and the land edge. Where the land meets the water top at an end
+## (a trail at river height), that end collapses: one triangle remains, or none at both ends.
+static func _add_wall_faces(
+	tile: FarRegionBuild.Tile,
+	edge: PackedVector3Array,
+	bottom: float,
+	direction: Vector2i,
+	uv: Vector2
+) -> void:
 	var points := PackedVector3Array(
 		[
 			Vector3(edge[0].x, bottom, edge[0].z),
@@ -80,8 +93,18 @@ static func _add_wall(
 			edge[0]
 		]
 	)
-	var color := Color(0.8, 0.8, 0.8)
-	var colors := PackedColorArray([color, color, color, color])
-	tile.ground.add_corners(
-		points, Vector3(direction.x, 0, direction.y), colors, tile.uvs[id], false
-	)
+	var open := [absf(edge[0].y - bottom) > COLLAPSED, absf(edge[1].y - bottom) > COLLAPSED]
+	if not (open[0] or open[1]):
+		return
+	var normal := Vector3(direction.x, 0, direction.y)
+	var surface := tile.ground
+	var first := surface.vertices.size()
+	for corner in 4:
+		surface.vertices.append(points[corner])
+		surface.normals.append(normal)
+		surface.colors.append(Color(0.8, 0.8, 0.8))
+		surface.uvs.append(uv)
+	if open[1]:
+		surface.indices.append_array([first, first + 1, first + 2])
+	if open[0]:
+		surface.indices.append_array([first, first + 2, first + 3])

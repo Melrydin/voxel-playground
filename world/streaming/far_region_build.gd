@@ -31,7 +31,9 @@ class Tile:
 		return mini(z * stride, area.size.y) * voxel_size
 
 
-## `seam` names the sides that meet a coarser tile; without it the tile is built as before.
+## `seam` names the sides that meet a coarser or a finer tile. Without it the tile gets no seam bands,
+## but a heightfield tile (level 2 and up) still walls the shores on its + sides toward neighbours
+## of the same level (`FarShore.add_border_walls`).
 static func build(
 	params: OverworldParams, key: Vector3i, seam: TerrainSeam.Plan = null
 ) -> Dictionary:

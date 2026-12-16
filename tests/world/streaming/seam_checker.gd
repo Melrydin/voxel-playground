@@ -80,8 +80,8 @@ static func length_within(edges: Array, low: float, high: float) -> float:
 ## from any edge of the sources. Every triangle edge whose top-view bounds meet the bounds of the
 ## touching edges is cut at every welded vertex lying on it, so the pieces of overlapping edges line
 ## up. A piece of a touching edge must then occur exactly once per direction. Pieces on the map edge
-## (a probe beside them lies outside `bounds`) may occur at most once per direction, as their mates
-## would lie outside the map. A piece that reaches the rim of `areas` inside the map is reported:
+## (both ends on one of the boundary lines of `bounds`) may occur at most once per direction, as their
+## mates would lie outside the map. A piece that reaches the rim of `areas` inside the map is reported:
 ## the patch of tiles is too small to vouch for it. Downward faces are left out, as in `plane_edges`.
 ## Nothing touching the region is reported as one problem, so the check cannot pass vacuously.
 static func unmatched_segments(
@@ -100,7 +100,7 @@ static func unmatched_segments(
 		var backward: int = counted.counts.get(Vector2i(key.y, key.x), 0)
 		var from: Vector3 = welder.points[key.x]
 		var to: Vector3 = welder.points[key.y]
-		var rim := _rim_of((from + to) * 0.5, areas, bounds)
+		var rim := _rim_of(from, to, areas, bounds)
 		var allowed := 1 if rim == Rim.MAP else 0
 		var exact := forward == 1 and backward == 1
 		if rim == Rim.PATCH or not (exact or (forward <= allowed and backward <= allowed)):
@@ -382,16 +382,27 @@ static func _chain(from: Vector3, to: Vector3, welder: Welder, grid: Dictionary)
 	return chain
 
 
-## Whether a segment's midpoint lies inside the tile union, on the map edge or on the patch rim.
-static func _rim_of(middle: Vector3, areas: Array[Rect2], bounds: Rect2) -> Rim:
-	var rim := Rim.INSIDE
+## Whether a segment lies on the map edge (both ends on one boundary line within TOLERANCE), on
+## the rim of the tile patch inside the map (a probe beside its midpoint is in the map but in no
+## area), or inside the tile union.
+static func _rim_of(from: Vector3, to: Vector3, areas: Array[Rect2], bounds: Rect2) -> Rim:
+	var lines := [bounds.position.x, bounds.end.x, bounds.position.y, bounds.end.y]
+	for index in lines.size():
+		var axis := 0 if index < 2 else 2
+		if (
+			absf(from[axis] - lines[index]) < TOLERANCE
+			and absf(to[axis] - lines[index]) < TOLERANCE
+		):
+			return Rim.MAP
+	var middle := _top((from + to) * 0.5)
 	for probe in [Vector2(-1, -1), Vector2(-1, 1), Vector2(1, -1), Vector2(1, 1)]:
-		var point: Vector2 = _top(middle) + probe * PROBE
-		if not bounds.has_point(point):
-			rim = Rim.MAP if rim == Rim.INSIDE else rim
-		elif not areas.any(func(area: Rect2) -> bool: return area.has_point(point)):
+		var point: Vector2 = middle + probe * PROBE
+		if (
+			bounds.has_point(point)
+			and not areas.any(func(area: Rect2) -> bool: return area.has_point(point))
+		):
 			return Rim.PATCH
-	return rim
+	return Rim.INSIDE
 
 
 ## Gives all points within TOLERANCE of a known point that point's id; ids count up from 0 in the

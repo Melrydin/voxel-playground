@@ -235,6 +235,44 @@ func test_lone_face_at_an_end_column_is_reported() -> void:
 	assert_eq(found.size(), 3, "no edge of the lone face has a mate")
 
 
+# Nur Stücke genau auf dem Kartenrand dürfen allein stehen; ein offenes Dreieck 0,5 mm davor nicht
+func test_an_open_face_just_inside_the_map_edge_is_reported() -> void:
+	var points := [Vector3(0.0005, 0, 0.3), Vector3(0.0005, 1, 0.3), Vector3(0.0005, 0, 0.7)]
+	var bounds := Rect2(0, 0, 1, 1)
+	var areas: Array[Rect2] = [bounds]
+	var inside := SeamChecker.unmatched_segments(
+		[[_mesh(points, [0, 1, 2]), Vector3.ZERO]], areas, bounds, Rect2(0.0005, 0.3, 0, 0.4)
+	)
+	assert_eq(inside.size(), 3)
+	var edge := [Vector3(0, 0, 0.3), Vector3(0, 1, 0.3), Vector3(0, 0, 0.7)]
+	var on_edge := SeamChecker.unmatched_segments(
+		[[_mesh(edge, [0, 1, 2]), Vector3.ZERO]], areas, bounds, Rect2(0, 0.3, 0, 0.4)
+	)
+	assert_eq(on_edge, [], "on the map edge itself a lone face may stand")
+
+
+# Fluss und Pfad auf gleicher Höhe an der gemeinsamen Kante: die Uferwand fällt dort ganz oder
+# halb in sich zusammen und darf keine Dreiecke ohne Fläche hinterlassen
+func test_shore_walls_where_path_and_river_meet_have_no_empty_triangles() -> void:
+	var params := OverworldParams.new()
+	params.map_size = 2048
+	params.river_width = 80
+	params.river_meander = 0
+	params.river_x = 981.0 / params.map_size
+	params.puddle_count = 0
+	params.terrain_color8 = false
+	var tile := FarRegionBuild.build(params, Vector3i(0, 2, 1))
+	var neighbour := FarRegionBuild.build(params, Vector3i(1, 2, 1))
+	var plane: float = tile.area.end.x * params.voxel_size
+	assert_eq(_empty_triangles(tile, plane), [], "on the shared plane")
+	var edges := []
+	for side: Dictionary in [tile, neighbour]:
+		for surface: Array in [side.terrain.opaque, side.terrain.water]:
+			edges.append_array(SeamChecker.plane_edges(surface, side.origin, plane, true).surface)
+	assert_eq(SeamChecker.count_open(edges, 55.01, 55.19), 0, "river and trail tops mate")
+	assert_eq(SeamChecker.count_open(edges, tile.area.position.y * 0.05, tile.area.end.y * 0.05), 0)
+
+
 # Zwei Kacheln derselben Stufe ohne Naht: wo Wasser der einen an Land der anderen grenzt, steht genau
 # eine Uferwand in der gemeinsamen Ebene. [Kachel, Nachbarin, river_x]
 func test_same_level_tiles_close_the_shore_across_their_border() -> void:
@@ -381,3 +419,18 @@ func _has_water_on(tiles: Array, region: Rect2) -> bool:
 			if region.has_point(Vector2(point.x + tile.origin.x, point.z + tile.origin.z)):
 				return true
 	return false
+
+
+## Triangles of the opaque surface that lie in the plane x = `plane` and have no area.
+func _empty_triangles(tile: Dictionary, plane: float) -> Array:
+	var vertices: PackedVector3Array = tile.terrain.opaque[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = tile.terrain.opaque[Mesh.ARRAY_INDEX]
+	var empty := []
+	for first in range(0, indices.size(), 3):
+		var corners: Array[Vector3] = []
+		for corner in 3:
+			corners.append(vertices[indices[first + corner]] + tile.origin)
+		if corners.all(func(point: Vector3) -> bool: return absf(point.x - plane) < 0.00001):
+			if (corners[1] - corners[0]).cross(corners[2] - corners[0]).length_squared() < 1e-14:
+				empty.append(corners)
+	return empty
