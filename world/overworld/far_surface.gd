@@ -23,6 +23,7 @@ static func stride_voxels(level: int) -> int:
 	return 1 << level
 
 
+## Single-column test helper. Reuse a FarSurface and call sample_column in loops.
 ## Voxel y (the upper face is at y + 1) and material ID. ID zero marks points outside the map.
 static func sample(params: OverworldParams, x: int, z: int) -> Vector2i:
 	var sampler := FarSurface.new(params, DefaultPalette.build(), Rect2i(x, z, 1, 1))
