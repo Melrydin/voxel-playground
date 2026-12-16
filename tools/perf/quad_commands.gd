@@ -4,6 +4,7 @@ extends RefCounted
 
 const INDICES_PER_QUAD := 6
 const COMMAND_SIZE := 20
+const RECORD_SIZE := 8
 ## vec4(origin, scale) followed by uvec4(base index, direction, flags, 0).
 const ENTRY_SIZE := 32
 
@@ -20,8 +21,13 @@ static func indexed(count: int) -> PackedByteArray:
 	return bytes
 
 
-static func base_index(quad_offset: int) -> int:
-	return quad_offset * INDICES_PER_QUAD
+## The packed SSBO holds one 8-byte record per rectangle, so a block's base is its arena offset in records.
+static func record_index(base: int, local_instance: int) -> int:
+	return base + local_instance
+
+
+static func record_byte_offset(arena_offset: int) -> int:
+	return arena_offset * RECORD_SIZE
 
 
 static func entry(

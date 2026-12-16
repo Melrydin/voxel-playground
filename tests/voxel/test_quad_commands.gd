@@ -29,7 +29,7 @@ func test_command_trailing_fields_are_zero() -> void:
 
 
 func test_first_fit_takes_the_lowest_fitting_gap() -> void:
-	var arena := QuadArena.new(12)
+	var arena := QuadArena.new(13)
 	arena.reserve(2)
 	var second := arena.reserve(3)
 	arena.reserve(2)
@@ -79,5 +79,25 @@ func test_entry_byte_layout() -> void:
 	assert_eq(bytes.decode_u32(28), 0)
 
 
-func test_entry_base_index_counts_in_indices() -> void:
-	assert_eq(QuadCommands.base_index(7), 42, "six indices per rectangle")
+func test_record_byte_offset_for_nonzero_arena_offset() -> void:
+	assert_eq(QuadCommands.record_byte_offset(7), 56, "uploading at rectangle 7 starts at byte 56")
+
+
+func test_record_index_follows_local_instance() -> void:
+	assert_eq(QuadCommands.record_index(7, 0), 7)
+	assert_eq(QuadCommands.record_index(7, 1), 8)
+
+
+func test_entry_keeps_arena_offset_as_base_record() -> void:
+	var bytes := QuadCommands.entry(Vector3.ZERO, 1.0, 7, 0, 0)
+	assert_eq(bytes.decode_u32(16), 7)
+
+
+func test_frame_ids_beyond_32_bits_are_not_narrowed() -> void:
+	var arena := QuadArena.new(2)
+	arena.reserve(2)
+	arena.release_after(0, 2_147_483_648)
+	arena.collect(2_147_483_647)
+	assert_eq(arena.reserve(2), -1, "a completion one frame short must not free the block")
+	arena.collect(2_147_483_648)
+	assert_eq(arena.reserve(2), 0)

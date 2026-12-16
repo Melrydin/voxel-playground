@@ -4,8 +4,9 @@ extends RefCounted
 ## A released block stays reserved until the GPU has finished the frame that may still read it.
 
 var _free: Array[Vector2i] = []  # (offset, count), sorted by offset, never adjacent
-var _live: Dictionary = {}  # offset -> count
-var _pending: Array[Vector3i] = []  # (offset, count, frame)
+var _live: Dictionary[int, int] = {}  # offset -> count
+var _pending: Array[Vector2i] = []  # (offset, count)
+var _pending_frames := PackedInt64Array()  # parallel to _pending; Vector2i/3i would narrow to 32 bits
 
 
 func _init(capacity: int) -> void:
@@ -34,19 +35,23 @@ func release_after(offset: int, frame: int) -> void:
 	if not _live.has(offset):
 		Log.warn("release of unknown block at %d" % offset, "QuadArena")
 		return
-	_pending.append(Vector3i(offset, _live[offset], frame))
+	_pending.append(Vector2i(offset, _live[offset]))
+	_pending_frames.append(frame)
 	_live.erase(offset)
 
 
 ## Only frames the GPU has confirmed as finished may be passed here.
 func collect(completed: int) -> void:
-	var remaining: Array[Vector3i] = []
-	for block in _pending:
-		if block.z <= completed:
-			_insert_free(Vector2i(block.x, block.y))
+	var remaining: Array[Vector2i] = []
+	var remaining_frames := PackedInt64Array()
+	for index in _pending.size():
+		if _pending_frames[index] <= completed:
+			_insert_free(_pending[index])
 		else:
-			remaining.append(block)
+			remaining.append(_pending[index])
+			remaining_frames.append(_pending_frames[index])
 	_pending = remaining
+	_pending_frames = remaining_frames
 
 
 func _insert_free(block: Vector2i) -> void:
