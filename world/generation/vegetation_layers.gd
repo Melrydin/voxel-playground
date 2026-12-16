@@ -7,8 +7,8 @@ extends RefCounted
 ## lod_distance is; their Far copy casts nothing. Other groups keep the Far copy's shadow.
 
 ## Godot measures a visibility range to the centre of an instance's bounds and keeps both ends
-## inclusive, so Far starts a hair past the metre where Near ends.
-const HANDOVER_GAP := 0.00002
+## inclusive. AssetTiles lets Far begin exactly where Near ends: at that one distance both draw, and
+## there is never a distance with neither. The shared bounds keep the centre the same for all layers.
 const MAX_WIND_STRENGTH := 2.0
 const WIND_REFERENCE_HEIGHT := 5.0
 
@@ -26,10 +26,14 @@ static func apply(
 	if reach >= 0.0:
 		shadow.visibility_range_end = reach
 		far.cast_shadow = AssetTiles.NO_SHADOW
-	far.visibility_range_begin = tiles.lod_distance + HANDOVER_GAP
 	var bounds := tile_bounds(tiles, asset_name, placed)
 	for instance in [near, shadow, far]:
 		instance.custom_aabb = bounds
+
+
+## A tile without a half-resolution copy only has its full instance; it still gets the bounds.
+static func apply_full_only(tiles: AssetTiles, near: MultiMeshInstance3D, placed: Array) -> void:
+	near.custom_aabb = tile_bounds(tiles, near.get_meta(SeasonalAssets.ASSET_META), placed)
 
 
 ## One bounds for every layer of the tile: they share their distance reference, and it covers

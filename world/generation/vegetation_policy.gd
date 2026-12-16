@@ -1,8 +1,9 @@
 @tool
 class_name VegetationPolicy
 extends RefCounted
-## Tile width and shadow range per asset group, used only under `--vegetation=tiles` and
-## `--vegetation=shadows`. Unknown assets belong to no group and keep the regular behaviour.
+## Asset groups and their shadow range, used under `--vegetation=shadows`. The tile width per group
+## stays as a tested policy value; no runtime path regroups tiles any more (that trial lost its
+## measurements). Unknown assets belong to no group and keep the regular behaviour.
 
 const LARGE_TREE := &"large_tree"
 const BUSH := &"bush"

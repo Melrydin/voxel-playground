@@ -69,6 +69,8 @@ func _add_lod(
 ) -> void:
 	if lod_mesh == null:
 		near.cast_shadow = SHADOW_ON
+		if group_shadows:
+			VegetationLayers.apply_full_only(self, near, placed)
 		return
 	var shadow := multimesh_instance(lod_mesh, placed, near.name)
 	var far := multimesh_instance(lod_mesh, placed, near.name)

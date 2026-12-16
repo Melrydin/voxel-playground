@@ -90,27 +90,34 @@ func _visible_at(instance: MultiMeshInstance3D, metres: float) -> bool:
 	return begins and ends
 
 
-## What the experiment promises per tile: the shadow-copy owns the shadow of bushes (30 m) and
-## large trees (60 m) and nothing casts beyond; other copies keep one caster at every distance; the
+## Casters and drawn layers expected at a distance (both range ends inclusive, so at exactly a
+## shared boundary two layers may overlap, but never zero): the shadow copy owns bushes (30 m) and
+## large trees (60 m) and nothing casts beyond; other assets keep a caster at every distance; the
 ## cabin keeps its own full shadow.
-func _expected_casters(asset_name: StringName, metres: float) -> int:
+func _expected_casters(asset_name: StringName, metres: float, lod: float) -> int:
 	if WorldGenerator.OWN_SHADOW_ASSETS.has(asset_name):
 		return 1
 	var reach := VegetationPolicy.shadow_distance(VegetationPolicy.group_of(asset_name), -1.0)
-	return 1 if reach < 0.0 or metres <= reach else 0
+	if reach >= 0.0:
+		return 1 if metres <= reach else 0
+	return 2 if metres == lod else 1
 
 
-func test_shadows_have_exactly_the_expected_casters_per_tile() -> void:
-	var params := _small()
-	var generator := _generator(params, false)
-	generator.vegetation_shadows = true
-	add_child_autofree(generator)
+func _distances(lod: float) -> Array[float]:
+	var samples: Array[float] = [5.0, 150.0]
+	for boundary in [30.0, 60.0, lod]:
+		for offset in [-0.1, -0.00001, 0.0, 0.00001, 0.1]:
+			samples.append(boundary + offset)
+	return samples
+
+
+func _assert_tile_coverage(layers: Array[Node3D], lod: float) -> void:
 	var tiles := {}
-	for instance in _layers(generator):
-		var tile_key := "%s" % instance.name
-		tiles.get_or_add(tile_key, []).append(instance)
+	for layer in layers:
+		for child in layer.get_children():
+			tiles.get_or_add(String(child.name), []).append(child)
 	assert_gt(tiles.size(), 3)
-	for metres in [5.0, 29.9, 30.1, 59.9, 60.1, 69.9, 70.0, 70.1, 150.0]:
+	for metres in _distances(lod):
 		for tile_key in tiles:
 			var casters := 0
 			var drawn := 0
@@ -121,8 +128,41 @@ func test_shadows_have_exactly_the_expected_casters_per_tile() -> void:
 				casters += int(instance.cast_shadow != AssetTiles.NO_SHADOW)
 				drawn += int(instance.cast_shadow != AssetTiles.SHADOWS_ONLY)
 			var message := "%s at %s m" % [tile_key, metres]
-			assert_eq(casters, _expected_casters(asset_name, metres), message)
-			assert_eq(drawn, 1, message + " drawn once, no gap and no overlap")
+			assert_eq(casters, _expected_casters(asset_name, metres, lod), message)
+			assert_eq(drawn, 2 if metres == lod and tiles[tile_key].size() > 1 else 1, message)
+
+
+func test_shadows_have_exactly_the_expected_casters_per_tile() -> void:
+	var params := _small()
+	var generator := _generator(params, false)
+	generator.vegetation_shadows = true
+	add_child_autofree(generator)
+	var layers: Array[Node3D] = []
+	for layer in ["Assets", "AssetShadows", "AssetsFar"]:
+		layers.append(generator.get_node(layer))
+	_assert_tile_coverage(layers, params.lod_distance)
+
+
+## The start scene's own assets, workshop and sheep pen (fallback policy) among them.
+func test_shadows_cover_the_overworld_start_scene_assets() -> void:
+	var generator := _generator(_small(), false)
+	add_child_autofree(generator)
+	var world := OverworldParams.new()
+	world.factory_hall_offset = Vector2i(-145, -98)
+	world.sheep_pen_offset = Vector2i(145, 0)
+	var plan := WorldGenerator.plan_world(world, AssetLibrary.ASSET_FOLDER)
+	var tiles := generator.load_asset_tiles(plan, {})
+	tiles.group_shadows = true
+	var layers: Array[Node3D] = [Node3D.new(), Node3D.new(), Node3D.new()]
+	for layer in layers:
+		add_child_autofree(layer)
+	tiles.spawn(layers[0], layers[1], layers[2], plan.placements)
+	var names := {}
+	for child in layers[0].get_children():
+		names[child.get_meta(SeasonalAssets.ASSET_META)] = true
+	for asset_name in [&"workshop", &"sheep_pen", &"cabin"]:
+		assert_true(names.has(asset_name), "%s is placed" % asset_name)
+	_assert_tile_coverage(layers, world.lod_distance)
 
 
 func test_layers_of_a_tile_share_their_distance_reference() -> void:
@@ -141,7 +181,7 @@ func test_layers_of_a_tile_share_their_distance_reference() -> void:
 		var reach := VegetationPolicy.shadow_distance(
 			VegetationPolicy.group_of(far.get_meta(SeasonalAssets.ASSET_META)), -1.0
 		)
-		assert_gt(far.visibility_range_begin, 70.0, "Far starts a hair past Near's end")
+		assert_eq(far.visibility_range_begin, 70.0, "Far begins where Near ends")
 		assert_eq(far.cast_shadow, AssetTiles.NO_SHADOW if reach >= 0.0 else AssetTiles.SHADOW_ON)
 
 
@@ -226,11 +266,7 @@ func test_bounds_hold_every_mesh_swayed_by_the_strongest_wind() -> void:
 			var instance := child as MultiMeshInstance3D
 			var asset_name: StringName = instance.get_meta(SeasonalAssets.ASSET_META)
 			var still := VegetationPolicy.group_of(asset_name) == VegetationPolicy.BUILDING
-			if instance.custom_aabb.size == Vector3.ZERO:
-				assert_true(
-					WorldGenerator.OWN_SHADOW_ASSETS.has(asset_name), "only the cabin has no copy"
-				)
-				continue
+			assert_gt(instance.custom_aabb.size.x, 0.0, "%s has bounds" % instance.name)
 			var names := [asset_name, SeasonalAssets.VARIANTS.get(asset_name, &"")]
 			for name in names:
 				for source in [tiles.full, tiles.half]:
@@ -249,8 +285,8 @@ func test_bounds_hold_every_mesh_swayed_by_the_strongest_wind() -> void:
 	assert_gt(checked, 50)
 
 
-## The season swap walks tiles by their asset meta in every layer, full meshes in Near and
-## half-resolution ones in Shadows and Far.
+## The season swap walks tiles by their asset meta in every layer: the full bare twin goes into
+## Near, the half-resolution bare twin into Shadows and Far, and spring brings the oaks back.
 func test_bare_twins_replace_oaks_in_all_layers_and_back() -> void:
 	var generator := _generator(_small(), false)
 	generator.vegetation_shadows = true
@@ -259,18 +295,46 @@ func test_bare_twins_replace_oaks_in_all_layers_and_back() -> void:
 	for instance in _layers(generator):
 		before[instance.get_instance_id()] = instance.multimesh.mesh
 	generator.set_leafless(true)
+	var full: Dictionary = generator._seasonal._full
+	var half: Dictionary = generator._seasonal._half
 	var swapped := {}
 	for instance in _layers(generator):
 		var asset_name: StringName = instance.get_meta(SeasonalAssets.ASSET_META)
-		var changed: bool = instance.multimesh.mesh != before[instance.get_instance_id()]
-		assert_eq(
-			changed,
-			SeasonalAssets.VARIANTS.has(asset_name),
-			"%s %s" % [instance.get_parent().name, instance.name]
-		)
-		if changed:
-			swapped[instance.get_parent().name] = true
+		var layer := String(instance.get_parent().name)
+		var label := "%s %s" % [layer, instance.name]
+		if not SeasonalAssets.VARIANTS.has(asset_name):
+			assert_eq(instance.multimesh.mesh, before[instance.get_instance_id()], label)
+			continue
+		var source: Dictionary = full if layer == "Assets" else half
+		assert_eq(instance.multimesh.mesh, source[SeasonalAssets.VARIANTS[asset_name]], label)
+		swapped[layer] = true
 	assert_eq(swapped.keys().size(), 3, "oaks changed in Near, AssetShadows and AssetsFar")
 	generator.set_leafless(false)
 	for instance in _layers(generator):
 		assert_eq(instance.multimesh.mesh, before[instance.get_instance_id()])
+
+
+## A tree that comes without a half-resolution copy shows its full mesh alone; it sways all the same.
+func test_full_only_tree_keeps_the_wind_padding() -> void:
+	var box := BoxMesh.new()
+	box.size = Vector3(1.0, 10.0, 1.0)
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, box.get_mesh_arrays())
+	var tiles := AssetTiles.new()
+	tiles.full = {&"moving_tree": mesh}
+	tiles.group_shadows = true
+	tiles.wind_sway = 0.07
+	var layers: Array[Node3D] = [Node3D.new(), Node3D.new(), Node3D.new()]
+	for layer in layers:
+		add_child_autofree(layer)
+	var placements: Array[AssetPlacement] = [
+		AssetPlacement.new(&"moving_tree", Vector3i(100, 0, 100), 1)
+	]
+	tiles.spawn(layers[0], layers[1], layers[2], placements)
+	assert_eq(layers[1].get_child_count() + layers[2].get_child_count(), 0, "no copies")
+	var near := layers[0].get_child(0) as MultiMeshInstance3D
+	var transform: Transform3D = tiles.transforms_by_tile(placements)[&"moving_tree"].values()[0][0]
+	var ratio := mesh.get_aabb().end.y / 5.0
+	var swayed := (transform * mesh.get_aabb()).grow(2.0 * 0.07 * ratio * ratio)
+	assert_true(near.custom_aabb.grow(0.0001).encloses(swayed))
+	assert_eq(near.cast_shadow, AssetTiles.SHADOW_ON)
