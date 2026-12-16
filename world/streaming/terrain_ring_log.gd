@@ -27,20 +27,24 @@ func update(params: WorldParams, focus: Vector2, area: Rect2, zoom: float) -> St
 	_cell = cell
 	_zoom = rounded_zoom
 	_footprint = footprint
-	var tiles := TerrainRings.tiles(focus_voxels, view, map_voxels, params.terrain_rings)
-	var line := (
-		"tiles per level %s, base cells %s (zoom %d m)"
-		% [
-			TerrainRings.tiles_per_level(tiles, params.terrain_rings),
-			TerrainRings.cells_per_level(tiles, params.terrain_rings),
-			rounded_zoom,
-		]
-	)
+	var line := _describe(focus_voxels, view, params, rounded_zoom)
 	if line == _line:
 		return ""
 	_line = line
 	Log.info(line, "TerrainRings")
 	return line
+
+
+func _describe(focus_voxels: Vector2, view: Rect2, params: WorldParams, zoom: int) -> String:
+	var tiles := TerrainRings.tiles(focus_voxels, view, params.world_size(), params.terrain_rings)
+	return (
+		"tiles per level %s, base cells %s (zoom %d m)"
+		% [
+			TerrainRings.tiles_per_level(tiles, params.terrain_rings),
+			TerrainRings.cells_per_level(tiles, params.terrain_rings),
+			zoom,
+		]
+	)
 
 
 ## An empty clipped footprint snaps to an empty rectangle, a key of its own.
