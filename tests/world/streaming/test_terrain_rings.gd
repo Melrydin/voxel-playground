@@ -81,6 +81,14 @@ func test_neighbouring_tiles_differ_by_at_most_one_level() -> void:
 					assert_lte(gap, 1, "cells %s and %s" % [cell, neighbour])
 
 
+func test_far_aligned_tile_has_the_configured_maximum_level() -> void:
+	var tiles := TerrainRings.tiles(Vector2.ZERO, Rect2(0, 0, 20000, 20000), 20000, 5)
+	assert_true(tiles.has(Vector3i(2, 5, 2)), "far corner tile at level 5")
+	assert_false(tiles.has(Vector3i(64, 0, 64)))
+	for tile in tiles:
+		assert_lte(tile.y, 5)
+
+
 func test_summary_counts_tiles_and_base_cells_per_level() -> void:
 	var tiles: Array[Vector3i] = [Vector3i(0, 0, 0), Vector3i(1, 0, 0), Vector3i(1, 1, 0)]
 	assert_eq(TerrainRings.tiles_per_level(tiles, 2), [2, 1, 0])

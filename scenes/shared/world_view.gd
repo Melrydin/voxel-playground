@@ -230,11 +230,10 @@ func _update_streamer(streamer: WorldStreamer, delta: float) -> void:
 		if _director != null:
 			_director.set_view_bounds(streamer.visible_area)
 		streamer.prefetch_area = _predict_view(streamer.visible_area, focus - _last_focus, delta)
-		var prefetch := streamer.prefetch_area
-		var planned := (
-			streamer.visible_area.merge(prefetch) if prefetch.has_area() else streamer.visible_area
-		)
-		_ring_log.update(_generator.params, focus, planned, _camera.distance)
+		if _generator.params.terrain_rings > 0:
+			var prefetch := streamer.prefetch_area
+			var planned := prefetch if prefetch.has_area() else streamer.visible_area
+			_ring_log.update(_generator.params, focus, planned, _camera.distance)
 	_last_focus = focus
 
 
