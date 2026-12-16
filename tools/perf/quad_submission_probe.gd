@@ -87,29 +87,32 @@ func _check_order(
 	var actual := candidate.render_image(mode, view, true)
 	var actual_color := candidate.render_image(mode, view, false)
 	var color_equal := _same_image(reference_color, actual_color)
-	var diagnostics_equal := _check_diagnostics(keys, mode, reference, actual)
+	var diagnostics_equal := _check_diagnostics(keys, mode, reference, actual, candidate)
 	Log.info("order %s: palette colors equal=%s" % [keys, color_equal], CATEGORY)
 	return diagnostics_equal and color_equal
 
 
 func _check_diagnostics(
-	keys: Array[Vector3i], mode: Submission.Mode, reference: Image, actual: Image
+	keys: Array[Vector3i],
+	mode: Submission.Mode,
+	reference: Image,
+	actual: Image,
+	candidate: Submission
 ) -> bool:
 	if reference == null or actual == null:
 		return false
 	var columns := _material_columns(reference)
 	var equal := _same_image(reference, actual)
 	var candidate_columns := _material_columns(actual)
-	var draw_count := 2 if mode == Submission.Mode.MULTI_DRAW else 1
 	(
 		Log
 		. info(
 			(
-				"order %s: %s draw_count=%d reference columns=%s candidate columns=%s diagnostics equal=%s"
+				"order %s: %s draw_calls=%d reference columns=%s candidate columns=%s diagnostics equal=%s"
 				% [
 					keys,
 					Submission.Mode.keys()[mode],
-					draw_count,
+					candidate.get_call_count(mode),
 					columns,
 					candidate_columns,
 					equal

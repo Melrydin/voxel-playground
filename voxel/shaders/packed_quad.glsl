@@ -2,10 +2,11 @@
 packed = "#define PACKED_QUADS";
 expanded = "";
 arena = "#define PACKED_QUADS\n#define QUAD_ARENA";
-multi_draw = "#define PACKED_QUADS\n#define QUAD_ARENA\n#define QUAD_DRAW_ID";
+# Diagnostic only, not a game path: this variant fails Vulkan validation under Godot 4.8 (shaderDrawParameters is off).
+multi_draw = "#define PACKED_QUADS\n#define QUAD_ARENA\n#define QUAD_DRAW_ID\n#extension GL_ARB_shader_draw_parameters : enable";
 
 #[vertex]
-#version 460
+#version 450
 VERSION_DEFINES
 
 #ifdef PACKED_QUADS
@@ -72,7 +73,7 @@ void main() {
 #ifdef QUAD_ARENA
 	uint draw_index = params.draw_args.x;
 #ifdef QUAD_DRAW_ID
-	draw_index += uint(gl_DrawID);
+	draw_index += uint(gl_DrawIDARB);
 #endif
 	DrawEntry draw = draws.entries[draw_index];
 	vec4 origin_size = draw.origin_size;

@@ -1,5 +1,7 @@
 extends GutTest
 
+const Submission = preload("res://tools/perf/quad_submission.gd")
+
 
 func test_perf_23_1() -> void:
 	assert_true(QuadCommands.indexed(0).is_empty())
@@ -68,11 +70,14 @@ func test_reserve_rejects_empty_and_oversized_requests() -> void:
 
 
 func test_unknown_release_is_rejected() -> void:
+	var previous_level := Log.min_level
+	Log.min_level = Log.Level.ERROR  # the two expected warnings would otherwise reach push_warning
 	var arena := QuadArena.new(4)
 	arena.reserve(2)
 	arena.release_after(1, 1)
 	arena.release_after(0, 1)
 	arena.release_after(0, 1)
+	Log.min_level = previous_level
 	arena.collect(1)
 	assert_eq(arena.reserve(4), 0, "only the one valid release freed anything")
 
@@ -112,3 +117,36 @@ func test_frame_ids_beyond_32_bits_are_not_narrowed() -> void:
 	assert_eq(arena.reserve(2), -1, "a completion one frame short must not free the block")
 	arena.collect(2_147_483_648)
 	assert_eq(arena.reserve(2), 0)
+
+
+func _record_with_face(face: int) -> PackedByteArray:
+	var record := PackedByteArray()
+	record.resize(QuadCommands.RECORD_SIZE)
+	record.encode_u32(0, face << 25)
+	record.encode_u32(4, face + 100)
+	return record
+
+
+func test_filter_faces_keeps_only_masked_directions() -> void:
+	var records := _record_with_face(0)
+	records.append_array(_record_with_face(2))
+	records.append_array(_record_with_face(5))
+	var kept := Submission.filter_faces(records, (1 << 2) | (1 << 5))
+	assert_eq(kept.size(), 2 * QuadCommands.RECORD_SIZE)
+	assert_eq(kept.decode_u32(4), 102)
+	assert_eq(kept.decode_u32(QuadCommands.RECORD_SIZE + 4), 105)
+
+
+func test_filter_faces_with_all_faces_returns_input() -> void:
+	var records := _record_with_face(3)
+	assert_eq(Submission.filter_faces(records, Submission.ALL_FACES), records)
+
+
+func test_select_visible_chunks_drops_chunks_outside_the_clip_volume() -> void:
+	var keys: Array[Vector3i] = [
+		Vector3i(0, 0, 0), Vector3i(-1, 0, 0), Vector3i(5, 0, 0), Vector3i(0, 0, 9)
+	]
+	var visible := Submission.select_visible_chunks(
+		keys, Projection.IDENTITY, 1.0 / VoxelGrid.CHUNK_SIZE
+	)
+	assert_eq(visible, [Vector3i(0, 0, 0), Vector3i(-1, 0, 0)] as Array[Vector3i])

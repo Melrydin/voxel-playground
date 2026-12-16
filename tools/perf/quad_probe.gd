@@ -125,7 +125,6 @@ func _run_mode(device: RenderingDevice, mode: String, face_mask: int) -> bool:
 		)
 	var passed := _draw.setup(device, _palette) and _run_comparison()
 	_draw.release()
-	_draw.release()
 	return passed
 
 

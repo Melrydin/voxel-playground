@@ -92,7 +92,7 @@ func _build_batches(
 			return false
 		var origin := Vector3(key * VoxelGrid.CHUNK_SIZE) * _voxel_size
 		for surface in QuadDraw.SURFACES.size():
-			var records := _filter_faces(data[QuadDraw.SURFACES[surface]], face_mask)
+			var records := filter_faces(data[QuadDraw.SURFACES[surface]], face_mask)
 			if not records.is_empty():
 				_append_batch(surface, origin, records)
 	_batches.sort_custom(_comes_before)
@@ -107,7 +107,7 @@ static func _comes_before(left: Batch, right: Batch) -> bool:
 	)
 
 
-static func _filter_faces(records: PackedByteArray, face_mask: int) -> PackedByteArray:
+static func filter_faces(records: PackedByteArray, face_mask: int) -> PackedByteArray:
 	if face_mask == ALL_FACES:
 		return records
 	var visible := PackedByteArray()
@@ -254,6 +254,10 @@ func get_arena_bytes() -> int:
 
 func get_draw_count() -> int:
 	return _batches.size()
+
+
+func get_call_count(mode: Mode) -> int:
+	return _groups.size() if mode == Mode.MULTI_DRAW else _batches.size()
 
 
 func release() -> void:
