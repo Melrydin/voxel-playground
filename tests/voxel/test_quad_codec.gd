@@ -180,3 +180,60 @@ func test_random_round_trips_keep_every_field() -> void:
 			ao,
 			random.randi() % 2 == 0
 		)
+
+
+# Normale Diagonale
+func test_perf_22_1() -> void:
+	assert_eq(QuadGeometry.corner_order(false), PackedInt32Array([0, 1, 2, 0, 2, 3]))
+
+
+# Gedrehte Diagonale
+func test_perf_22_2() -> void:
+	assert_eq(QuadGeometry.corner_order(true), PackedInt32Array([1, 2, 3, 1, 3, 0]))
+
+
+# Positive Zellgrenze
+func test_perf_22_3() -> void:
+	var bytes := QuadCodec.pack(
+		Vector3i(31, 0, 0), Vector2i.ONE, 0, 1, PackedInt32Array([3, 3, 3, 3]), false
+	)
+	for corner in QuadGeometry.corners(bytes):
+		assert_eq(corner.x, 32.0)
+
+
+func test_corners_of_malformed_records_are_empty() -> void:
+	assert_true(QuadGeometry.corners(PackedByteArray([1, 2, 3])).is_empty())
+
+
+func test_corners_match_the_cpu_expansion_for_every_face_and_diagonal() -> void:
+	# A stretched rectangle (uniform AO) and a lone cube (uneven AO) take the two expand paths.
+	# Expansion ignores the flip bit of stretched rectangles (the mesher never sets it there), so
+	# those are only compared unflipped.
+	for face in QuadCodec.FACE_COUNT:
+		_assert_matches_expansion(face, Vector2i(3, 2), [2, 2, 2, 2], false)
+		for flip in [false, true]:
+			_assert_matches_expansion(face, Vector2i.ONE, [3, 1, 2, 0], flip)
+
+
+func _assert_matches_expansion(face: int, size: Vector2i, ao: Array, flip: bool) -> void:
+	var cell := Vector3i(4, 5, 6)
+	var bytes := QuadCodec.pack(cell, size, face, 7, PackedInt32Array(ao), flip)
+	var packed := PackedByteArray()
+	packed.append_array(bytes)
+	var data := {
+		"opaque": packed,
+		"emissive": PackedByteArray(),
+		"water": PackedByteArray(),
+		"variations": {7: 0.5},
+		"requires_classic": false,
+	}
+	var arrays: Array = PackedChunk.expand(data, 1.0).opaque
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var corners := QuadGeometry.corners(bytes)
+	var order := QuadGeometry.corner_order(flip)
+	var label := "face %d size %s flip %s" % [face, size, flip]
+	assert_eq(corners.size(), 4, label)
+	assert_eq(indices.size(), 6, label)
+	for i in 6:
+		assert_eq(vertices[indices[i]], corners[order[i]], "%s index %d" % [label, i])
