@@ -108,12 +108,20 @@ func _run_comparison() -> bool:
 func _check_cube() -> bool:
 	var grid := VoxelGrid.new()
 	grid.set_voxel(Vector3i.ZERO, _palette.id_of(&"meadow_light"))
-	var view := _make_view(Vector3.ONE * VOXEL_SIZE * 0.5, Vector3(0.19, 0.17, 0.16), 0.13)
 	if not _prepare(grid, grid.chunk_keys()):
 		return false
-	var result := _compare_diagnostics("single cube", view)
+	var focus := Vector3.ONE * VOXEL_SIZE * 0.5
+	var offset := Vector3(0.19, 0.17, 0.16)
+	var positive := _compare_diagnostics("single cube (+X +Y +Z)", _make_view(focus, offset, 0.13))
+	var negative := _compare_diagnostics("single cube (-X -Y -Z)", _make_view(focus, -offset, 0.13))
 	return (
-		result != null and result.passed() and result.face_mask == ((1 << 0) | (1 << 2) | (1 << 4))
+		positive != null
+		and negative != null
+		and positive.passed()
+		and negative.passed()
+		and positive.face_mask == 0x15
+		and negative.face_mask == 0x2a
+		and (positive.face_mask | negative.face_mask) == 0x3f
 	)
 
 
@@ -127,8 +135,17 @@ func _check_saddle() -> bool:
 	var view := _make_view(Vector3(4.5, 0.6, 4.5) * VOXEL_SIZE, Vector3(0.35, 0.53, 0.4), 0.37)
 	if not _prepare(grid, grid.chunk_keys()):
 		return false
+	var normal := _draw.count_face_rectangles(0, 2, false)
+	var flipped := _draw.count_face_rectangles(0, 2, true)
+	Log.info("AO saddle top rectangles: normal=%d flipped=%d" % [normal, flipped], CATEGORY)
 	var result := _compare_diagnostics("AO saddle", view)
-	return result != null and result.passed() and result.min_ao < 0.99
+	return (
+		result != null
+		and result.passed()
+		and result.min_ao < 0.99
+		and normal == 16
+		and flipped == 3
+	)
 
 
 func _check_neighbours() -> bool:
@@ -273,28 +290,77 @@ func _log_geometry() -> void:
 
 
 func _measure_region(view: Projection) -> bool:
-	if _sample(false, view) == Vector2.ZERO or _sample(true, view) == Vector2.ZERO:
+	if (
+		_sample(false, view) == Vector2.ZERO
+		or _sample(true, view) == Vector2.ZERO
+		or _measure_clear_ms() <= 0.0
+	):
 		return false
 	Log.info(
-		"discarded one warm-up per path; each GPU sample averages %d passes" % DRAWS_PER_SAMPLE,
+		(
+			"discarded one warm-up per path and clear; each GPU sample averages %d passes"
+			% DRAWS_PER_SAMPLE
+		),
 		CATEGORY
 	)
 	var upload_ratios: Array[float] = []
 	var gpu_ratios: Array[float] = []
+	var geometry_ratios: Array[float] = []
 	for pair in PAIRS:
-		var packed_first := pair % 2 == 1
-		var first := _sample(packed_first, view)
-		var second := _sample(not packed_first, view)
-		if first == Vector2.ZERO or second == Vector2.ZERO:
+		var ratios := _measure_pair(pair, view)
+		if ratios == Vector3.ZERO:
 			return false
-		var reference := second if packed_first else first
-		var packed := first if packed_first else second
-		upload_ratios.append(packed.x / reference.x)
-		gpu_ratios.append(packed.y / reference.y)
-		_log_pair(pair, packed_first, reference, packed)
+		upload_ratios.append(ratios.x)
+		gpu_ratios.append(ratios.y)
+		if ratios.z > 0.0:
+			geometry_ratios.append(ratios.z)
 	_log_ratios("upload", upload_ratios)
-	_log_ratios("GPU", gpu_ratios)
+	_log_ratios("GPU total", gpu_ratios)
+	if geometry_ratios.size() == PAIRS:
+		_log_ratios("GPU geometry", geometry_ratios)
+	else:
+		Log.info("GPU geometry ratio unavailable: a total did not exceed the clear time", CATEGORY)
 	return true
+
+
+func _measure_pair(pair: int, view: Projection) -> Vector3:
+	var packed_first := pair % 2 == 1
+	var first := _sample(packed_first, view)
+	var second := _sample(not packed_first, view)
+	var clear := _measure_clear_ms()
+	if first == Vector2.ZERO or second == Vector2.ZERO or clear <= 0.0:
+		return Vector3.ZERO
+	var reference := second if packed_first else first
+	var packed := first if packed_first else second
+	_log_pair(pair, packed_first, reference, packed)
+	var geometry_ratio := _log_geometry_pair(pair, clear, reference.y, packed.y)
+	return Vector3(packed.x / reference.x, packed.y / reference.y, geometry_ratio)
+
+
+func _measure_clear_ms() -> float:
+	var nanoseconds := _draw.measure_clear(DRAWS_PER_SAMPLE)
+	if nanoseconds <= 0.0:
+		Log.error("unavailable clear-only GPU timestamp", CATEGORY)
+	return nanoseconds / 1000000.0
+
+
+func _log_geometry_pair(pair: int, clear: float, reference: float, packed: float) -> float:
+	var reference_geometry := reference - clear
+	var packed_geometry := packed - clear
+	var ratio := (
+		packed_geometry / reference_geometry
+		if minf(reference_geometry, packed_geometry) > 0.0
+		else -1.0
+	)
+	var ratio_label := "%.4f×" % ratio if ratio > 0.0 else "unavailable"
+	Log.info(
+		(
+			"pair %d: clear-only ms=%.6f; GPU geometry ms expanded=%.6f packed=%.6f (%s)"
+			% [pair + 1, clear, reference_geometry, packed_geometry, ratio_label]
+		),
+		CATEGORY
+	)
+	return ratio
 
 
 func _sample(packed: bool, view: Projection) -> Vector2:
