@@ -384,3 +384,45 @@ func test_budgeted_streamer_settles_after_a_jump() -> void:
 	await _settle(streamer)
 	assert_eq(streamer.pending_visible(), 0)
 	assert_false(streamer.busy(), "no finished region waits in the queue")
+
+
+func test_rings_require_regions_that_match_the_quadtree_base() -> void:
+	var params := _params()
+	params.terrain_rings = 3
+	var streamer := autofree(WorldStreamer.new()) as WorldStreamer
+	streamer.setup(params, AssetTiles.new(), {}, SeasonalAssets.new())
+	assert_push_warning("ignoring terrain rings")
+	assert_null(streamer.rings)
+
+
+func test_rings_use_fine_terrain_for_precipitation_only() -> void:
+	var params := _params()
+	params.terrain_region_chunks = 8
+	params.terrain_rings = 1
+	var field := GPUParticlesCollisionHeightField3D.new()
+	field.size = Vector3(6, 6, 6)
+	field.position = Vector3(5, 0, 5)
+	add_child_autofree(field)
+	var streamer := WorldStreamer.new()
+	streamer.setup(params, AssetTiles.new(), {}, SeasonalAssets.new())
+	streamer.focus = Vector2(5, 5)
+	streamer.height_field = field
+	add_child_autofree(streamer)
+	await _settle(streamer)
+	var region := Vector2i.ZERO
+	var fine := streamer.get_node_or_null("region_0_0/Terrain") as MeshInstance3D
+	assert_not_null(fine)
+	if fine == null:
+		return
+	assert_eq(fine.layers, TerrainRingStream.COLLISION_LAYER)
+	assert_eq(fine.cast_shadow, AssetTiles.NO_SHADOW)
+	var visual := streamer.rings._visible[Vector3i.ZERO].get_node("Terrain") as MeshInstance3D
+	assert_eq(visual.layers, TerrainRingStream.VISUAL_LAYER)
+	var expected := RegionBuild.build(params, DefaultPalette.build(), {}, {}, region)
+	var mesh := VoxelMeshArrays.build_mesh(expected.terrain, null, null)
+	assert_eq(fine.mesh.surface_get_arrays(0), mesh.surface_get_arrays(0))
+	field.hide()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_null(streamer.get_node_or_null("region_0_0/Terrain"))
+	assert_true(visual.is_visible_in_tree())

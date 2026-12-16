@@ -28,7 +28,7 @@ var _measured_viewport := RID()
 var _sampler := PerfSampler.new()
 var _route_started := false
 var _frame_trace := PackedStringArray()
-var _ring_log := TerrainRingLog.new()
+var _experiment_flags: ExperimentFlags
 
 @onready var _camera: OrbitCamera = $Camera
 @onready var _label: Label = $Hud/FpsLabel
@@ -40,7 +40,7 @@ var _ring_log := TerrainRingLog.new()
 func _enter_tree() -> void:
 	_started_at = Time.get_ticks_msec()
 	_options = CliOptions.parse(OS.get_cmdline_user_args())
-	_ring_log.seam_mode = ExperimentFlags.parse(_options).seam_mode
+	_experiment_flags = ExperimentFlags.parse(_options)
 	_apply_map_size()
 	_apply_terrain_format()
 	_apply_terrain_rings()
@@ -55,6 +55,7 @@ func _ready() -> void:
 		if streamer != null:
 			streamer.measure = true
 	_apply_face_cull()
+	TerrainRingView.configure(_streamer(), _camera, _weather, _experiment_flags)
 	_apply_spawn_budget()
 	_fit_overworld()
 	_apply_camera_options()
@@ -168,8 +169,7 @@ func _apply_terrain_format() -> void:
 	generator.params = params
 
 
-## --terrain-rings=<0..5> plans distant terrain tiles up to that level and logs their counts as the
-## focus moves; 0 (the default) keeps the regular streamer alone. Nothing is drawn from the plan yet.
+## --terrain-rings=<0..5> selects the maximum detail-ring level. 0 keeps the regular streamer.
 func _apply_terrain_rings() -> void:
 	if not _options.has("terrain-rings"):
 		return
@@ -190,7 +190,12 @@ func _apply_face_cull() -> void:
 		return
 	var mode := StringName(String(_options["face-cull"]))
 	var streamer := _streamer()
-	if mode != DirectionalTerrain.MODE_COUNT or streamer == null or not streamer.measure:
+	if (
+		mode != DirectionalTerrain.MODE_COUNT
+		or streamer == null
+		or not streamer.measure
+		or streamer.rings != null
+	):
 		Log.warn("ignoring --face-cull=%s (count, with --perf-detail)" % mode, "WorldView")
 		return
 	streamer.face_cull = mode
@@ -231,10 +236,6 @@ func _update_streamer(streamer: WorldStreamer, delta: float) -> void:
 		if _director != null:
 			_director.set_view_bounds(streamer.visible_area)
 		streamer.prefetch_area = _predict_view(streamer.visible_area, focus - _last_focus, delta)
-		if _generator.params.terrain_rings > 0:
-			var prefetch := streamer.prefetch_area
-			var planned := prefetch if prefetch.has_area() else streamer.visible_area
-			_ring_log.update(_generator.params, focus, planned, _camera.distance)
 	_last_focus = focus
 
 

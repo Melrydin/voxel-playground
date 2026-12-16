@@ -22,16 +22,26 @@ static func level_for(distance_m: float, last: int) -> int:
 
 ## Disjoint tiles covering every base tile that overlaps `area` (clipped to the map), finest around
 ## `focus`, with neighbouring tiles at most one level apart.
-static func tiles(focus: Vector2, area: Rect2, map_voxels: int, last: int) -> Array[Vector3i]:
+static func tiles(
+	focus: Vector2,
+	area: Rect2,
+	map_voxels: int,
+	last: int,
+	voxel_size: float = VOXEL_SIZE_M,
+	previous_splits: Dictionary = {}
+) -> Array[Vector3i]:
 	var clipped := area.intersection(Rect2(0, 0, map_voxels, map_voxels))
 	var result: Array[Vector3i] = []
 	if not clipped.has_area() or last < 0:
 		return result
 	var leaves := {}
+	var request := {
+		"focus": focus, "area": clipped, "voxel_size": voxel_size, "splits": previous_splits
+	}
 	var top_edge := BASE_TILE_VOXELS << last
 	for tile_z in range(floori(clipped.position.y / top_edge), ceili(clipped.end.y / top_edge)):
 		for tile_x in range(floori(clipped.position.x / top_edge), ceili(clipped.end.x / top_edge)):
-			_subdivide(Vector3i(tile_x, last, tile_z), focus, clipped, leaves)
+			_subdivide(Vector3i(tile_x, last, tile_z), request, leaves)
 	_balance(leaves, clipped)
 	result.assign(leaves.keys())
 	result.sort_custom(_sort_tiles)
@@ -56,15 +66,24 @@ static func cells_per_level(tiles_in: Array[Vector3i], last: int) -> Array[int]:
 	return counts
 
 
-static func _subdivide(tile: Vector3i, focus: Vector2, clipped: Rect2, leaves: Dictionary) -> void:
+static func _subdivide(tile: Vector3i, request: Dictionary, leaves: Dictionary) -> void:
 	var rect := _tile_rect(tile)
-	if not rect.intersects(clipped):
+	if not rect.intersects(request.area):
 		return
-	var distance_m := focus.distance_to(focus.clamp(rect.position, rect.end)) * VOXEL_SIZE_M
-	if tile.y > 0 and level_for(distance_m, tile.y) < tile.y:
-		_split(tile, func(child: Vector3i) -> void: _subdivide(child, focus, clipped, leaves))
+	if tile.y > 0 and _should_split(tile, rect, request):
+		_split(tile, func(child: Vector3i) -> void: _subdivide(child, request, leaves))
 	else:
 		leaves[tile] = true
+
+
+static func _should_split(tile: Vector3i, rect: Rect2, request: Dictionary) -> bool:
+	var focus: Vector2 = request.focus
+	var voxel_size: float = request.voxel_size
+	var distance := focus.distance_to(focus.clamp(rect.position, rect.end)) * voxel_size
+	var limit := FIRST_RING_M * (1 << (tile.y - 1))
+	if request.splits.has(tile):
+		limit += rect.size.x * voxel_size * 0.25
+	return distance < limit
 
 
 static func _split(tile: Vector3i, visit: Callable) -> void:

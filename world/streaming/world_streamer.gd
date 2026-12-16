@@ -26,6 +26,8 @@ var last_spawned := 0
 var last_spawn_us := 0
 ## Trial (--face-cull): "count" reports what skipping back-facing terrain directions would save.
 var face_cull: StringName = &""
+var rings: TerrainRingStream
+var height_field: GPUParticlesCollisionHeightField3D
 var _metrics: Array[Dictionary] = []
 var _discarded := 0
 var _params: WorldParams
@@ -36,6 +38,7 @@ var _footprints: Dictionary[StringName, int] = {}
 var _bounds: Dictionary[StringName, Rect2i] = {}
 var _jobs: Dictionary[Vector2i, RegionJob] = {}
 var _finished: Dictionary[Vector2i, RegionResult] = {}
+var _collision_finished: Dictionary[Vector2i, RegionResult] = {}
 var _loaded: Dictionary[Vector2i, Node3D] = {}
 var _opaque_directions: Dictionary[Vector2i, Array] = {}
 
@@ -49,13 +52,20 @@ class RegionJob:
 	var footprints: Dictionary[StringName, int]
 	var bounds: Dictionary[StringName, Rect2i]
 	var measure := false
+	var assets_only := false
+	var collision_only := false
 	var task_id := -1
 	var result: RegionResult
 
 	func run() -> void:
-		result = RegionBuild.build(
-			params, DefaultPalette.build(), footprints, bounds, region, measure
-		)
+		if assets_only:
+			result = RegionResult.new()
+			result.region = region
+			result.placements = RegionBuild.place_assets(params, footprints, bounds, region)
+		else:
+			result = RegionBuild.build(
+				params, DefaultPalette.build(), footprints, bounds, region, measure
+			)
 
 
 ## materials maps surface names ("opaque", "emissive", "water") to their materials.
@@ -78,23 +88,58 @@ func setup(
 	_regions = RegionStreamer.new(_region_voxels() * world.voxel_size, map_metres)
 	if focus == Vector2.ZERO:
 		focus = Vector2.ONE * map_metres * 0.5
+	if world.terrain_rings > 0:
+		_setup_rings(world)
+
+
+func _setup_rings(world: WorldParams) -> void:
+	if not world is OverworldParams or _region_voxels() != TerrainRings.BASE_TILE_VOXELS:
+		Log.warn("ignoring terrain rings (requires overworld regions of 8 × 8 chunks)", "Streaming")
+		return
+	rings = TerrainRingStream.new()
+	rings.params = world.duplicate()
+	rings.materials = _materials
 
 
 func _process(_delta: float) -> void:
 	if _regions == null:
 		return
+	if rings != null:
+		_advance_rings()
 	var priority := _priority_regions()
 	_unload_far(priority)
 	var wanted := _wanted_regions(priority)
 	_collect_finished(wanted)
 	_spawn_some(wanted)
 	_submit(wanted)
+	if rings != null:
+		_update_collision(wanted)
+
+
+func _advance_rings() -> void:
+	rings.release_frame_bytes()
+	var area := visible_area.merge(prefetch_area) if prefetch_area.has_area() else visible_area
+	var radius := Vector2.ONE * view_radius
+	area = area.merge(Rect2(focus - radius, radius * 2.0))
+	var collision := _collision_area()
+	if collision.has_area():
+		area = area.merge(collision)
+	rings.advance(self, focus, area, max_tasks, spawns_per_frame, spawn_budget_us)
 
 
 func _exit_tree() -> void:
 	for job in _jobs.values():
 		WorkerThreadPool.wait_for_task_completion(job.task_id)
 	_jobs.clear()
+	if rings != null:
+		rings.finish()
+		Log.info(
+			(
+				"ring planning max %.2f ms (worker), peak mesh buffers %d bytes"
+				% [rings.planning_us / 1000.0, rings.peak_mesh_bytes]
+			),
+			"Streaming"
+		)
 
 
 func take_metrics() -> Array[Dictionary]:
@@ -151,13 +196,18 @@ func pending_visible() -> int:
 func _count_missing(regions: Array[Vector2i]) -> int:
 	var missing := 0
 	for region in regions:
-		missing += int(not _loaded.has(region))
+		missing += int(not _loaded.has(region) or (rings != null and not rings.covers(region)))
 	return missing
 
 
 func _priority_regions() -> Array[Vector2i]:
 	var priority := _regions.covering(visible_area)
-	for region in _regions.covering(prefetch_area):
+	var ahead := prefetch_area
+	if rings != null:
+		var collision := _collision_area()
+		if collision.has_area():
+			ahead = ahead.merge(collision) if ahead.has_area() else collision
+	for region in _regions.covering(ahead):
 		if not priority.has(region):
 			priority.append(region)
 	return priority
@@ -173,7 +223,7 @@ func _wanted_regions(priority: Array[Vector2i]) -> Array[Vector2i]:
 
 ## Whether builds are running or finished regions wait to be spawned.
 func busy() -> bool:
-	return not _jobs.is_empty() or not _finished.is_empty()
+	return not _jobs.is_empty() or not _finished.is_empty() or (rings != null and rings.busy())
 
 
 ## Swaps the trees of every loaded region to the seasonal state; new regions get it on spawn.
@@ -202,10 +252,16 @@ func _collect_finished(wanted: Array[Vector2i]) -> void:
 			continue
 		WorkerThreadPool.wait_for_task_completion(job.task_id)
 		_jobs.erase(region)
-		if wanted.has(region):
-			_finished[region] = job.result
-		elif measure:
-			_discarded += 1
+		_store_finished(job, wanted.has(region))
+
+
+func _store_finished(job: RegionJob, wanted: bool) -> void:
+	if wanted and job.collision_only and _loaded.has(job.region):
+		_collision_finished[job.region] = job.result
+	elif wanted and not job.collision_only:
+		_finished[job.region] = job.result
+	elif measure:
+		_discarded += 1
 
 
 func _submit(wanted: Array[Vector2i]) -> void:
@@ -216,12 +272,17 @@ func _submit(wanted: Array[Vector2i]) -> void:
 			continue
 		var job := RegionJob.new()
 		job.region = region
-		job.measure = measure
-		job.params = _params.duplicate()
+		job.measure = measure and rings == null
+		job.assets_only = rings != null
 		job.footprints = _footprints.duplicate()
 		job.bounds = _bounds.duplicate()
-		job.task_id = WorkerThreadPool.add_task(job.run)
-		_jobs[region] = job
+		_submit_job(job)
+
+
+func _submit_job(job: RegionJob) -> void:
+	job.params = _params.duplicate()
+	job.task_id = WorkerThreadPool.add_task(job.run)
+	_jobs[job.region] = job
 
 
 func _spawn_some(wanted: Array[Vector2i]) -> void:
@@ -248,15 +309,57 @@ func _spawn(result: RegionResult) -> void:
 	var start := Time.get_ticks_usec() if measure else 0
 	var node := Node3D.new()
 	node.name = "region_%d_%d" % [result.region.x, result.region.y]
-	_add_terrain(node, result)
+	if rings == null:
+		_add_terrain(node, result)
 	_add_assets(node, result)
 	add_child(node)
 	_loaded[result.region] = node
-	if measure:
+	if measure and rings == null:
 		result.metrics.spawn_ms = (Time.get_ticks_usec() - start) / 1000.0
 		_opaque_directions[result.region] = result.metrics.directions_by_surface.opaque.duplicate()
 		_metrics.append(result.metrics)
-	region_shown.emit(result.region)
+	if rings == null:
+		region_shown.emit(result.region)
+
+
+func _collision_area() -> Rect2:
+	if not is_instance_valid(height_field) or not height_field.visible:
+		return Rect2()
+	var centre := Vector2(height_field.position.x, height_field.position.z)
+	var size := Vector2(height_field.size.x, height_field.size.z)
+	return Rect2(centre - size * 0.5, size)
+
+
+func _update_collision(wanted: Array[Vector2i]) -> void:
+	var needed := _regions.covering(_collision_area())
+	for region in _loaded:
+		var collision := _loaded[region].get_node_or_null("Terrain")
+		if collision != null and not needed.has(region):
+			_loaded[region].remove_child(collision)
+			collision.queue_free()
+	for region in _collision_finished.keys():
+		if not needed.has(region) or not _loaded.has(region):
+			_collision_finished.erase(region)
+	for region in needed:
+		if wanted.has(region) and _loaded.has(region):
+			_load_collision(region)
+
+
+func _load_collision(region: Vector2i) -> void:
+	var node := _loaded[region]
+	if node.has_node("Terrain"):
+		return
+	if _collision_finished.has(region):
+		var terrain := _terrain_instance(_collision_finished[region])
+		_collision_finished.erase(region)
+		terrain.layers = TerrainRingStream.COLLISION_LAYER
+		node.add_child(terrain)
+		region_shown.emit(region)
+	elif not _jobs.has(region) and _jobs.size() < max_tasks:
+		var job := RegionJob.new()
+		job.region = region
+		job.collision_only = true
+		_submit_job(job)
 
 
 func _add_terrain(node: Node3D, result: RegionResult) -> void:
@@ -310,6 +413,10 @@ static func make_terrain_instance(
 ## The sun's shadow pass would draw every loaded region; this copy shares the mesh and only
 ## casts within the distance. It needs the same materials, as their vertex shader runs in that pass.
 func _terrain_shadow(terrain: MeshInstance3D) -> MeshInstance3D:
+	return make_terrain_shadow(terrain, _params.terrain_shadow_distance)
+
+
+static func make_terrain_shadow(terrain: MeshInstance3D, distance: float) -> MeshInstance3D:
 	var shadow := MeshInstance3D.new()
 	shadow.name = "TerrainShadow"
 	shadow.mesh = terrain.mesh
@@ -319,5 +426,6 @@ func _terrain_shadow(terrain: MeshInstance3D) -> MeshInstance3D:
 			surface, terrain.get_surface_override_material(surface)
 		)
 	shadow.cast_shadow = AssetTiles.SHADOWS_ONLY
-	shadow.visibility_range_end = _params.terrain_shadow_distance
+	shadow.layers = terrain.layers
+	shadow.visibility_range_end = distance
 	return shadow

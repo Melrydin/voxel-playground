@@ -436,3 +436,14 @@ func _lowest(tile: Dictionary) -> float:
 	for point: Vector3 in tile.terrain.opaque[Mesh.ARRAY_VERTEX]:
 		lowest = minf(lowest, point.y)
 	return lowest
+
+
+# Ein Kind fehlt.
+func test_perf_25_4() -> void:
+	assert_false(TileTransition.ready(15, 7, 2, 2))
+
+
+# Veralteter Auftrag und Teilkachel am Rand.
+func test_perf_25_5() -> void:
+	assert_false(TileTransition.ready(3, 3, 1, 2))
+	assert_true(TileTransition.ready(3, 3, 2, 2))

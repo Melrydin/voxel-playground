@@ -35,6 +35,20 @@ static func build(
 	return result
 
 
+static func place_assets(
+	params: WorldParams,
+	footprints: Dictionary[StringName, int],
+	bounds: Dictionary[StringName, Rect2i],
+	region: Vector2i
+) -> Array[AssetPlacement]:
+	if footprints.is_empty():
+		return []
+	var size := params.terrain_region_chunks * VoxelGrid.CHUNK_SIZE
+	return params.create_blueprint().place_assets_in(
+		footprints, bounds, Rect2i(region * size, Vector2i(size, size))
+	)
+
+
 static func build_base_tile(
 	params: WorldParams, palette: VoxelPalette, key: Vector3i
 ) -> RegionResult:

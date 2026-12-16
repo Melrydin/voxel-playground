@@ -59,11 +59,15 @@ static func lower(y: float, depth: float, water: bool) -> float:
 
 
 static func plan_for(key: Vector3i, tiles: Array[Vector3i], lower_cover: bool) -> Plan:
-	var plan := Plan.new()
-	plan.lower = lower_cover
 	var leaves := {}
 	for tile in tiles:
 		leaves[tile] = true
+	return plan_from_leaves(key, leaves, lower_cover)
+
+
+static func plan_from_leaves(key: Vector3i, leaves: Dictionary, lower_cover: bool) -> Plan:
+	var plan := Plan.new()
+	plan.lower = lower_cover
 	var edge := TerrainRings.BASE_TILE_VOXELS << key.y
 	var centre := Vector2i(key.x, key.z) * edge + Vector2i.ONE * (edge >> 1)
 	for direction in DIRECTIONS:
