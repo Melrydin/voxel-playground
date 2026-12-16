@@ -10,6 +10,7 @@ extends Node3D
 ##   -- --weather=<name>   clear, overcast, rain, storm or snow
 ##   -- --season=<value>   0 spring, 1 summer, 2 autumn, 3 winter (fractions blend)
 ##   -- --map-size=<voxels>   starts the overworld at that size (e.g. 20000 for 1 km)
+##   -- --terrain-rings=<0..5>   plans distant terrain tiles up to that level and logs counts (0 off)
 
 const FPS_WARMUP_SECONDS := 3.0
 const DEFAULT_REPORT_SECONDS := 8.0
@@ -27,6 +28,7 @@ var _measured_viewport := RID()
 var _sampler := PerfSampler.new()
 var _route_started := false
 var _frame_trace := PackedStringArray()
+var _ring_log := TerrainRingLog.new()
 
 @onready var _camera: OrbitCamera = $Camera
 @onready var _label: Label = $Hud/FpsLabel
@@ -40,6 +42,7 @@ func _enter_tree() -> void:
 	_options = CliOptions.parse(OS.get_cmdline_user_args())
 	_apply_map_size()
 	_apply_terrain_format()
+	_apply_terrain_rings()
 
 
 func _ready() -> void:
@@ -164,6 +167,21 @@ func _apply_terrain_format() -> void:
 	generator.params = params
 
 
+## --terrain-rings=<0..5> plans distant terrain tiles up to that level and logs their counts as the
+## focus moves; 0 (the default) keeps the regular streamer alone. Nothing is drawn from the plan yet.
+func _apply_terrain_rings() -> void:
+	if not _options.has("terrain-rings"):
+		return
+	var value := String(_options["terrain-rings"])
+	var generator: WorldGenerator = $WorldGenerator
+	if not value.is_valid_int() or int(value) < 0 or int(value) > 5 or generator.params == null:
+		Log.warn("ignoring --terrain-rings=%s (0 to 5)" % value, "WorldView")
+		return
+	var params := generator.params.duplicate() as WorldParams
+	params.terrain_rings = int(value)
+	generator.params = params
+
+
 ## --face-cull=count reports how many terrain rectangles face away from the camera; it needs
 ## --perf-detail, which turns the region metrics on.
 func _apply_face_cull() -> void:
@@ -212,6 +230,11 @@ func _update_streamer(streamer: WorldStreamer, delta: float) -> void:
 		if _director != null:
 			_director.set_view_bounds(streamer.visible_area)
 		streamer.prefetch_area = _predict_view(streamer.visible_area, focus - _last_focus, delta)
+		var prefetch := streamer.prefetch_area
+		var planned := (
+			streamer.visible_area.merge(prefetch) if prefetch.has_area() else streamer.visible_area
+		)
+		_ring_log.update(_generator.params, focus, planned, _camera.distance)
 	_last_focus = focus
 
 

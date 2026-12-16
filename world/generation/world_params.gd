@@ -27,6 +27,9 @@ extends Resource
 ## Streamed terrain carries its palette column in COLOR.a and has no UV stream (4 bytes less per
 ## vertex); false keeps the UV stream, for comparisons.
 @export var terrain_color8: bool = true
+## Highest detail level (1..5) of the experimental terrain rings, which plan coarser distant tiles;
+## 0 keeps the regular streamer alone.
+@export_range(0, 5) var terrain_rings: int = 0
 
 
 ## Only streamed terrain has a colour8 form; other worlds keep the reference vertex format.
