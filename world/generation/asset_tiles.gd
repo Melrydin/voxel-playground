@@ -40,7 +40,13 @@ func spawn(
 			near.set_meta(&"tile", tile)
 			near.set_meta(SeasonalAssets.ASSET_META, asset_name)
 			near_layer.add_child(near)
-			_add_lod(near, half.get(asset_name), placed, shadow_layer, far_layer)
+			var far := _add_lod(near, half.get(asset_name), placed, shadow_layer, far_layer)
+			if (
+				keep_forest_transforms
+				and far != null
+				and VegetationPolicy.group_of(asset_name) == VegetationPolicy.LARGE_TREE
+			):
+				far.set_meta(ForestProxy.TRANSFORMS_META, placed)
 			triangles += (
 				GenerationStats.count_triangles({Vector3i.ZERO: full[asset_name]}) * placed.size()
 			)
@@ -67,12 +73,12 @@ func _add_lod(
 	placed: Array,
 	shadow_layer: Node3D,
 	far_layer: Node3D
-) -> void:
+) -> MultiMeshInstance3D:
 	if lod_mesh == null:
 		near.cast_shadow = SHADOW_ON
 		if group_shadows:
 			VegetationLayers.apply_full_only(self, near, placed)
-		return
+		return null
 	var shadow := multimesh_instance(lod_mesh, placed, near.name)
 	var far := multimesh_instance(lod_mesh, placed, near.name)
 	shadow.set_meta(SeasonalAssets.ASSET_META, near.get_meta(SeasonalAssets.ASSET_META))
@@ -82,18 +88,12 @@ func _add_lod(
 	far.cast_shadow = SHADOW_ON
 	near.visibility_range_end = lod_distance
 	shadow.visibility_range_end = lod_distance
-	_configure_far(far, placed)
+	far.visibility_range_begin = lod_distance
 	if group_shadows:
 		VegetationLayers.apply(self, near, shadow, far, placed)
 	shadow_layer.add_child(shadow)
 	far_layer.add_child(far)
-
-
-func _configure_far(far: MultiMeshInstance3D, placed: Array) -> void:
-	far.visibility_range_begin = lod_distance
-	var asset: StringName = far.get_meta(SeasonalAssets.ASSET_META)
-	if keep_forest_transforms and VegetationPolicy.group_of(asset) == VegetationPolicy.LARGE_TREE:
-		far.set_meta(ForestProxy.TRANSFORMS_META, placed)
+	return far
 
 
 static func multimesh_instance(

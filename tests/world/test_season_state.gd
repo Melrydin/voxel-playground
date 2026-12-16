@@ -50,14 +50,7 @@ func test_perf_26_5() -> void:
 func test_forest_handover_requires_every_region_and_swaps_winter_mesh() -> void:
 	var world := Node3D.new()
 	add_child_autofree(world)
-	var tiles := AssetTiles.new()
-	tiles.tile_size = 256
-	for asset in [&"oak_1", &"oak_1_bare", &"cabin"]:
-		var mesh := ArrayMesh.new()
-		var box := BoxMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, box.get_mesh_arrays())
-		tiles.full[asset] = mesh
-		tiles.half[asset] = mesh
+	var tiles := _make_forest_tiles([&"oak_1", &"oak_1_bare", &"cabin"])
 	var seasonal := SeasonalAssets.new()
 	seasonal.remember(tiles.full, tiles.half)
 	var forest := ForestStream.create(tiles, 512)
@@ -73,14 +66,21 @@ func test_forest_handover_requires_every_region_and_swaps_winter_mesh() -> void:
 	loaded[Vector2i.ZERO] = first
 	var tree := first.get_node("Far/oak_1_0_0") as MultiMeshInstance3D
 	var building := first.get_node("Far/cabin_0_0") as MultiMeshInstance3D
-	forest.include_region(world, Vector2i.ZERO, loaded, seasonal)
+	forest.include_region(Vector2i.ZERO, loaded)
+	assert_false(forest.busy())
 	assert_null(world.get_node_or_null("Forest_0_0"))
 	assert_eq(tree.visibility_range_end, 0.0)
 	assert_eq(tree.cast_shadow, AssetTiles.SHADOW_ON)
 	for region: Vector2i in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
 		loaded[region] = _add_forest_test_region(world, tiles, [])
-		forest.include_region(world, region, loaded, seasonal)
-	var proxy := world.get_node("Forest_0_0") as MeshInstance3D
+		forest.include_region(region, loaded)
+	assert_true(forest.busy())
+	assert_eq(tree.visibility_range_end, 0.0)
+	assert_true(await _activate_forest(forest, world, loaded, seasonal))
+	var proxy := world.get_node_or_null("Forest_0_0") as MeshInstance3D
+	assert_not_null(proxy)
+	if proxy == null:
+		return
 	assert_eq(proxy.visibility_range_begin, 100.0)
 	assert_eq(tree.visibility_range_end, proxy.visibility_range_begin)
 	assert_eq(tree.custom_aabb, proxy.custom_aabb)
@@ -103,6 +103,8 @@ func test_forest_handover_requires_every_region_and_swaps_winter_mesh() -> void:
 	seasonal.leafless = true
 	forest.apply_season(seasonal)
 	assert_ne(proxy.mesh, summer)
+	var bark := DefaultPalette.build().id_of(&"bark")
+	assert_gt(_count_palette_vertices(proxy.mesh, bark), _count_palette_vertices(summer, bark))
 	assert_eq(proxy.custom_aabb, tree.custom_aabb)
 	seasonal.leafless = false
 	forest.apply_season(seasonal)
@@ -113,6 +115,134 @@ func test_forest_handover_requires_every_region_and_swaps_winter_mesh() -> void:
 	assert_eq(tree.custom_aabb, AABB())
 	assert_eq(near.custom_aabb, AABB())
 	assert_eq(shadow.custom_aabb, AABB())
+
+
+func test_forest_rejects_unsupported_region_width_and_lod_distance() -> void:
+	var tiles := AssetTiles.new()
+	assert_null(ForestStream.create(tiles, 512), "240 does not divide 512")
+	tiles.tile_size = 0
+	assert_null(ForestStream.create(tiles, 512))
+	tiles.tile_size = 256
+	tiles.lod_distance = ForestProxy.START_DISTANCE
+	assert_null(ForestStream.create(tiles, 512))
+	assert_false(tiles.keep_forest_transforms)
+
+
+# The corner group intersects one region. Its winter crowns wait for a free spawn slot.
+func test_forest_truncated_group_waits_for_spawn_budget_and_keeps_winter_crowns() -> void:
+	var world := WorldStreamer.new()
+	add_child_autofree(world)
+	world.set_process(false)
+	world.spawn_budget_us = 1
+	var tiles := _make_forest_tiles([&"pine_1", &"birch_1"])
+	var seasonal := SeasonalAssets.new()
+	var params := OverworldParams.new()
+	params.map_size = 600
+	world.setup(params, tiles, {}, seasonal)
+	var forest := ForestStream.create(tiles, params.map_size)
+	world.forest = forest
+	var edge := Vector2i(2, 2)
+	world._loaded[edge] = _add_forest_test_region(
+		world,
+		tiles,
+		[
+			AssetPlacement.new(&"pine_1", Vector3i(520, 40, 520), 0),
+			AssetPlacement.new(&"birch_1", Vector3i(580, 40, 580), 0),
+		]
+	)
+	forest.include_region(edge, world._loaded)
+	var tasks := forest._jobs.keys()
+	assert_eq(tasks.size(), 1)
+	if tasks.is_empty():
+		return
+	var task: int = tasks[0]
+	var deadline := Time.get_ticks_msec() + 3000
+	while not WorkerThreadPool.is_task_completed(task) and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	assert_true(WorkerThreadPool.is_task_completed(task))
+	seasonal.leafless = true
+	var region := RegionResult.new()
+	region.terrain = {"opaque": [], "emissive": []}
+	world._finished[region.region] = region
+	world._spawn_some([region.region])
+	assert_eq(world.last_spawned, 1)
+	assert_null(world.get_node_or_null("Forest_1_1"))
+	assert_true(world.busy())
+	world._spawn_some([])
+	var proxy := world.get_node_or_null("Forest_1_1") as MeshInstance3D
+	assert_not_null(proxy)
+	if proxy == null:
+		return
+	assert_false(world.busy())
+	assert_eq(proxy.mesh, proxy.get_meta(ForestProxy.LEAFLESS_META))
+	var palette := DefaultPalette.build()
+	assert_gt(_count_palette_vertices(proxy.mesh, palette.id_of(&"pine_green")), 0)
+	assert_gt(_count_palette_vertices(proxy.mesh, palette.id_of(&"birch_leaves")), 0)
+
+
+# A completed worker can still hold the old tree data when a region returns at the same key.
+func test_forest_discards_unloaded_group_even_when_key_is_loaded_again() -> void:
+	var world := Node3D.new()
+	add_child_autofree(world)
+	var tiles := _make_forest_tiles([&"pine_1"])
+	var forest := ForestStream.create(tiles, 256)
+	var seasonal := SeasonalAssets.new()
+	var region := Vector2i.ZERO
+	var loaded: Dictionary[Vector2i, Node3D] = {
+		region:
+		_add_forest_test_region(
+			world, tiles, [AssetPlacement.new(&"pine_1", Vector3i(40, 40, 40), 0)]
+		),
+	}
+	forest.include_region(region, loaded)
+	forest.exclude_region(region, loaded)
+	loaded[region].queue_free()
+	loaded[region] = _add_forest_test_region(
+		world, tiles, [AssetPlacement.new(&"pine_1", Vector3i(100, 40, 100), 0)]
+	)
+	assert_false(await _activate_forest(forest, world, loaded, seasonal))
+	assert_null(world.get_node_or_null("Forest_0_0"))
+	var fresh_tree := loaded[region].get_node("Far/pine_1_0_0") as MultiMeshInstance3D
+	assert_eq(fresh_tree.visibility_range_end, 0.0)
+	forest.include_region(region, loaded)
+	assert_true(await _activate_forest(forest, world, loaded, seasonal))
+	assert_eq(fresh_tree.visibility_range_end, ForestProxy.START_DISTANCE)
+
+
+func _activate_forest(
+	forest: ForestStream,
+	world: Node3D,
+	loaded: Dictionary[Vector2i, Node3D],
+	seasonal: SeasonalAssets
+) -> bool:
+	var deadline := Time.get_ticks_msec() + 3000
+	while forest.busy() and Time.get_ticks_msec() < deadline:
+		if forest.spawn_ready(world, loaded, seasonal):
+			return true
+		await get_tree().process_frame
+	assert_false(forest.busy(), "worker completion timed out")
+	forest.finish()
+	return false
+
+
+func _count_palette_vertices(mesh: Mesh, column: int) -> int:
+	var uvs: PackedVector2Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+	var count := 0
+	for uv in uvs:
+		count += int(uv.y == float(column))
+	return count
+
+
+func _make_forest_tiles(assets: Array[StringName]) -> AssetTiles:
+	var tiles := AssetTiles.new()
+	tiles.tile_size = 256
+	var mesh := ArrayMesh.new()
+	var box := BoxMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, box.get_mesh_arrays())
+	for asset in assets:
+		tiles.full[asset] = mesh
+		tiles.half[asset] = mesh
+	return tiles
 
 
 func _add_forest_test_region(

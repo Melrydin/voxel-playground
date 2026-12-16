@@ -9,6 +9,16 @@ const LEAFLESS_META := &"leafless_proxy"
 const LEAFED_META := &"leafed_proxy"
 
 
+## Snapshot of one tree tile. The worker only reads copied transforms and value types.
+class TreeTile:
+	extends RefCounted
+	var asset: StringName
+	var crown_bounds: AABB
+	var wood_bounds: AABB
+	var leafless_variant: bool
+	var transforms: Array[Transform3D] = []
+
+
 static func group_key(cell: Vector2i, width: int) -> Vector2i:
 	return Vector2i(floori(float(cell.x) / width), floori(float(cell.y) / width))
 
@@ -19,7 +29,12 @@ static func accepts(tree: bool, building: bool) -> bool:
 
 static func make_material(tiles: AssetTiles) -> ShaderMaterial:
 	var shader := Shader.new()
-	shader.code = "#define FOREST_PROXY\n" + WorldMaterials.SHADER.code
+	# The proxy has many tree pivots in one mesh, so each vertex carries its own.
+	var source := WorldMaterials.SHADER.code.replace(
+		"instance_origin = MODEL_MATRIX[3].xyz;",
+		"instance_origin = (MODEL_MATRIX * vec4(CUSTOM0.xyz, 1.0)).xyz;"
+	)
+	shader.code = source.replace("max(VERTEX.y, 0.0)", "max(VERTEX.y - CUSTOM0.y, 0.0)")
 	var material := ShaderMaterial.new()
 	material.shader = shader
 	material.set_shader_parameter(&"voxel_size", tiles.voxel_size * 2.0)
@@ -27,26 +42,28 @@ static func make_material(tiles: AssetTiles) -> ShaderMaterial:
 	return material
 
 
-static func build(
-	placements: Array[MultiMeshInstance3D],
-	tiles: AssetTiles,
-	palette: VoxelPalette,
-	material: ShaderMaterial
-) -> MeshInstance3D:
+static func build_arrays(tiles: Array[TreeTile]) -> Array[Array]:
+	var palette := DefaultPalette.build()
 	var summer := _begin_surface()
 	var winter := _begin_surface()
-	for far in placements:
-		var asset: StringName = far.get_meta(SeasonalAssets.ASSET_META)
-		var bounds := tiles.half[asset].get_aabb()
-		var bare: StringName = SeasonalAssets.VARIANTS.get(asset, &"")
-		for tree: Transform3D in far.get_meta(TRANSFORMS_META):
-			_add_crown(summer, tree, bounds, asset, palette)
-			if bare == &"":
-				_add_crown(winter, tree, bounds, asset, palette)
-			var wood := tiles.half[bare].get_aabb() if bare != &"" else bounds
-			for surface in [summer, winter]:
-				_add_wood(surface, tree, wood, asset, palette, bare != &"")
-	return _make_instance(summer, winter, material)
+	for tile in tiles:
+		for tree: Transform3D in tile.transforms:
+			_add_crown(summer, tree, tile.crown_bounds, tile.asset, palette)
+			if not tile.leafless_variant:
+				_add_crown(winter, tree, tile.crown_bounds, tile.asset, palette)
+			_add_wood(summer, tree, tile.wood_bounds, tile.asset, palette, false)
+			_add_wood(winter, tree, tile.wood_bounds, tile.asset, palette, tile.leafless_variant)
+	summer.index()
+	winter.index()
+	return [summer.commit_to_arrays(), winter.commit_to_arrays()]
+
+
+static func make_instance(surfaces: Array[Array], material: ShaderMaterial) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.mesh = _make_mesh(surfaces[0], material)
+	instance.set_meta(LEAFED_META, instance.mesh)
+	instance.set_meta(LEAFLESS_META, _make_mesh(surfaces[1], material))
+	return instance
 
 
 static func _begin_surface() -> SurfaceTool:
@@ -56,17 +73,12 @@ static func _begin_surface() -> SurfaceTool:
 	return surface
 
 
-static func _make_instance(
-	summer: SurfaceTool, winter: SurfaceTool, material: ShaderMaterial
-) -> MeshInstance3D:
-	var instance := MeshInstance3D.new()
-	for surface in [summer, winter]:
-		surface.index()
-		surface.set_material(material)
-	instance.mesh = summer.commit()
-	instance.set_meta(LEAFED_META, instance.mesh)
-	instance.set_meta(LEAFLESS_META, winter.commit())
-	return instance
+static func _make_mesh(arrays: Array, material: ShaderMaterial) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	var format := Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, format)
+	mesh.surface_set_material(0, material)
+	return mesh
 
 
 static func _add_crown(
@@ -177,6 +189,7 @@ static func _add_step(
 static func _add_box(
 	surface: SurfaceTool, transform: Transform3D, top: Vector3, color: int, origin: Vector3
 ) -> void:
+	# Branch width is a half-extent on X and Z, while top.y is the full height.
 	var half_height := top.y * 0.5
 	var centre := Vector3.UP * half_height
 	var radius := Vector3(top.x, half_height, top.z)

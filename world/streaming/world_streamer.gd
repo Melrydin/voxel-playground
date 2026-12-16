@@ -18,7 +18,7 @@ var visible_area := Rect2()
 var prefetch_area := Rect2()
 var tiles: AssetTiles
 var measure := false
-## Microseconds of spawning after which a frame spawns no further region; 0 uses only spawns_per_frame.
+## Microseconds of spawning after which a frame spawns no more regions or proxies; 0 uses only spawns_per_frame.
 ## 500 caps the worst 1 km frames without slowing loading (docs/superpowers/results perf-20).
 var spawn_budget_us := 500
 ## What the last _process spawned: region count and microseconds, for per-frame traces.
@@ -132,6 +132,8 @@ func _exit_tree() -> void:
 	for job in _jobs.values():
 		WorkerThreadPool.wait_for_task_completion(job.task_id)
 	_jobs.clear()
+	if forest != null:
+		forest.finish()
 	if rings != null:
 		rings.finish()
 		Log.info(
@@ -224,14 +226,18 @@ func _wanted_regions(priority: Array[Vector2i]) -> Array[Vector2i]:
 
 ## Whether builds are running or finished regions wait to be spawned.
 func busy() -> bool:
-	return not _jobs.is_empty() or not _finished.is_empty() or (rings != null and rings.busy())
+	return (
+		not _jobs.is_empty()
+		or not _finished.is_empty()
+		or (rings != null and rings.busy())
+		or (forest != null and forest.busy())
+	)
 
 
 ## Swaps the trees of every loaded region to the seasonal state; new regions get it on spawn.
 func apply_season() -> void:
 	for node in _loaded.values():
 		_seasonal.apply(node.get_node("Near"), node.get_node("Shadows"), node.get_node("Far"))
-
 	if forest != null:
 		forest.apply_season(_seasonal)
 
@@ -308,7 +314,18 @@ func _spawn_some(wanted: Array[Vector2i]) -> void:
 			_finished.erase(region)
 			_spawn(result)
 			last_spawned += 1
+	if forest != null:
+		_spawn_forest(started)
 	last_spawn_us = Time.get_ticks_usec() - started
+
+
+func _spawn_forest(started: int) -> void:
+	for spawned in range(last_spawned, spawns_per_frame):
+		var elapsed := Time.get_ticks_usec() - started
+		if not SpawnBudget.allows(spawned, elapsed, spawn_budget_us, spawns_per_frame):
+			return
+		if not forest.spawn_ready(self, _loaded, _seasonal):
+			return
 
 
 func _spawn(result: RegionResult) -> void:
@@ -321,7 +338,7 @@ func _spawn(result: RegionResult) -> void:
 	add_child(node)
 	_loaded[result.region] = node
 	if forest != null:
-		forest.include_region(self, result.region, _loaded, _seasonal)
+		forest.include_region(result.region, _loaded)
 	if measure and rings == null:
 		result.metrics.spawn_ms = (Time.get_ticks_usec() - start) / 1000.0
 		_opaque_directions[result.region] = result.metrics.directions_by_surface.opaque.duplicate()
