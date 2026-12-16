@@ -44,6 +44,7 @@ func _enter_tree() -> void:
 	_apply_map_size()
 	_apply_terrain_format()
 	_apply_terrain_rings()
+	VegetationView.configure($WorldGenerator, _experiment_flags)
 
 
 func _ready() -> void:

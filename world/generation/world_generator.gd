@@ -39,6 +39,9 @@ const VILLAGE_SIZE_METRES := 100.0
 var last_stats: Dictionary = {}
 ## The plan of the last generate(), for nodes that place more on the same world.
 var last_plan: WorldPlan
+## Experiment switches handed over by the view (`--vegetation=tiles|shadows`).
+var vegetation_tiles := false
+var vegetation_shadows := false
 var _materials: WorldMaterials
 var _seasonal := SeasonalAssets.new()
 
@@ -309,6 +312,9 @@ func load_asset_tiles(plan: WorldPlan, selection: Dictionary) -> AssetTiles:
 	var tiles := AssetTiles.new()
 	tiles.voxel_size = params.voxel_size
 	tiles.lod_distance = params.lod_distance
+	tiles.group_tiles = vegetation_tiles
+	tiles.group_shadows = vegetation_shadows
+	tiles.wind_sway = params.wind_sway
 	tiles.tile_size = (
 		params.terrain_region_chunks * VoxelGrid.CHUNK_SIZE
 		if params.streaming
