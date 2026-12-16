@@ -19,14 +19,15 @@ func update(params: WorldParams, focus: Vector2, area: Rect2, zoom: float) -> St
 	var focus_voxels := focus * scale
 	var view := Rect2(area.position * scale, area.size * scale)
 	var cell := Vector2i((focus_voxels / TerrainRings.BASE_TILE_VOXELS).floor())
-	var footprint := _snap_to_base_tiles(view)
+	var map_voxels := params.world_size()
+	var footprint := _snap_to_base_tiles(view.intersection(Rect2(0, 0, map_voxels, map_voxels)))
 	var rounded_zoom := roundi(zoom)
 	if cell == _cell and rounded_zoom == _zoom and footprint == _footprint:
 		return ""
 	_cell = cell
 	_zoom = rounded_zoom
 	_footprint = footprint
-	var tiles := TerrainRings.tiles(focus_voxels, view, params.world_size(), params.terrain_rings)
+	var tiles := TerrainRings.tiles(focus_voxels, view, map_voxels, params.terrain_rings)
 	var line := (
 		"tiles per level %s, base cells %s (zoom %d m)"
 		% [
@@ -42,7 +43,10 @@ func update(params: WorldParams, focus: Vector2, area: Rect2, zoom: float) -> St
 	return line
 
 
+## An empty clipped footprint snaps to an empty rectangle, a key of its own.
 func _snap_to_base_tiles(view: Rect2) -> Rect2i:
+	if not view.has_area():
+		return Rect2i()
 	var base := float(TerrainRings.BASE_TILE_VOXELS)
 	var first := Vector2i((view.position / base).floor())
 	var last := Vector2i((view.end / base).ceil())

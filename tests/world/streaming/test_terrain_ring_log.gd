@@ -35,3 +35,13 @@ func test_dropped_look_ahead_logs_the_current_footprint() -> void:
 func test_off_returns_nothing() -> void:
 	params.terrain_rings = 0
 	assert_eq(ring_log.update(params, Vector2(500, 500), Rect2(480, 480, 40, 40), 30.0), "")
+
+
+func test_footprint_leaving_the_map_logs_zero_counts() -> void:
+	params.map_size = 2000
+	var focus := Vector2(99, 49)
+	assert_string_contains(
+		ring_log.update(params, focus, Rect2(99, 49, 1, 1), 30.0), "[1, 0, 0, 0, 0, 0]"
+	)
+	var line := ring_log.update(params, focus, Rect2(101, 49, 1, 1), 30.0)
+	assert_string_contains(line, "[0, 0, 0, 0, 0, 0]")
