@@ -15,6 +15,8 @@ class Tile:
 	var color8: bool
 	var columns: Array[Vector2i] = []
 	var edges: Dictionary[Vector2i, Vector2i] = {}
+	var seam: TerrainSeam.Plan
+	var borders: Array[TerrainSeam.Border] = []
 	var liquids := PackedByteArray()
 	var uvs := PackedVector2Array()
 	var ground := VoxelMeshArrays.SurfaceBuilder.new()
@@ -30,7 +32,10 @@ class Tile:
 		return mini(z * stride, area.size.y) * voxel_size
 
 
-static func build(params: OverworldParams, key: Vector3i) -> Dictionary:
+## `seam` names the sides that meet a coarser tile; without it the tile is built as before.
+static func build(
+	params: OverworldParams, key: Vector3i, seam: TerrainSeam.Plan = null
+) -> Dictionary:
 	var result := _make_result(params, key)
 	if not result.area.has_area():
 		return result
@@ -38,7 +43,7 @@ static func build(params: OverworldParams, key: Vector3i) -> Dictionary:
 	if key.y == 0:
 		result.terrain = RegionBuild.build_base_tile(params, palette, key).terrain
 	else:
-		_build_coarse(params, key.y, palette, result)
+		_build_coarse(params, key.y, palette, result, seam)
 	return result
 
 
@@ -58,18 +63,31 @@ static func _make_result(params: OverworldParams, key: Vector3i) -> Dictionary:
 
 
 static func _build_coarse(
-	params: OverworldParams, level: int, palette: VoxelPalette, result: Dictionary
+	params: OverworldParams,
+	level: int,
+	palette: VoxelPalette,
+	result: Dictionary,
+	seam: TerrainSeam.Plan
 ) -> void:
 	var tile := _make_tile(params, level, palette, result.area)
-	var sampler := FarSurface.new(params, palette, tile.area.grow(tile.stride))
+	tile.seam = seam
+	var reach := tile.stride * (1 if seam == null else 2)
+	var sampler := FarSurface.new(params, palette, tile.area.grow(reach))
 	_sample_main(tile, sampler, level)
 	result.main_samples = sampler.layout_queries
+	_prepare_borders(tile, sampler)
 	if level == 1:
 		_sample_step_edges(tile, sampler)
 		_build_steps(tile)
 	else:
 		_sample_midpoints(tile, sampler)
 		_build_heightfield(tile)
+	_store_result(tile, sampler, result)
+
+
+static func _store_result(tile: Tile, sampler: FarSurface, result: Dictionary) -> void:
+	for border in tile.borders:
+		TerrainSeam.add_bands(border)
 	result.layout_queries = sampler.layout_queries
 	result.edge_samples = sampler.layout_queries - result.main_samples
 	result.edge_columns = tile.edges
@@ -112,6 +130,89 @@ static func _sample_main(tile: Tile, sampler: FarSurface, level: int) -> void:
 			tile.columns[z * tile.side + x] = sampler.sample_column(
 				mini(world_x, map_last), mini(world_z, map_last)
 			)
+
+
+static func _prepare_borders(tile: Tile, sampler: FarSurface) -> void:
+	if tile.seam == null:
+		return
+	for direction in tile.seam.coarser:
+		var border := _make_border(tile, direction)
+		TerrainSeam.sample_coarse(border, sampler, tile.area, tile.stride * 2)
+		tile.borders.append(border)
+
+
+static func _make_border(tile: Tile, direction: Vector2i) -> TerrainSeam.Border:
+	var border := TerrainSeam.Border.new()
+	border.direction = direction
+	border.ground = tile.ground
+	border.water = tile.water
+	border.liquids = tile.liquids
+	border.uvs = tile.uvs
+	border.voxel_size = tile.voxel_size
+	border.cover_depth = tile.stride
+	border.lower = tile.seam.lower
+	border.plane = _get_border_plane(tile, direction)
+	_fill_border(tile, border)
+	return border
+
+
+static func _fill_border(tile: Tile, border: TerrainSeam.Border) -> void:
+	var direction := border.direction
+	var along_x := direction.y != 0
+	var count := tile.cells.x if along_x else tile.cells.y
+	for index in count + 1:
+		border.along.append(tile.get_x(index) if along_x else tile.get_z(index))
+	for index in count:
+		var cell := _get_border_cell(tile, direction, index)
+		border.cell_columns.append(tile.get_column(cell.x, cell.y))
+		if tile.stride > 2:
+			border.vertex_indices.append(_get_border_vertex(tile, direction, cell))
+	if tile.stride > 2:
+		_add_border_heights(tile, border)
+
+
+static func _get_border_plane(tile: Tile, direction: Vector2i) -> float:
+	match direction:
+		Vector2i.RIGHT:
+			return tile.get_x(tile.cells.x)
+		Vector2i.DOWN:
+			return tile.get_z(tile.cells.y)
+	return 0.0
+
+
+static func _get_border_cell(tile: Tile, direction: Vector2i, index: int) -> Vector2i:
+	match direction:
+		Vector2i.RIGHT:
+			return Vector2i(tile.cells.x - 1, index)
+		Vector2i.DOWN:
+			return Vector2i(index, tile.cells.y - 1)
+		Vector2i.LEFT:
+			return Vector2i(0, index)
+	return Vector2i(index, 0)
+
+
+## The grid vertex on the border line at the cell's start along the border.
+static func _get_border_vertex(tile: Tile, direction: Vector2i, cell: Vector2i) -> int:
+	var corner := cell
+	match direction:
+		Vector2i.RIGHT:
+			corner += Vector2i.RIGHT
+		Vector2i.DOWN:
+			corner += Vector2i.DOWN
+	return corner.y * tile.side + corner.x
+
+
+## Border vertex heights; the grid has one more vertex than cells along the border.
+static func _add_border_heights(tile: Tile, border: TerrainSeam.Border) -> void:
+	var count := border.cell_columns.size()
+	for index in count:
+		var column := tile.columns[border.vertex_indices[index]]
+		border.vertex_heights.append(column.x + 1 + tile.liquids[column.y])
+	var last := border.vertex_indices[count - 1]
+	var step := 1 if border.direction.y != 0 else tile.side
+	border.vertex_indices.append(last + step)
+	var column := tile.columns[last + step]
+	border.vertex_heights.append(column.x + 1 + tile.liquids[column.y])
 
 
 static func _sample_step_edges(tile: Tile, sampler: FarSurface) -> void:
@@ -203,7 +304,7 @@ static func _add_step_between(
 			_add_step_wall(tile, cell, direction, column, other.x)
 		elif column.x < other.x:
 			_add_step_wall(tile, neighbour, -direction, other, column.x)
-	else:
+	elif tile.seam == null or not tile.seam.has_coarser(direction):
 		var point := (tile.area.position + neighbour * tile.stride).min(tile.area.end)
 		var other: Vector2i = tile.edges.get(point, Vector2i.ZERO)
 		if other.y != 0 and column.x > other.x:
@@ -264,6 +365,8 @@ static func _add_quad(
 
 static func _build_heightfield(tile: Tile) -> void:
 	_add_grid_vertices(tile)
+	for border in tile.borders:
+		TerrainSeam.snap_vertices(border)
 	for z in tile.cells.y:
 		_add_heightfield_row(tile, z)
 

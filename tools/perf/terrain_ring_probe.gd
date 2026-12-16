@@ -8,6 +8,7 @@ const CORNER := Vector2i(4096, 10240)
 
 var _params := OverworldParams.new()
 var _palette := DefaultPalette.build()
+var _flags := ExperimentFlags.new()
 
 
 func _initialize() -> void:
@@ -120,8 +121,10 @@ func _save_experiment(options: Dictionary) -> void:
 		quit(1)
 		return
 	_params.terrain_rings = int(level)
-	var focus := Vector2(CORNER) + Vector2(260, 100)
-	var camera := _install_camera(focus * _params.voxel_size)
+	_flags = ExperimentFlags.parse(options)
+	_apply_season(options)
+	var focus := _focus_of(options)
+	var camera := _install_camera(focus * _params.voxel_size, options)
 	var metres := camera.ground_view_bounds()
 	var view := Rect2(metres.position / _params.voxel_size, metres.size / _params.voxel_size)
 	var keys := TerrainRings.tiles(focus, view, _params.map_size, _params.terrain_rings)
@@ -129,14 +132,31 @@ func _save_experiment(options: Dictionary) -> void:
 	await CliOptions.save_screenshot_and_quit(self, root, options.screenshot)
 
 
-func _install_camera(focus: Vector2) -> OverworldCamera:
+## --focus=<x>,<z> in voxels; the default is the corner of the comparison tiles.
+func _focus_of(options: Dictionary) -> Vector2:
+	var parts := String(options.get("focus", "")).split(",")
+	if parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int():
+		return Vector2(int(parts[0]), int(parts[1]))
+	return Vector2(CORNER) + Vector2(260, 100)
+
+
+## --season=<0..4> sets the palette rows and the snow cover, as the overworld's SeasonClock does.
+func _apply_season(options: Dictionary) -> void:
+	if not options.has("season") or not String(options.season).is_valid_float():
+		return
+	var season := float(options.season)
+	RenderingServer.global_shader_parameter_set(&"season", season)
+	RenderingServer.global_shader_parameter_set(&"snow_cover", SeasonState.snow_cover(season))
+
+
+func _install_camera(focus: Vector2, options: Dictionary) -> OverworldCamera:
 	var camera := OverworldCamera.new()
 	camera.target = Vector3(focus.x, _params.ground_y * _params.voxel_size, focus.y)
 	camera.input_locked = true
 	camera.current = true
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 82.0
-	camera.pitch_deg = -56.0
+	camera.size = float(options.get("view-size", 82.0))
+	camera.pitch_deg = float(options.get("pitch", -56.0))
 	camera.yaw_deg = 18.0
 	root.add_child(camera)
 	var sunlight := DirectionalLight3D.new()
@@ -153,7 +173,8 @@ func _spawn_plan(keys: Array[Vector3i]) -> void:
 	var terrain := Node3D.new()
 	root.add_child(terrain)
 	for key in keys:
-		var tile := FarRegionBuild.build(_params, key)
+		var plan := TerrainSeam.plan_for(key, keys, _flags.seam_mode == ExperimentFlags.SEAM_LOWER)
+		var tile := FarRegionBuild.build(_params, key, plan)
 		var built_key: Vector3i = tile.key
 		var instance := WorldStreamer.make_terrain_instance(tile.terrain, tile.origin, materials)
 		instance.name = "tile_%d_%d_%d" % [built_key.x, built_key.y, built_key.z]
