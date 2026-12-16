@@ -2,84 +2,80 @@ class_name SeamChecker
 extends RefCounted
 ## Geometry checks for terrain seams, in metres with a small tolerance instead of rounding: edges of
 ## triangle meshes in a shared plane are clipped to an interval, cut at every vertex that lies on
-## them and paired by orientation; corners are checked by the angle the incident triangles fill.
+## them and paired by orientation; corners are checked by the edge rays around their vertices in 3D.
 
 const EPSILON := 0.00001
 
 
-## Directed edges of the triangles (but not of downward faces) that lie in the plane, as
-## [Vector2(along, y), Vector2(along, y)].
-static func plane_edges(arrays: Array, origin: Vector3, plane: float, along_z: bool) -> Array:
-	var result := []
+## Directed edges of the triangles that lie in the plane, as [Vector2(along, y), Vector2(along, y)].
+## Edges of downward faces (the underside of a voxel slab, which no seam can close and nobody sees)
+## come back in their own list so the caller can account for them.
+static func plane_edges(arrays: Array, origin: Vector3, plane: float, along_z: bool) -> Dictionary:
+	var result := {"surface": [], "underside": []}
 	if arrays.is_empty():
 		return result
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	for first in range(0, indices.size(), 3):
-		# The underside of a voxel slab is not part of the visible surface that has to close.
-		if normals[indices[first]].y < -0.5:
-			continue
+		var list: Array = result.underside if normals[indices[first]].y < -0.5 else result.surface
 		for corner in 3:
 			var from := vertices[indices[first + corner]] + origin
 			var to := vertices[indices[first + (corner + 1) % 3]] + origin
 			if absf(_across(from, along_z) - plane) < EPSILON * 10.0:
 				if absf(_across(to, along_z) - plane) < EPSILON * 10.0:
-					result.append([_along(from, along_z), _along(to, along_z)])
+					list.append([_along(from, along_z), _along(to, along_z)])
 	return result
 
 
-## Edges whose count differs from that of their opposite twin (one each, or equally many where two
-## faces lie back to back in the plane, as a step band does over a voxel face), after clipping to
-## [low, high] and cutting at every vertex lying on an edge. Vertical edges on the interval ends
-## belong to the neighbour tile.
+## Pieces that do not meet exactly one opposite twin and are not repeated, after clipping the edges
+## to [low, high] and cutting them at every vertex lying on them. Vertical pieces on the interval
+## ends belong to the sibling tile next door; `end_problems` accounts for them.
+static func open_edges(edges: Array, low: float, high: float) -> Array:
+	var counted := _count_pieces(edges, low, high, false)
+	var open := []
+	for key: Vector2i in counted.counts:
+		var twin: int = counted.counts.get(Vector2i(key.y, key.x), 0)
+		if counted.counts[key] != 1 or twin != 1:
+			open.append(counted.ends[key])
+	return open
+
+
 static func count_open(edges: Array, low: float, high: float) -> int:
 	return open_edges(edges, low, high).size()
 
 
-## The unpaired pieces of `count_open` as [from, to] points.
-static func open_edges(edges: Array, low: float, high: float) -> Array:
-	var clipped := []
-	var points: Array[Vector2] = []
+## Vertical pieces on the interval ends that appear more than once or already have a twin; each
+## must stand alone, as its twin belongs to the sibling tile that is not part of the pair.
+static func end_problems(edges: Array, low: float, high: float) -> int:
+	var counted := _count_pieces(edges, low, high, true)
+	var problems := 0
+	for key: Vector2i in counted.counts:
+		if counted.counts[key] != 1 or counted.counts.has(Vector2i(key.y, key.x)):
+			problems += 1
+	return problems
+
+
+## Total length of the edges inside [low, high].
+static func length_within(edges: Array, low: float, high: float) -> float:
+	var total := 0.0
 	for edge: Array in edges:
 		var piece := _clip(edge[0], edge[1], low, high)
 		if not piece.is_empty():
-			clipped.append(piece)
-			points.append(piece[0])
-			points.append(piece[1])
-	var ids := {}
-	var ends := {}
-	var counts := {}
-	for piece: Array in clipped:
-		var cuts := _cut(piece[0], piece[1], points)
-		for index in cuts.size() - 1:
-			var key := Vector2i(_id(cuts[index], ids), _id(cuts[index + 1], ids))
-			counts[key] = counts.get(key, 0) + 1
-			ends[key] = [cuts[index], cuts[index + 1]]
-	var open := []
-	for key: Vector2i in counts:
-		if counts[key] != counts.get(Vector2i(key.y, key.x), 0):
-			open.append(ends[key])
-	return open
+			total += piece[0].distance_to(piece[1])
+	return total
 
 
-## Sum of the angles (top view) of all triangles with a corner at `corner_xz`, and how many.
-static func fan_at(sources: Array, corner_xz: Vector2) -> Dictionary:
-	var angle := 0.0
-	var count := 0
+## For every vertex of the sources within the corner's column, the rays of the triangle edges that
+## leave it and arrive at it in 3D: each ray must have exactly one of each. Returns the violations.
+static func star_problems(sources: Array, corner_xz: Vector2) -> int:
+	var stars := {}
 	for source: Array in sources:
-		var arrays: Array = source[0]
-		var origin: Vector3 = source[1]
-		if arrays.is_empty():
-			continue
-		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-		for first in range(0, indices.size(), 3):
-			var found := _fan_corner(vertices, indices, first, origin, corner_xz)
-			if found > 0.0:
-				angle += found
-				count += 1
-	return {"angle": angle, "count": count}
+		_collect_star(source[0], source[1], corner_xz, stars)
+	var problems := 0
+	for star: Array in stars.values():
+		problems += _star_violations(star[1], star[2])
+	return problems if not stars.is_empty() else 1
 
 
 ## Largest height (metres) over which two faces facing `direction` share the plane at some point
@@ -99,11 +95,8 @@ static func max_overlap(
 				spans.append(span)
 		for first in spans.size():
 			for second in range(first + 1, spans.size()):
-				var shared := (
-					minf(spans[first][1], spans[second][1])
-					- maxf(spans[first][0], spans[second][0])
-				)
-				worst = maxf(worst, shared)
+				var top := minf(spans[first][1], spans[second][1])
+				worst = maxf(worst, top - maxf(spans[first][0], spans[second][0]))
 	return worst
 
 
@@ -115,10 +108,13 @@ static func _along(point: Vector3, along_z: bool) -> Vector2:
 	return Vector2(point.z if along_z else point.x, point.y)
 
 
-static func _clip(from: Vector2, to: Vector2, low: float, high: float) -> Array:
+static func _clip(from: Vector2, to: Vector2, low: float, high: float, ends: bool = false) -> Array:
 	if absf(from.x - to.x) < EPSILON:
-		if from.x > low + EPSILON and from.x < high - EPSILON:
+		var at_end := absf(from.x - low) < EPSILON or absf(from.x - high) < EPSILON
+		if at_end == ends and from.x > low - EPSILON and from.x < high + EPSILON:
 			return [from, to]
+		return []
+	if ends:
 		return []
 	var start := clampf((low - from.x) / (to.x - from.x), 0.0, 1.0)
 	var end := clampf((high - from.x) / (to.x - from.x), 0.0, 1.0)
@@ -165,27 +161,79 @@ static func _id(point: Vector2, ids: Dictionary) -> int:
 	return ids[cell][1]
 
 
-static func _fan_corner(
-	vertices: PackedVector3Array,
-	indices: PackedInt32Array,
-	first: int,
-	origin: Vector3,
-	corner: Vector2
-) -> float:
-	var flat: Array[Vector2] = []
-	var at := -1
-	for slot in 3:
-		var point := vertices[indices[first + slot]] + origin
-		flat.append(Vector2(point.x, point.z))
-		if flat[slot].distance_to(corner) < EPSILON * 10.0:
-			at = slot
-	if at < 0:
-		return 0.0
-	var first_arm := flat[(at + 1) % 3] - flat[at]
-	var second_arm := flat[(at + 2) % 3] - flat[at]
-	if absf(first_arm.cross(second_arm)) < EPSILON * EPSILON:
-		return 0.0
-	return absf(first_arm.angle_to(second_arm))
+static func _count_pieces(edges: Array, low: float, high: float, ends: bool) -> Dictionary:
+	var clipped := []
+	var points: Array[Vector2] = []
+	for edge: Array in edges:
+		var piece := _clip(edge[0], edge[1], low, high, ends)
+		if not piece.is_empty():
+			clipped.append(piece)
+			points.append(piece[0])
+			points.append(piece[1])
+	var ids := {}
+	var result := {"counts": {}, "ends": {}}
+	for piece: Array in clipped:
+		var cuts := _cut(piece[0], piece[1], points)
+		for index in cuts.size() - 1:
+			var key := Vector2i(_id(cuts[index], ids), _id(cuts[index + 1], ids))
+			result.counts[key] = result.counts.get(key, 0) + 1
+			result.ends[key] = [cuts[index], cuts[index + 1]]
+	return result
+
+
+static func _collect_star(
+	arrays: Array, origin: Vector3, corner: Vector2, stars: Dictionary
+) -> void:
+	if arrays.is_empty():
+		return
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	for first in range(0, indices.size(), 3):
+		for corner_index in 3:
+			var from := vertices[indices[first + corner_index]] + origin
+			var to := vertices[indices[first + (corner_index + 1) % 3]] + origin
+			_add_ray(from, to, corner, stars, true)
+			_add_ray(to, from, corner, stars, false)
+
+
+## Registers the edge as seen from `from` when that vertex stands in the corner column.
+static func _add_ray(
+	from: Vector3, to: Vector3, corner: Vector2, stars: Dictionary, leaving: bool
+) -> void:
+	if Vector2(from.x, from.z).distance_to(corner) > EPSILON * 10.0:
+		return
+	var key := Vector2i(0, roundi(from.y / (EPSILON * 10.0)))
+	for shift in [-1, 0, 1]:
+		if stars.has(key + Vector2i(0, shift)):
+			key += Vector2i(0, shift)
+			break
+	if not stars.has(key):
+		stars[key] = [from, [], []]
+	var ray := (to - from).normalized()
+	stars[key][1 if leaving else 2].append(ray)
+
+
+static func _star_violations(leaving: Array, arriving: Array) -> int:
+	var rays: Array[Vector3] = []
+	for ray: Vector3 in leaving + arriving:
+		var known := false
+		for other in rays:
+			known = known or other.dot(ray) > 1.0 - 0.000001
+		if not known:
+			rays.append(ray)
+	var problems := 0
+	for ray in rays:
+		if _near(leaving, ray) != 1 or _near(arriving, ray) != 1:
+			problems += 1
+	return problems
+
+
+static func _near(rays: Array, ray: Vector3) -> int:
+	var count := 0
+	for other: Vector3 in rays:
+		if other.dot(ray) > 1.0 - 0.000001:
+			count += 1
+	return count
 
 
 static func _facing_triangles(

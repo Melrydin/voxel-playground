@@ -1,9 +1,10 @@
 @tool
 class_name FineSeam
 extends RefCounted
-## Joins the voxel mesh of a finest-level tile to level-1 step neighbours. The voxel mesh cannot be
-## changed, so vertical bands are added in the border plane between its lowest exposed edge, which
-## is the lower of its own and the neighbour's real column top, and the neighbour's flat step.
+## Joins the voxel mesh of a finest-level tile to level-1 step neighbours. The side faces the voxel
+## mesh draws towards the real neighbour columns are dropped from the border plane and replaced by
+## vertical bands between the tile's own column tops and the neighbour's flat steps, so exactly one
+## face covers each part of the plane.
 
 
 ## Returns `terrain` with the bands of every coarser side of `plan` merged in.
@@ -19,19 +20,31 @@ static func join(
 	var sampler := FarSurface.new(params, palette, area.grow(2))
 	var ground := VoxelMeshArrays.SurfaceBuilder.new()
 	var water := VoxelMeshArrays.SurfaceBuilder.new()
+	var kept := terrain.duplicate()
 	for direction in plan.coarser:
+		for surface_name: String in kept:
+			kept[surface_name] = _strip(kept[surface_name], direction, area, params.voxel_size)
 		var border := _make_border(params, palette, area, direction, plan.lower)
 		border.ground = ground
 		border.water = water
 		_fill_columns(border, sampler, area)
 		TerrainSeam.sample_coarse(border, sampler, area, 2)
 		TerrainSeam.add_bands(border)
+	return _merge_all(params, kept, ground, water)
+
+
+static func _merge_all(
+	params: OverworldParams,
+	kept: Dictionary,
+	ground: VoxelMeshArrays.SurfaceBuilder,
+	water: VoxelMeshArrays.SurfaceBuilder
+) -> Dictionary:
 	var bands := {"opaque": ground.to_arrays(), "emissive": [], "water": water.to_arrays()}
 	if params.uses_color8_terrain():
 		bands = TerrainAttributes.convert_all(bands)
 	var merged := {}
-	for surface_name: String in terrain:
-		merged[surface_name] = _merge(terrain[surface_name], bands.get(surface_name, []))
+	for surface_name: String in kept:
+		merged[surface_name] = _merge(kept[surface_name], bands.get(surface_name, []))
 	return merged
 
 
@@ -65,7 +78,7 @@ static func _make_border(
 	return border
 
 
-## Per voxel column the lower of the tile's last column and its real neighbour, as flat segments.
+## Per voxel column the top of the tile's last column, as flat segments.
 static func _fill_columns(border: TerrainSeam.Border, sampler: FarSurface, area: Rect2i) -> void:
 	var direction := border.direction
 	var along_x := direction.y != 0
@@ -73,11 +86,34 @@ static func _fill_columns(border: TerrainSeam.Border, sampler: FarSurface, area:
 	var positive := direction.x > 0 or direction.y > 0
 	var plane := _plane_voxels(area, direction)
 	var inside := plane - 1 if positive else plane
-	var outside := plane if positive else plane - 1
 	for index in border.along.size() - 1:
-		var own := _sample(sampler, inside, start + index, along_x)
-		var other := _sample(sampler, outside, start + index, along_x)
-		border.cell_columns.append(other if other.y != 0 and other.x < own.x else own)
+		border.cell_columns.append(_sample(sampler, inside, start + index, along_x))
+
+
+## `arrays` without the triangles of faces that lie in the border plane and face the neighbour.
+static func _strip(arrays: Array, direction: Vector2i, area: Rect2i, voxel_size: float) -> Array:
+	if arrays.is_empty():
+		return arrays
+	var along_z := direction.x != 0
+	var plane := (
+		(_plane_voxels(area, direction) - (area.position.x if along_z else area.position.y))
+		* voxel_size
+	)
+	var facing := Vector3(direction.x, 0, direction.y)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var kept := PackedInt32Array()
+	for first in range(0, indices.size(), 3):
+		var in_plane := normals[indices[first]] == facing
+		for corner in 3:
+			var vertex := vertices[indices[first + corner]]
+			in_plane = in_plane and absf((vertex.x if along_z else vertex.z) - plane) < 0.00001
+		if not in_plane:
+			kept.append_array(indices.slice(first, first + 3))
+	var stripped := arrays.duplicate()
+	stripped[Mesh.ARRAY_INDEX] = kept
+	return stripped
 
 
 static func _plane_voxels(area: Rect2i, direction: Vector2i) -> int:

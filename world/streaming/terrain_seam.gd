@@ -73,14 +73,22 @@ static func plan_for(key: Vector3i, tiles: Array[Vector3i], lower_cover: bool) -
 		)
 		if leaves.has(coarse):
 			plan.coarser.append(direction)
-		elif key.y > 0 and _has_finer(key, probe, leaves):
+		elif key.y > 0 and _has_finer(key, probe, direction, leaves):
 			plan.finer.append(direction)
 	return plan
 
 
-static func _has_finer(key: Vector3i, probe: Vector2i, leaves: Dictionary) -> bool:
-	var half := (TerrainRings.BASE_TILE_VOXELS << key.y) / 2.0
-	return leaves.has(Vector3i(floori(probe.x / half), key.y - 1, floori(probe.y / half)))
+## Finer tiles line the side in two halves. A half may lie outside the map, so either one counts.
+static func _has_finer(
+	key: Vector3i, probe: Vector2i, direction: Vector2i, leaves: Dictionary
+) -> bool:
+	var edge := TerrainRings.BASE_TILE_VOXELS << key.y
+	var half := edge / 2.0
+	var shift := Vector2i(-direction.y, direction.x) * (edge >> 2)
+	for point in [probe + shift, probe - shift]:
+		if leaves.has(Vector3i(floori(point.x / half), key.y - 1, floori(point.y / half))):
+			return true
+	return false
 
 
 ## Fills `line` and `cells` from the sampler. Samples lie on the border line and, for the − sides,

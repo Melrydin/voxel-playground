@@ -10,6 +10,8 @@ const RIVER_ON_BOTH := 0.47
 const RIVER_ON_ZERO_X := 0.24
 const RIVER_ON_ZERO_Z := 0.09
 const MAP_EDGE := 4102
+## River axes that cross the plane x = 1024 at the map edge (z 4096..4102) for the clipped level-0 case.
+const CLIPPED_RIVERS := [0.26336565, 0.26360944]
 ## Level-2 tiles and their level-3 neighbours: [fine key, coarse key, side of the fine tile, river_x].
 const SIDE_CASES := [
 	[Vector3i(1, 2, 0), Vector3i(1, 3, 0), Vector2i.RIGHT, RIVER_ON_X_PLANE],
@@ -81,6 +83,7 @@ func _make_params(river_x: float = 0.22, map_size: int = MAP) -> OverworldParams
 	params.river_width = 0 if river_x == 0.22 else 80
 	params.puddle_count = 0
 	params.grass_tuft_density = 0.0
+	params.flower_density = 0.0
 	params.terrain_color8 = false
 	return params
 
@@ -166,8 +169,8 @@ func test_unjoined_borders_are_open() -> void:
 		assert_gt(open, 0, "no join across %s at level %d" % [case[2], case[0].y])
 
 
-# Alle vier Eckkombinationen: beide Seiten dicht, um die Ecke liegt genau ein voller Winkel
-func test_corner_combinations_close_both_sides_and_fill_the_corner() -> void:
+# Alle vier Eckkombinationen: beide Seiten dicht, am Eckpunkt hat jede Kante in 3D genau eine Gegenkante
+func test_corner_combinations_close_both_sides_in_3d() -> void:
 	for case in CORNER_CASES:
 		var sides: Array[Vector2i] = []
 		for neighbour: Array in case[1]:
@@ -181,9 +184,8 @@ func test_corner_combinations_close_both_sides_and_fill_the_corner() -> void:
 				_between(fine, coarse, neighbour[1]), 0, "%s across %s" % [case[0], neighbour[1]]
 			)
 		around.append(_build(case[2], null, RIVER_ON_BOTH))
-		var fan := SeamChecker.fan_at(_sources(around), _corner_of(fine.area, sides))
-		assert_almost_eq(fan.angle, TAU, 0.001, "tile %s corner angle" % case[0])
-		assert_gte(fan.count, 4, "tile %s corner triangles" % case[0])
+		var problems := SeamChecker.star_problems(_sources(around), _corner_of(fine.area, sides))
+		assert_eq(problems, 0, "tile %s corner: one ray in, one out" % case[0])
 
 
 # Wasser bleibt auf einer Welthöhe, flach und tief, mit und ohne Naht
@@ -264,13 +266,58 @@ func test_asymmetric_crossing_and_coarse_edge_across_the_tile_end_close() -> voi
 	var fine := PackedFloat64Array([46.0, 43.0])
 	var coarse := PackedFloat64Array([42.0, 44.0])
 	TerrainSeam._add_band(border, 0, Vector2(0.0, 0.2), fine, coarse)
-	var edges := SeamChecker.plane_edges(border.ground.to_arrays(), Vector3.ZERO, 0.0, true)
+	var edges: Array = (
+		SeamChecker.plane_edges(border.ground.to_arrays(), Vector3.ZERO, 0.0, true).surface
+	)
 	edges.append([Vector2(0.0, 46.0 * 0.05), Vector2(0.2, 43.0 * 0.05)])
 	edges.append([Vector2(0.3, 45.0 * 0.05), Vector2(-0.1, 41.0 * 0.05)])
 	assert_gt(edges.size(), 2)
 	assert_eq(SeamChecker.count_open(edges, 0.0, 0.2), 0)
 	edges.append([Vector2(0.1, 0.0), Vector2(0.15, 0.2)])
 	assert_gt(SeamChecker.count_open(edges, 0.0, 0.2), 0, "a stray edge is reported")
+
+
+# Was die Prüfung nicht zählt, ist erklärt: Ränder des Intervalls und die Unterseite der Voxelplatte
+func test_checker_accounts_for_interval_ends_and_slab_undersides() -> void:
+	for case in SIDE_CASES + STEP_CASES + ZERO_CASES:
+		var side: Vector2i = case[2]
+		var fine := _build(case[0], _plan([side]), case[3])
+		var coarse_plan := _plan([], false, [-side]) if case[0].y == 0 else null
+		var lists := _lists(fine, _build(case[1], coarse_plan, case[3]), side)
+		assert_eq(SeamChecker.end_problems(lists.surface, lists.low, lists.high), 0, str(case))
+		var length := SeamChecker.length_within(lists.underside, lists.low, lists.high)
+		if case[0].y > 0:
+			assert_eq(length, 0.0, "far tiles have no underside %s" % case[2])
+			continue
+		assert_almost_eq(length, lists.high - lists.low, 0.001, "one underside strip, level 0")
+		for edge: Array in lists.fine_underside:
+			assert_almost_eq(edge[0].y, _lowest(fine), 0.0001)
+			assert_almost_eq(edge[1].y, _lowest(fine), 0.0001)
+
+
+# Fein am Kartenrand (6 Voxel) neben einer Stufenkachel: nur die feine Seite baut die Naht
+func test_level_zero_clipped_by_the_map_edge_beside_a_level_one_tile() -> void:
+	var fine_key := Vector3i(3, 0, 16)
+	var coarse_key := Vector3i(2, 1, 8)
+	var tiles: Array[Vector3i] = [fine_key, coarse_key]
+	var fine_plan := TerrainSeam.plan_for(fine_key, tiles, false)
+	var coarse_plan := TerrainSeam.plan_for(coarse_key, tiles, false)
+	assert_eq(fine_plan.coarser, [Vector2i.RIGHT] as Array[Vector2i])
+	assert_eq(coarse_plan.finer, [Vector2i.LEFT] as Array[Vector2i])
+	for river_x in CLIPPED_RIVERS:
+		var fine := _build(fine_key, fine_plan, river_x, MAP_EDGE)
+		var coarse := _build(coarse_key, coarse_plan, river_x, MAP_EDGE)
+		assert_eq(fine.area.size.y, 6)
+		assert_eq(_between(fine, coarse, Vector2i.RIGHT), 0, "river %s" % river_x)
+		var loose := _build(fine_key, null, river_x, MAP_EDGE)
+		assert_gt(
+			_between(loose, coarse, Vector2i.RIGHT), 0, "no fine band: open, river %s" % river_x
+		)
+		var walled := _build(coarse_key, _plan([]), river_x, MAP_EDGE)
+		var doubled := _between(fine, walled, Vector2i.RIGHT)
+		assert_gt(
+			doubled, 0, "a coarse wall beside the fine band doubles faces, river %s" % river_x
+		)
 
 
 # --seam kennt join und lower; alles andere bleibt beim Standard und wird gewarnt
@@ -311,16 +358,27 @@ func _open_edges(case: Array, joined: bool) -> int:
 
 ## Open edges in the plane the fine tile shares with `coarse` across `side`.
 func _between(fine: Dictionary, coarse: Dictionary, side: Vector2i) -> int:
+	var lists := _lists(fine, coarse, side)
+	return SeamChecker.count_open(lists.surface, lists.low, lists.high)
+
+
+## The surface and underside edges of both tiles in their shared plane, and the shared interval.
+func _lists(fine: Dictionary, coarse: Dictionary, side: Vector2i) -> Dictionary:
 	var along_z := side.x != 0
 	var area: Rect2i = fine.area
-	var plane := _plane_metres(area, side)
-	var low := (area.position.y if along_z else area.position.x) * 0.05
-	var high := (area.end.y if along_z else area.end.x) * 0.05
-	var edges := []
+	var lists := {"surface": [], "underside": [], "fine_underside": []}
+	lists.low = (area.position.y if along_z else area.position.x) * 0.05
+	lists.high = (area.end.y if along_z else area.end.x) * 0.05
 	for tile in [fine, coarse]:
 		for arrays: Array in [tile.terrain.opaque, tile.terrain.water]:
-			edges.append_array(SeamChecker.plane_edges(arrays, tile.origin, plane, along_z))
-	return SeamChecker.count_open(edges, low, high)
+			var found := SeamChecker.plane_edges(
+				arrays, tile.origin, _plane_metres(area, side), along_z
+			)
+			lists.surface.append_array(found.surface)
+			lists.underside.append_array(found.underside)
+			if tile == fine:
+				lists.fine_underside.append_array(found.underside)
+	return lists
 
 
 func _plane_metres(area: Rect2i, side: Vector2i) -> float:
@@ -388,3 +446,12 @@ func _lowest(tile: Dictionary) -> float:
 	for point: Vector3 in tile.terrain.opaque[Mesh.ARRAY_VERTEX]:
 		lowest = minf(lowest, point.y)
 	return lowest
+
+
+# Die Eckprüfung ist empfindlich: ein offenes Dreieck an der Ecke hat keine Gegenkanten
+func test_star_check_reports_an_open_corner() -> void:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.BACK])
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2])
+	assert_gt(SeamChecker.star_problems([[arrays, Vector3.ZERO]], Vector2.ZERO), 0)
