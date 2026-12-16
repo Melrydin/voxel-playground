@@ -207,23 +207,19 @@ func test_corners_of_malformed_records_are_empty() -> void:
 	assert_true(QuadGeometry.corners(PackedByteArray([1, 2, 3])).is_empty())
 
 
-func test_corners_match_the_cpu_expansion_for_every_face_and_diagonal() -> void:
-	# The CPU expansion and the shader decode every accepted record the same way, so stretched
-	# rectangles are checked with a flipped diagonal and with uneven AO too.
+func test_geometry_matches_face_axes_for_every_direction_and_diagonal() -> void:
 	for face in QuadCodec.FACE_COUNT:
 		for size in [Vector2i(3, 2), Vector2i.ONE]:
 			for ao in [[2, 2, 2, 2], [3, 1, 2, 0]]:
 				for flip in [false, true]:
-					_assert_matches_expansion(face, size, ao, flip)
+					_assert_geometry(face, size, ao, flip)
 
 
-func _assert_matches_expansion(face: int, size: Vector2i, ao: Array, flip: bool) -> void:
+func _assert_geometry(face: int, size: Vector2i, ao: Array, flip: bool) -> void:
 	var cell := Vector3i(4, 5, 6)
 	var bytes := QuadCodec.pack(cell, size, face, 7, PackedInt32Array(ao), flip)
-	var packed := PackedByteArray()
-	packed.append_array(bytes)
 	var data := {
-		"opaque": packed,
+		"opaque": bytes,
 		"emissive": PackedByteArray(),
 		"water": PackedByteArray(),
 		"variations": {7: 0.5},
@@ -232,14 +228,28 @@ func _assert_matches_expansion(face: int, size: Vector2i, ao: Array, flip: bool)
 	var arrays: Array = PackedChunk.expand(data, 1.0).opaque
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	var corners := QuadGeometry.corners(bytes)
-	var order := QuadGeometry.corner_order(flip)
+	var expected_corners := _expected_corners(face, cell, size)
+	var expected_order := PackedInt32Array([1, 2, 3, 1, 3, 0] if flip else [0, 1, 2, 0, 2, 3])
 	var label := "face %d size %s flip %s" % [face, size, flip]
-	assert_eq(corners.size(), 4, label)
-	assert_eq(indices.size(), 6, label)
+	assert_eq(QuadGeometry.corners(bytes), expected_corners, label)
+	assert_eq(QuadGeometry.corner_order(flip), expected_order, label)
+	assert_eq(vertices, expected_corners, label)
+	assert_eq(indices, expected_order, label)
 	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-	var shades := VoxelMesher.FACES[face][3] as float
-	for i in 6:
-		assert_eq(vertices[indices[i]], corners[order[i]], "%s index %d" % [label, i])
-		var expected: float = shades * VoxelMesher.AO_CURVE[ao[order[i]]]
-		assert_almost_eq(colors[indices[i]].r, expected, 0.0001, "%s ao %d" % [label, i])
+	var shade: float = VoxelMesher.FACES[face][3]
+	for corner in 4:
+		var expected: float = shade * VoxelMesher.AO_CURVE[ao[corner]]
+		assert_almost_eq(colors[corner].r, expected, 0.0001, "%s AO %d" % [label, corner])
+
+
+func _expected_corners(face: int, cell: Vector3i, size: Vector2i) -> PackedVector3Array:
+	var normal: Vector3i = VoxelMesher.FACES[face][0]
+	var u_axis: Vector3i = VoxelMesher.FACES[face][1]
+	var v_axis: Vector3i = VoxelMesher.FACES[face][2]
+	var low := cell + normal.max(Vector3i.ZERO)
+	var corners := PackedVector3Array()
+	for signs in VoxelMesher.CORNER_SIGNS:
+		var width := size.x if signs.x > 0 else 0
+		var height := size.y if signs.y > 0 else 0
+		corners.append(Vector3(low + u_axis * width + v_axis * height))
+	return corners

@@ -97,7 +97,13 @@ func _assert_same_packed(grid: VoxelGrid, palette: VoxelPalette, key: Vector3i) 
 	for surface in ["opaque", "emissive", "water"]:
 		assert_eq(actual[surface], expected[surface], "%s records at %s" % [surface, key])
 	assert_eq_deep(actual.variations, expected.variations)
-	assert_eq(actual.requires_classic, expected.requires_classic)
+	assert_false(actual.requires_classic)
+	assert_false(expected.requires_classic)
+	_assert_same_arrays(
+		PackedChunk.expand(actual, VOXEL_SIZE),
+		VoxelMesher.build_chunk_arrays_gdscript(grid, palette, key, VOXEL_SIZE),
+		"packed expansion at %s" % key
+	)
 
 
 static func _remap_brick(palette: VoxelPalette) -> void:
