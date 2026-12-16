@@ -48,6 +48,7 @@ func _ready() -> void:
 		var streamer := _streamer()
 		if streamer != null:
 			streamer.measure = true
+	_apply_face_cull()
 	_fit_overworld()
 	_apply_camera_options()
 	_apply_time_of_day()
@@ -157,6 +158,19 @@ func _apply_terrain_format() -> void:
 	var params := generator.params.duplicate() as WorldParams
 	params.terrain_color8 = format == "color8"
 	generator.params = params
+
+
+## --face-cull=count reports how many terrain rectangles face away from the camera; it needs
+## --perf-detail, which turns the region metrics on.
+func _apply_face_cull() -> void:
+	if not _options.has("face-cull"):
+		return
+	var mode := StringName(String(_options["face-cull"]))
+	var streamer := _streamer()
+	if mode != DirectionalTerrain.MODE_COUNT or streamer == null or not streamer.measure:
+		Log.warn("ignoring --face-cull=%s (count, with --perf-detail)" % mode, "WorldView")
+		return
+	streamer.face_cull = mode
 
 
 func _fit_overworld() -> void:
@@ -310,6 +324,8 @@ func _detail_report(summary: Dictionary) -> Dictionary:
 		var regions := RegionMetrics.summarize(streamer.take_metrics())
 		regions.merge(streamer.region_counts())
 		report.region_stats = regions
+		if streamer.face_cull != &"":
+			report.face_cull = streamer.face_cull_stats(get_viewport().get_camera_3d())
 	else:
 		report.region_stats = null
 	return report
