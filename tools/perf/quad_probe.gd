@@ -1,6 +1,7 @@
 extends SceneTree
 ## Measures both decoders on a local device without starting the game scene.
 
+const SubmissionProbe = preload("res://tools/perf/quad_submission_probe.gd")
 const CATEGORY := "QuadProbe"
 const REGION := Vector2i(1, 3)
 const REGION_CHUNKS := 8
@@ -11,6 +12,13 @@ const DRAWS_PER_SAMPLE := 12
 const DEPTH_TOLERANCE := 0.000001
 const AO_TOLERANCE := 0.00001
 const COLOR_TOLERANCE := 0.00001
+const DECODER_MODE := "decoder"
+const MODES := [DECODER_MODE, "single", "indirect", "paired", "draw-id-check"]
+
+
+class Region:
+	var grid := VoxelGrid.new()
+	var chunks: Array[Vector3i]
 
 
 class Diagnostics:
@@ -60,15 +68,32 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	Log.min_level = Log.Level.INFO
+	var mode := _read_mode()
+	var face_mask := _read_face_mask()
+	if mode not in MODES or face_mask < 0:
+		Log.error(
+			"expected --mode=decoder|single|indirect|paired|draw-id-check and face mask 1–63",
+			CATEGORY
+		)
+		quit(1)
+		return
 	var device: RenderingDevice
 	if RenderingServer.get_rendering_device() != null:
 		device = RenderingServer.create_local_rendering_device()
-	if not QuadDraw.can_run(device):
-		Log.min_level = Log.Level.INFO
+	if not QuadDraw.supports_indirect(device):
 		Log.info("SKIP: no local RenderingDevice", CATEGORY)
 		quit(0)
 		return
-	Log.min_level = Log.Level.INFO
+	_log_device(device)
+	var passed := _run_mode(device, mode, face_mask)
+	device.free()
+	if not passed:
+		Log.error("FAIL: offscreen comparison did not complete", CATEGORY)
+	quit(0 if passed else 1)
+
+
+func _log_device(device: RenderingDevice) -> void:
 	Log.info(
 		(
 			"%s / %s / %s, offscreen %s"
@@ -81,20 +106,50 @@ func _run() -> void:
 		),
 		CATEGORY
 	)
+
+
+func _run_mode(device: RenderingDevice, mode: String, face_mask: int) -> bool:
+	if mode == "draw-id-check":
+		return SubmissionProbe.new().check_draw_id(device, _palette)
+	if mode != DECODER_MODE:
+		var region := _build_region()
+		return SubmissionProbe.new().run(
+			device,
+			_palette,
+			region.grid,
+			region.chunks,
+			_build_region_view(),
+			_build_light_view(),
+			mode,
+			face_mask
+		)
 	var passed := _draw.setup(device, _palette) and _run_comparison()
 	_draw.release()
 	_draw.release()
-	device.free()
-	if not passed:
-		Log.error("FAIL: offscreen comparison did not complete", CATEGORY)
-	quit(0 if passed else 1)
+	return passed
+
+
+static func _read_mode() -> String:
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--mode="):
+			return argument.trim_prefix("--mode=")
+	return DECODER_MODE
+
+
+static func _read_face_mask() -> int:
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--face-mask="):
+			var value := argument.trim_prefix("--face-mask=")
+			return value.to_int() if value.is_valid_int() and value.to_int() in range(1, 64) else -1
+	return 0x3f
 
 
 func _run_comparison() -> bool:
 	if not _check_cube() or not _check_saddle() or not _check_neighbours():
 		return false
 	var view := _build_region_view()
-	if not _prepare_region():
+	var region := _build_region()
+	if not _prepare(region.grid, region.chunks):
 		return false
 	_log_geometry()
 	var result := _compare_diagnostics("river (1,3)", view)
@@ -162,24 +217,27 @@ func _check_neighbours() -> bool:
 	return result != null and result.passed() and result.columns.size() == 2
 
 
-func _prepare_region() -> bool:
+func _build_region() -> Region:
 	var params := OverworldParams.new()
 	params.world_seed = SEED
 	params.terrain_region_chunks = REGION_CHUNKS
 	params.voxel_size = VOXEL_SIZE
 	var size := REGION_CHUNKS * VoxelGrid.CHUNK_SIZE
 	var area := Rect2i(REGION * size, Vector2i(size, size))
-	var grid := VoxelGrid.new()
+	var region := Region.new()
 	# Match RegionBuild's one-voxel padding and ownership, keeping the grid for both draw paths.
-	params.create_blueprint().build_terrain_region(grid, _palette, area.grow(1))
+	params.create_blueprint().build_terrain_region(region.grid, _palette, area.grow(1))
 	var key := Vector3i(REGION.x, 0, REGION.y)
-	var chunks := RegionBuild.own_chunks(grid, key, REGION_CHUNKS)
-	chunks.sort()
+	region.chunks = RegionBuild.own_chunks(region.grid, key, REGION_CHUNKS)
+	region.chunks.sort()
 	Log.info(
-		"region=%s seed=%d chunks=%d voxel=%.2f m, summer" % [key, SEED, chunks.size(), VOXEL_SIZE],
+		(
+			"region=%s seed=%d chunks=%d voxel=%.2f m, summer"
+			% [key, SEED, region.chunks.size(), VOXEL_SIZE]
+		),
 		CATEGORY
 	)
-	return _prepare(grid, chunks)
+	return region
 
 
 func _prepare(grid: VoxelGrid, keys: Array[Vector3i]) -> bool:
@@ -194,6 +252,12 @@ func _build_region_view() -> Projection:
 	var size := REGION_CHUNKS * VoxelGrid.CHUNK_SIZE * VOXEL_SIZE
 	var center := (Vector2(REGION) + Vector2(0.5, 0.5)) * size
 	return _make_view(Vector3(center.x, 0.8, center.y), Vector3(8.0, 17.0, 11.0), 17.0)
+
+
+func _build_light_view() -> Projection:
+	var size := REGION_CHUNKS * VoxelGrid.CHUNK_SIZE * VOXEL_SIZE
+	var focus := (Vector2(REGION) + Vector2(0.25, 0.75)) * size
+	return _make_view(Vector3(focus.x, 0.8, focus.y), Vector3(-9.0, 12.0, 3.0), 8.0)
 
 
 func _make_view(focus: Vector3, offset: Vector3, height: float) -> Projection:

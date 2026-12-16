@@ -44,6 +44,13 @@ class Batch:
 	var index_array: RID
 
 
+class ArenaBuffers:
+	var records: RID
+	var entries: RID
+	var commands: RID
+	var uniform_set: RID
+
+
 var device: RenderingDevice
 var reference := DrawPath.new()
 var packed := DrawPath.new()
@@ -59,13 +66,9 @@ func setup(rendering_device: RenderingDevice, palette: VoxelPalette) -> bool:
 	if shader_file == null:
 		Log.error("could not load shader %s" % SHADER_PATH, "QuadDraw")
 		return false
-	var palette_texture := _create_palette_texture(palette)
-	var sampler := _keep_shared(device.sampler_create(RDSamplerState.new()))
-	if not palette_texture.is_valid() or not sampler.is_valid():
+	var palette_binding := _create_palette_binding(palette)
+	if palette_binding == null:
 		return false
-	var palette_binding := _make_uniform(
-		RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, [sampler, palette_texture]
-	)
 	_vertex_format = _create_vertex_format()
 	return (
 		_create_path(reference, shader_file, &"expanded", palette_binding, _vertex_format)
@@ -74,6 +77,50 @@ func setup(rendering_device: RenderingDevice, palette: VoxelPalette) -> bool:
 		)
 		and _create_shared_indices()
 	)
+
+
+func setup_arena(
+	rendering_device: RenderingDevice, palette: VoxelPalette, version: StringName
+) -> bool:
+	device = rendering_device
+	var shader_file := load(SHADER_PATH) as RDShaderFile
+	if shader_file == null:
+		return false
+	var binding := _create_palette_binding(palette)
+	if binding == null:
+		return false
+	return (
+		_create_path(packed, shader_file, version, binding, RenderingDevice.INVALID_ID)
+		and _create_shared_indices()
+	)
+
+
+func create_arena_buffers(record_bytes: int, draw_count: int) -> ArenaBuffers:
+	var buffers := ArenaBuffers.new()
+	buffers.records = _keep_batch(device.storage_buffer_create(record_bytes))
+	buffers.entries = _keep_batch(
+		device.storage_buffer_create(draw_count * QuadCommands.ENTRY_SIZE)
+	)
+	buffers.commands = _keep_batch(
+		device.storage_buffer_create(
+			draw_count * QuadCommands.COMMAND_SIZE,
+			PackedByteArray(),
+			RenderingDevice.STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT
+		)
+	)
+	if (
+		not buffers.records.is_valid()
+		or not buffers.entries.is_valid()
+		or not buffers.commands.is_valid()
+	):
+		return null
+	var records := _make_uniform(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, [buffers.records])
+	var entries := _make_uniform(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, [buffers.entries])
+	entries.binding = 1
+	buffers.uniform_set = _keep_batch(
+		device.uniform_set_create([records, entries], packed.shader, 0)
+	)
+	return buffers if buffers.uniform_set.is_valid() else null
 
 
 func release_batches() -> void:
@@ -155,6 +202,14 @@ func _create_palette_texture(palette: VoxelPalette) -> RID:
 			[image.get_data()]
 		)
 	)
+
+
+func _create_palette_binding(palette: VoxelPalette) -> RDUniform:
+	var texture := _create_palette_texture(palette)
+	var sampler := _keep_shared(device.sampler_create(RDSamplerState.new()))
+	if not texture.is_valid() or not sampler.is_valid():
+		return null
+	return _make_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, [sampler, texture])
 
 
 func _create_texture(

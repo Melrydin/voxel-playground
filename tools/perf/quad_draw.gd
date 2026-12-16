@@ -16,6 +16,12 @@ static func can_run(device: RenderingDevice) -> bool:
 	return device != null
 
 
+## Indexed indirect commands are available on a RenderingDevice.
+## Multi-draw with distinct metadata additionally requires functional gl_DrawID.
+static func supports_indirect(device: RenderingDevice) -> bool:
+	return device != null
+
+
 static func draw_count(records: PackedByteArray) -> int:
 	@warning_ignore("integer_division")
 	return records.size() / QuadCodec.BYTE_SIZE if records.size() % QuadCodec.BYTE_SIZE == 0 else 0

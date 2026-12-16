@@ -30,6 +30,19 @@ static func record_byte_offset(arena_offset: int) -> int:
 	return arena_offset * RECORD_SIZE
 
 
+static func visible_ids(
+	ids: PackedInt32Array, masks: PackedInt32Array, face: int
+) -> PackedInt32Array:
+	var visible := PackedInt32Array()
+	if ids.size() != masks.size() or face < 0 or face >= VoxelMesher.FACES.size():
+		return visible
+	var bit := 1 << face
+	for index in ids.size():
+		if masks[index] & bit:
+			visible.append(ids[index])
+	return visible
+
+
 static func entry(
 	origin: Vector3, scale: float, base: int, direction: int, flags: int
 ) -> PackedByteArray:

@@ -22,6 +22,17 @@ func test_perf_23_3() -> void:
 	assert_eq(arena.reserve(2), 0)
 
 
+func test_perf_23_4() -> void:
+	assert_eq(
+		QuadCommands.visible_ids(PackedInt32Array([7, 9, 12]), PackedInt32Array([1, 0, 1]), 0),
+		PackedInt32Array([7, 12])
+	)
+
+
+func test_perf_23_5() -> void:
+	assert_false(QuadDraw.supports_indirect(null))
+
+
 func test_command_trailing_fields_are_zero() -> void:
 	var bytes := QuadCommands.indexed(5)
 	for offset in [8, 12, 16]:
