@@ -41,20 +41,10 @@ func _ready() -> void:
 	_apply_weather()
 
 
-## Fixed drop and flake capacity (x rain, y snow). Transitions never touch it, they use amount_ratio.
+## Fixed drop and flake capacity (x rain, y snow). Only a documented trial value: no runtime switch uses
+## the low one, as it measured no fps gain (see the plan 26 protocol).
 static func particle_capacity(low: bool) -> Vector2i:
 	return LOW_CAPACITY if low else DEFAULT_CAPACITY
-
-
-## Sets the capacity once, before the first emission; changing `amount` while emitting restarts the
-## emitter, so a call during precipitation is refused.
-func apply_particle_capacity(low: bool) -> void:
-	if _rain.emitting or _snow.emitting:
-		Log.warn("particle capacity stays fixed while precipitation emits", "Weather")
-		return
-	var capacity := particle_capacity(low)
-	_rain.amount = capacity.x
-	_snow.amount = capacity.y
 
 
 func set_weather_seed(value: int) -> void:

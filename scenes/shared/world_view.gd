@@ -98,8 +98,6 @@ func _start_weather() -> void:
 	var streamer := _streamer()
 	if streamer != null:
 		streamer.region_shown.connect(_weather.update_height_field)
-	if _experiment_flags.low_particles:
-		_weather.apply_particle_capacity(true)
 	if _options.has("weather"):
 		_weather.auto_change_seconds = 0.0
 		_weather.set_weather(StringName(_options.weather), 0.0)

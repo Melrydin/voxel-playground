@@ -102,45 +102,10 @@ func test_perf_26_6() -> void:
 	assert_eq(WeatherController.particle_capacity(true), Vector2i(3000, 2000))
 
 
-func test_low_capacity_is_set_once_before_emission_and_ratio_still_drives() -> void:
-	var weather := _controller()
-	if weather == null:
-		return
-	var rain := weather.get_node("Rain") as GPUParticles3D
-	var snow := weather.get_node("Snow") as GPUParticles3D
-	weather.call("apply_particle_capacity", true)
-	assert_eq(rain.amount, 3000)
-	assert_eq(snow.amount, 2000)
-	weather.call("set_weather", &"rain", 0.0)
-	assert_eq(rain.amount, 3000)
-	assert_almost_eq(rain.amount_ratio, 0.65, 0.001)
-	weather.call("set_weather", &"overcast", 0.0)
-	assert_false(rain.emitting)
-
-
-func test_capacity_change_while_emitting_is_refused() -> void:
-	var weather := _controller()
-	if weather == null:
-		return
-	var rain := weather.get_node("Rain") as GPUParticles3D
-	weather.call("set_weather", &"rain", 0.0)
-	weather.call("apply_particle_capacity", true)
-	assert_push_warning("particle capacity stays fixed")
-	assert_eq(rain.amount, 6000)
-
-
-func test_invalid_particles_flag_warns_and_is_ignored() -> void:
-	var flags := ExperimentFlags.parse({"particles": "high"})
-	assert_push_warning("ignoring --particles=high")
-	assert_false(flags.low_particles)
-	assert_true(ExperimentFlags.parse({"particles": "low"}).low_particles)
-
-
 func test_clear_weather_leaves_both_emitters_and_height_field_inactive() -> void:
 	var weather := _controller()
 	if weather == null:
 		return
-	weather.call("apply_particle_capacity", true)
 	weather.call("set_weather", &"storm", 0.0)
 	weather.call("set_weather", &"clear", 0.0)
 	for path: String in ["Rain", "Snow", "HeightField"]:
