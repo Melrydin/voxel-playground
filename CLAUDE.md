@@ -126,8 +126,11 @@ the material's variation and `UV.y` its column in the season palette; `voxel.gds
 each cube its brightness from a hash of its cell. Only then can the mesher merge equal faces
 (same material, same AO at all four corners) into rectangles. Surfaces are added with compressed
 attributes (16-bit positions within the surface AABB), so the cell lookup keeps its half-voxel
-offset. The colours come from the global shader texture `voxel_palette` (`SeasonPalette`,
-256 × 4, linear; rows spring, summer, autumn, winter from `DefaultPalette.SEASONS`), set by
+offset. Streamed terrain (`WorldParams.terrain_color8`, on by default; `--terrain-format=uv` brings
+the UV stream back for comparisons) has no UV stream: `COLOR.a` holds the palette column / 255
+(`TerrainAttributes`), the variation comes from the palette's alpha, and `WorldMaterials` builds its
+materials from the shaders with `TERRAIN_COLOR8` defined. The colours come from the global shader
+texture `voxel_palette` (`SeasonPalette`, 256 × 4, linear; rows spring, summer, autumn, winter from `DefaultPalette.SEASONS`), set by
 `WorldMaterials.apply_palette`; the shaders blend two rows by the global `season`, and
 `snow_cover` whitens a share of the upward faces.
 A loaded `.vxa` keeps its file-local ids, so its palette's `color_ids` name the world column.

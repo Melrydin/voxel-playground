@@ -99,6 +99,10 @@ the material's variation and `UV.y` its column in the season palette; `voxel.gds
 each cube its brightness from a hash of its cell. Only then can the mesher merge equal faces
 (same material, same AO at all four corners) into rectangles. Surfaces use compressed attributes
 (16-bit positions within the surface AABB), so the cell lookup keeps its half-voxel offset.
+Streamed terrain (`WorldParams.terrain_color8`, on by default; `--terrain-format=uv` brings the UV
+stream back for comparisons) has no UV stream: `COLOR.a` holds the palette column / 255
+(`TerrainAttributes`), the variation comes from the palette's alpha, and `WorldMaterials` builds its
+materials from the shaders with `TERRAIN_COLOR8` defined.
 Materials marked `liquid` (`water`, `water_deep`) still cull their neighbours, as the water is
 drawn opaque, but go into a third surface `water`, drawn by `voxel/shaders/water.gdshader` with
 the flow map (RG direction, B speed, A foam). Wind is `wind_sway` in `voxel.gdshader` (metres at
