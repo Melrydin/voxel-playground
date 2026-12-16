@@ -40,6 +40,7 @@ var _ring_log := TerrainRingLog.new()
 func _enter_tree() -> void:
 	_started_at = Time.get_ticks_msec()
 	_options = CliOptions.parse(OS.get_cmdline_user_args())
+	_ring_log.seam_mode = ExperimentFlags.parse(_options).seam_mode
 	_apply_map_size()
 	_apply_terrain_format()
 	_apply_terrain_rings()

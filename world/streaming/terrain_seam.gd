@@ -11,10 +11,15 @@ const DIRECTIONS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOW
 ## Which sides of a tile have a coarser neighbour, and whether the dry cover is lowered.
 class Plan:
 	var coarser: Array[Vector2i] = []
+	## Sides whose neighbours are finer; their owners build the join, so this tile adds no wall there.
+	var finer: Array[Vector2i] = []
 	var lower := false
 
 	func has_coarser(direction: Vector2i) -> bool:
 		return coarser.has(direction)
+
+	func has_finer(direction: Vector2i) -> bool:
+		return finer.has(direction)
 
 
 ## One side of a fine tile and the coarse samples along it. `along` holds the fine vertex
@@ -36,6 +41,8 @@ class Border:
 	var voxel_size := 0.05
 	var cover_depth := 0.0  # voxel units, one fine cell
 	var lower := false
+	## The coarse neighbour is a step tile: flat cells instead of a sloping height profile.
+	var coarse_steps := false
 
 
 ## Height of a fine border vertex that meets a coarse segment: even vertices are coarse endpoints,
@@ -66,7 +73,14 @@ static func plan_for(key: Vector3i, tiles: Array[Vector3i], lower_cover: bool) -
 		)
 		if leaves.has(coarse):
 			plan.coarser.append(direction)
+		elif key.y > 0 and _has_finer(key, probe, leaves):
+			plan.finer.append(direction)
 	return plan
+
+
+static func _has_finer(key: Vector3i, probe: Vector2i, leaves: Dictionary) -> bool:
+	var half := (TerrainRings.BASE_TILE_VOXELS << key.y) / 2.0
+	return leaves.has(Vector3i(floori(probe.x / half), key.y - 1, floori(probe.y / half)))
 
 
 ## Fills `line` and `cells` from the sampler. Samples lie on the border line and, for the − sides,
@@ -93,8 +107,9 @@ static func sample_coarse(border: Border, sampler: FarSurface, area: Rect2i, str
 static func snap_vertices(border: Border) -> void:
 	var heights := border.vertex_heights
 	for index in range(1, heights.size() - 1, 2):
-		heights[index] = edge_height(
-			int(border.vertex_heights[index - 1]), int(border.vertex_heights[index + 1]), true
+		var weight := _weight(border.along, index - 1, index, index + 1)
+		heights[index] = _blend(
+			int(border.vertex_heights[index - 1]), int(border.vertex_heights[index + 1]), weight
 		)
 		var vertex := border.vertex_indices[index]
 		border.ground.vertices[vertex].y = heights[index] * border.voxel_size
@@ -110,7 +125,7 @@ static func add_bands(border: Border) -> void:
 		var fine := _fine_heights(border, segment)
 		_add_band(border, segment, span, fine, coarse)
 		if border.lower:
-			_add_cover(border, segment, span, fine)
+			_add_cover(border, segment, span, fine, coarse)
 
 
 static func _plane_voxels(area: Rect2i, direction: Vector2i) -> int:
@@ -138,24 +153,46 @@ static func _land_height(border: Border, column: Vector2i) -> int:
 	return column.x + 1 + border.liquids[column.y]
 
 
+## Where along[middle] lies between along[first] and along[last], by real coordinates, so a clipped
+## last span at the map edge is not treated as a full one.
+static func _weight(along: PackedFloat64Array, first: int, middle: int, last: int) -> float:
+	var span := along[last] - along[first]
+	return 0.5 if span <= 0.0 else (along[middle] - along[first]) / span
+
+
+static func _blend(start: int, end: int, weight: float) -> float:
+	if is_equal_approx(weight, 0.5):
+		return edge_height(start, end, true)
+	return lerpf(start, end, weight)
+
+
 ## The coarse border profile over one fine segment, or empty where the coarse side is off the map.
 static func _coarse_heights(border: Border, segment: int) -> PackedFloat64Array:
 	var index := segment >> 1
-	if index + 1 >= border.line.size() or index >= border.cells.size():
+	if index >= border.cells.size():
 		return PackedFloat64Array()
 	var cell := border.cells[index]
+	if cell.y == 0:
+		return PackedFloat64Array()
+	if border.coarse_steps or _is_liquid(border, cell):
+		return PackedFloat64Array([cell.x + 1.0, cell.x + 1.0])
+	if index + 1 >= border.line.size():
+		return PackedFloat64Array()
 	var first := border.line[index]
 	var second := border.line[index + 1]
-	if cell.y == 0 or first.y == 0 or second.y == 0:
+	if first.y == 0 or second.y == 0:
 		return PackedFloat64Array()
-	if _is_liquid(border, cell):
-		return PackedFloat64Array([cell.x + 1.0, cell.x + 1.0])
 	var start := _land_height(border, first)
 	var end := _land_height(border, second)
-	var middle := edge_height(start, end, true)
-	if segment % 2 == 0:
-		return PackedFloat64Array([start, middle])
-	return PackedFloat64Array([middle, end])
+	var last := border.along.size() - 1
+	var from := index * 2
+	var to := mini(from + 2, last)
+	return PackedFloat64Array(
+		[
+			_blend(start, end, _weight(border.along, from, segment, to)),
+			_blend(start, end, _weight(border.along, from, segment + 1, to))
+		]
+	)
 
 
 static func _fine_heights(border: Border, segment: int) -> PackedFloat64Array:
@@ -211,15 +248,51 @@ static func _add_crossing_band(
 
 
 ## The extra dry cover under `--seam=lower`: a skirt hanging one fine cell below the joined edge.
+## It only fills what the join face does not already cover, so no two faces share a plane area.
 static func _add_cover(
-	border: Border, segment: int, span: Vector2, fine: PackedFloat64Array
+	border: Border,
+	segment: int,
+	span: Vector2,
+	fine: PackedFloat64Array,
+	coarse: PackedFloat64Array
 ) -> void:
 	var column := border.cell_columns[segment]
 	var water := _is_liquid(border, column)
-	var low := Vector2(
-		lower(fine[0], border.cover_depth, water), lower(fine[1], border.cover_depth, water)
-	)
-	_emit(border, span, Vector2(fine[0], fine[1]), low, true, column)
+	var depth := border.cover_depth
+	var drop := Vector2(lower(fine[0], depth, water), lower(fine[1], depth, water))
+	var shares := PackedFloat64Array([0.0, 1.0])
+	for profile: Variant in [fine, drop]:
+		var gap0: float = profile[0] - coarse[0]
+		var gap1: float = profile[1] - coarse[1]
+		if gap0 * gap1 < 0.0:
+			shares.append(gap0 / (gap0 - gap1))
+	shares.sort()
+	for index in shares.size() - 1:
+		_add_cover_piece(
+			border, span, fine, coarse, drop, Vector2(shares[index], shares[index + 1]), column
+		)
+
+
+static func _add_cover_piece(
+	border: Border,
+	span: Vector2,
+	fine: PackedFloat64Array,
+	coarse: PackedFloat64Array,
+	drop: Vector2,
+	shares: Vector2,
+	column: Vector2i
+) -> void:
+	if shares.y - shares.x <= 0.0:
+		return
+	var high := Vector2()
+	var low := Vector2()
+	for end in 2:
+		var share := shares[end]
+		var top := minf(lerpf(fine[0], fine[1], share), lerpf(coarse[0], coarse[1], share))
+		high[end] = top
+		low[end] = minf(lerpf(drop.x, drop.y, share), top)
+	var part := Vector2(lerpf(span.x, span.y, shares.x), lerpf(span.x, span.y, shares.y))
+	_emit(border, part, high, low, true, column)
 
 
 ## A vertical face in the border plane between two height profiles (voxel units), facing the

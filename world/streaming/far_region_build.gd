@@ -42,6 +42,7 @@ static func build(
 	var palette := DefaultPalette.build()
 	if key.y == 0:
 		result.terrain = RegionBuild.build_base_tile(params, palette, key).terrain
+		result.terrain = FineSeam.join(params, palette, result.area, seam, result.terrain)
 	else:
 		_build_coarse(params, key.y, palette, result, seam)
 	return result
@@ -304,7 +305,10 @@ static func _add_step_between(
 			_add_step_wall(tile, cell, direction, column, other.x)
 		elif column.x < other.x:
 			_add_step_wall(tile, neighbour, -direction, other, column.x)
-	elif tile.seam == null or not tile.seam.has_coarser(direction):
+	elif (
+		tile.seam == null
+		or not (tile.seam.has_coarser(direction) or tile.seam.has_finer(direction))
+	):
 		var point := (tile.area.position + neighbour * tile.stride).min(tile.area.end)
 		var other: Vector2i = tile.edges.get(point, Vector2i.ZERO)
 		if other.y != 0 and column.x > other.x:

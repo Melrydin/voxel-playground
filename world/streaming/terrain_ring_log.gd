@@ -5,6 +5,8 @@ extends RefCounted
 ## base-cell counts per level. It replans when the focus enters another base tile, the zoom changes
 ## or the footprint snaps to other base tiles, and logs when that line differs from the last one.
 
+## The `--seam` mode for the ring tiles; the live streamer will read it when it draws them.
+var seam_mode: StringName = &"join"
 var _cell := Vector2i(-1, -1)
 var _zoom := -1
 var _footprint := Rect2i()
