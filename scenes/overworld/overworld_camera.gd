@@ -47,6 +47,8 @@ func _apply() -> void:
 
 
 func _process(delta: float) -> void:
+	if input_locked:
+		return
 	var input := Vector2(
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S))

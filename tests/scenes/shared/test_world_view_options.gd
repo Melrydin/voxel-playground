@@ -37,3 +37,37 @@ func test_season_option() -> void:
 	assert_eq(WorldView.season_of({"season": "3.1"}), 3.1)
 	assert_eq(WorldView.season_of({"season": "winter"}), -1.0)
 	assert_eq(WorldView.season_of({}), -1.0)
+
+
+## The measuring route starts and ends on the cabin, so runs begin and end on the same picture.
+func test_perf_27_1() -> void:
+	assert_eq(BenchmarkRoute.focus_at(0.0, 100.0), Vector2(50, 50))
+	assert_eq(BenchmarkRoute.focus_at(30.0, 100.0), Vector2(50, 50))
+
+
+## The river stop scales with the map, so a larger map is crossed at the same relative places.
+func test_perf_27_2() -> void:
+	assert_eq(BenchmarkRoute.focus_at(8.0, 1000.0), Vector2(220, 450))
+
+
+func test_perf_27_3() -> void:
+	assert_eq(BenchmarkRoute.distance_at(16.0), 50.0)
+
+
+func test_route_interpolates_linearly_between_stops() -> void:
+	assert_eq(BenchmarkRoute.focus_at(4.0, 100.0), Vector2(36, 47.5))
+	assert_eq(BenchmarkRoute.distance_at(4.0), 27.0)
+	assert_eq(BenchmarkRoute.yaw_at(23.0), 270.0, "halfway from 180 to 360 degrees")
+	assert_eq(BenchmarkRoute.pitch_at(0.0), -60.0)
+	assert_eq(BenchmarkRoute.pitch_at(16.0), -50.0)
+
+
+func test_route_clamps_outside_its_duration() -> void:
+	assert_eq(BenchmarkRoute.focus_at(-5.0, 100.0), Vector2(50, 50))
+	assert_eq(BenchmarkRoute.focus_at(99.0, 100.0), Vector2(50, 50))
+	assert_eq(BenchmarkRoute.DURATION, 30.0)
+
+
+func test_route_option_only_accepts_stream() -> void:
+	assert_true(BenchmarkRoute.is_valid_route(&"stream"))
+	assert_false(BenchmarkRoute.is_valid_route(&"static"))

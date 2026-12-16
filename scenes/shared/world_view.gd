@@ -25,6 +25,7 @@ var _last_focus := Vector2.INF
 var _render_samples: RenderSamples
 var _measured_viewport := RID()
 var _sampler := PerfSampler.new()
+var _route_started := false
 
 @onready var _camera: OrbitCamera = $Camera
 @onready var _label: Label = $Hud/FpsLabel
@@ -51,6 +52,7 @@ func _ready() -> void:
 	_apply_face_cull()
 	_fit_overworld()
 	_apply_camera_options()
+	_apply_route()
 	_apply_time_of_day()
 	_apply_season()
 	_start_weather()
@@ -267,13 +269,14 @@ static func spot_name(options: Dictionary) -> String:
 
 
 func _track_fps(delta: float, duration: float) -> void:
-	if not _view_complete():
+	if not _route_started and not _view_complete():
 		return
 	if _elapsed == 0.0:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	_elapsed += delta
 	if _elapsed < FPS_WARMUP_SECONDS:
 		return
+	_drive_route(_elapsed - FPS_WARMUP_SECONDS)
 	_sampler.add_frame(
 		delta,
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
@@ -291,6 +294,39 @@ func _track_fps(delta: float, duration: float) -> void:
 		if _render_samples != null:
 			Log.info(JSON.stringify(_detail_report(summary)), "PerfJSON")
 		get_tree().quit()
+
+
+## --route=stream puts the camera on BenchmarkRoute's first stop with the input locked; the ride
+## starts when the warm-up ends.
+func _apply_route() -> void:
+	if not _options.has("route"):
+		return
+	if not BenchmarkRoute.is_valid_route(StringName(String(_options["route"]))):
+		Log.warn("ignoring --route=%s (stream)" % _options["route"], "WorldView")
+		return
+	var camera := _camera as OverworldCamera
+	if camera != null:
+		camera.input_locked = true
+		_pose_on_route(0.0)
+
+
+## Every frame counts during the ride, whether or not the view is complete.
+func _drive_route(seconds: float) -> void:
+	if not _camera.input_locked:
+		return
+	_route_started = true
+	_pose_on_route(seconds)
+
+
+func _pose_on_route(seconds: float) -> void:
+	var params := _generator.params as OverworldParams
+	if params == null:
+		return
+	var focus := BenchmarkRoute.focus_at(seconds, params.map_size * params.voxel_size)
+	_camera.target = Vector3(focus.x, _camera.target.y, focus.y)
+	_camera.yaw_deg = BenchmarkRoute.yaw_at(seconds)
+	_camera.pitch_deg = BenchmarkRoute.pitch_at(seconds)
+	_camera.set_distance(BenchmarkRoute.distance_at(seconds))
 
 
 func _report_line(summary: Dictionary) -> String:

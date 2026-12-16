@@ -28,6 +28,8 @@ const BLUR_AMOUNT := 0.06
 @export var max_distance := MAX_DIST
 ## Ground rectangle (x, z in metres) the target stays in; an empty one leaves it free.
 @export var bounds := Rect2()
+## A scripted ride (--route) drives the camera; mouse and keys then do nothing.
+var input_locked := false
 
 
 static func compute_transform(
@@ -54,6 +56,8 @@ func set_distance(meters: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if input_locked:
+		return
 	if event is InputEventMouseButton and event.pressed:
 		_handle_wheel(event as InputEventMouseButton)
 	elif event is InputEventMouseMotion:
