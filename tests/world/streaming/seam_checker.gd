@@ -66,16 +66,57 @@ static func length_within(edges: Array, low: float, high: float) -> float:
 	return total
 
 
-## For every vertex of the sources within the corner's column, the rays of the triangle edges that
-## leave it and arrive at it in 3D: each ray must have exactly one of each. Returns the violations.
-static func star_problems(sources: Array, corner_xz: Vector2) -> int:
-	var stars := {}
+## Segment accounting around a corner column in 3D, the same rule as the side checks: every edge of
+## the sources that comes within `far` metres (top view) of `corner_xz` is cut at every actual vertex
+## lying on it, and every resulting segment within `near` metres must have exactly one incidence per
+## direction. Returns the number of segments that do not (1 when there is nothing near the corner).
+static func corner_problems(
+	sources: Array, corner_xz: Vector2, near: float = 0.5, far: float = 2.0
+) -> int:
+	var edges := []
+	var points: Array[Vector3] = []
 	for source: Array in sources:
-		_collect_star(source[0], source[1], corner_xz, stars)
+		_collect_edges(source[0], source[1], corner_xz, far, edges, points)
+	if edges.is_empty():
+		return 1
+	var ids := {}
+	var counts := {}
+	var ends := {}
+	for edge: Array in edges:
+		var cuts := _cut_3d(edge[0], edge[1], points)
+		for index in cuts.size() - 1:
+			var key := Vector2i(_id_3d(cuts[index], ids), _id_3d(cuts[index + 1], ids))
+			counts[key] = counts.get(key, 0) + 1
+			ends[key] = [cuts[index], cuts[index + 1]]
 	var problems := 0
-	for star: Array in stars.values():
-		problems += _star_violations(star[1], star[2])
-	return problems if not stars.is_empty() else 1
+	for key: Vector2i in counts:
+		var piece: Array = ends[key]
+		if _is_near(piece[0], corner_xz, near) or _is_near(piece[1], corner_xz, near):
+			if counts[key] != 1 or counts.get(Vector2i(key.y, key.x), 0) != 1:
+				problems += 1
+	return problems
+
+
+## Problems of the underside strips in [low, high], segment by segment: a piece that is repeated,
+## has a twin, or a stretch of the interval that no piece covers.
+static func underside_problems(edges: Array, low: float, high: float) -> int:
+	var counted := _count_pieces(edges, low, high, false)
+	var problems := 0
+	var spans := []
+	for key: Vector2i in counted.counts:
+		if counted.counts[key] != 1 or counted.counts.has(Vector2i(key.y, key.x)):
+			problems += 1
+		var piece: Array = counted.ends[key]
+		spans.append([minf(piece[0].x, piece[1].x), maxf(piece[0].x, piece[1].x)])
+	spans.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var reached := low
+	for span: Array in spans:
+		if span[0] > reached + EPSILON:
+			problems += 1
+		reached = maxf(reached, span[1])
+	if reached < high - EPSILON:
+		problems += 1
+	return problems
 
 
 ## Largest height (metres) over which two faces facing `direction` share the plane at some point
@@ -181,8 +222,13 @@ static func _count_pieces(edges: Array, low: float, high: float, ends: bool) -> 
 	return result
 
 
-static func _collect_star(
-	arrays: Array, origin: Vector3, corner: Vector2, stars: Dictionary
+static func _collect_edges(
+	arrays: Array,
+	origin: Vector3,
+	corner: Vector2,
+	far: float,
+	edges: Array,
+	points: Array[Vector3]
 ) -> void:
 	if arrays.is_empty():
 		return
@@ -192,48 +238,49 @@ static func _collect_star(
 		for corner_index in 3:
 			var from := vertices[indices[first + corner_index]] + origin
 			var to := vertices[indices[first + (corner_index + 1) % 3]] + origin
-			_add_ray(from, to, corner, stars, true)
-			_add_ray(to, from, corner, stars, false)
+			if _is_near(from, corner, far) or _is_near(to, corner, far):
+				edges.append([from, to])
+				points.append(from)
+				points.append(to)
 
 
-## Registers the edge as seen from `from` when that vertex stands in the corner column.
-static func _add_ray(
-	from: Vector3, to: Vector3, corner: Vector2, stars: Dictionary, leaving: bool
-) -> void:
-	if Vector2(from.x, from.z).distance_to(corner) > EPSILON * 10.0:
-		return
-	var key := Vector2i(0, roundi(from.y / (EPSILON * 10.0)))
-	for shift in [-1, 0, 1]:
-		if stars.has(key + Vector2i(0, shift)):
-			key += Vector2i(0, shift)
-			break
-	if not stars.has(key):
-		stars[key] = [from, [], []]
-	var ray := (to - from).normalized()
-	stars[key][1 if leaving else 2].append(ray)
+static func _is_near(point: Vector3, corner: Vector2, distance: float) -> bool:
+	return Vector2(point.x, point.z).distance_to(corner) <= distance
 
 
-static func _star_violations(leaving: Array, arriving: Array) -> int:
-	var rays: Array[Vector3] = []
-	for ray: Vector3 in leaving + arriving:
-		var known := false
-		for other in rays:
-			known = known or other.dot(ray) > 1.0 - 0.000001
-		if not known:
-			rays.append(ray)
-	var problems := 0
-	for ray in rays:
-		if _near(leaving, ray) != 1 or _near(arriving, ray) != 1:
-			problems += 1
-	return problems
+static func _cut_3d(from: Vector3, to: Vector3, points: Array[Vector3]) -> Array[Vector3]:
+	var direction := to - from
+	var length := direction.length()
+	var inner: Array[Vector3] = []
+	for point in points:
+		var offset := point - from
+		var along := offset.dot(direction) / length
+		if along > EPSILON and along < length - EPSILON:
+			if (offset - direction * (along / length)).length() < EPSILON * 2.0:
+				inner.append(point)
+	inner.sort_custom(
+		func(a: Vector3, b: Vector3) -> bool:
+			return (a - from).dot(direction) < (b - from).dot(direction)
+	)
+	var pieces: Array[Vector3] = [from]
+	for point in inner:
+		if pieces.back().distance_to(point) > EPSILON:
+			pieces.append(point)
+	pieces.append(to)
+	return pieces
 
 
-static func _near(rays: Array, ray: Vector3) -> int:
-	var count := 0
-	for other: Vector3 in rays:
-		if other.dot(ray) > 1.0 - 0.000001:
-			count += 1
-	return count
+## One id for all points within EPSILON of each other.
+static func _id_3d(point: Vector3, ids: Dictionary) -> int:
+	var cell := Vector3i((point / (EPSILON * 10.0)).round())
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			for dz in range(-1, 2):
+				var known: Variant = ids.get(cell + Vector3i(dx, dy, dz))
+				if known != null and known[0].distance_to(point) < EPSILON * 2.0:
+					return known[1]
+	ids[cell] = [point, ids.size()]
+	return ids[cell][1]
 
 
 static func _facing_triangles(

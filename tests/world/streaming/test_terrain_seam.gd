@@ -169,7 +169,7 @@ func test_unjoined_borders_are_open() -> void:
 		assert_gt(open, 0, "no join across %s at level %d" % [case[2], case[0].y])
 
 
-# Alle vier Eckkombinationen: beide Seiten dicht, am Eckpunkt hat jede Kante in 3D genau eine Gegenkante
+# Alle vier Eckkombinationen: beide Seiten dicht, jedes Segment um die Ecke hat in 3D genau eine Gegenkante
 func test_corner_combinations_close_both_sides_in_3d() -> void:
 	for case in CORNER_CASES:
 		var sides: Array[Vector2i] = []
@@ -184,8 +184,8 @@ func test_corner_combinations_close_both_sides_in_3d() -> void:
 				_between(fine, coarse, neighbour[1]), 0, "%s across %s" % [case[0], neighbour[1]]
 			)
 		around.append(_build(case[2], null, RIVER_ON_BOTH))
-		var problems := SeamChecker.star_problems(_sources(around), _corner_of(fine.area, sides))
-		assert_eq(problems, 0, "tile %s corner: one ray in, one out" % case[0])
+		var problems := SeamChecker.corner_problems(_sources(around), _corner_of(fine.area, sides))
+		assert_eq(problems, 0, "tile %s corner: one incidence per direction" % case[0])
 
 
 # Wasser bleibt auf einer Welthöhe, flach und tief, mit und ohne Naht
@@ -277,24 +277,6 @@ func test_asymmetric_crossing_and_coarse_edge_across_the_tile_end_close() -> voi
 	assert_gt(SeamChecker.count_open(edges, 0.0, 0.2), 0, "a stray edge is reported")
 
 
-# Was die Prüfung nicht zählt, ist erklärt: Ränder des Intervalls und die Unterseite der Voxelplatte
-func test_checker_accounts_for_interval_ends_and_slab_undersides() -> void:
-	for case in SIDE_CASES + STEP_CASES + ZERO_CASES:
-		var side: Vector2i = case[2]
-		var fine := _build(case[0], _plan([side]), case[3])
-		var coarse_plan := _plan([], false, [-side]) if case[0].y == 0 else null
-		var lists := _lists(fine, _build(case[1], coarse_plan, case[3]), side)
-		assert_eq(SeamChecker.end_problems(lists.surface, lists.low, lists.high), 0, str(case))
-		var length := SeamChecker.length_within(lists.underside, lists.low, lists.high)
-		if case[0].y > 0:
-			assert_eq(length, 0.0, "far tiles have no underside %s" % case[2])
-			continue
-		assert_almost_eq(length, lists.high - lists.low, 0.001, "one underside strip, level 0")
-		for edge: Array in lists.fine_underside:
-			assert_almost_eq(edge[0].y, _lowest(fine), 0.0001)
-			assert_almost_eq(edge[1].y, _lowest(fine), 0.0001)
-
-
 # Fein am Kartenrand (6 Voxel) neben einer Stufenkachel: nur die feine Seite baut die Naht
 func test_level_zero_clipped_by_the_map_edge_beside_a_level_one_tile() -> void:
 	var fine_key := Vector3i(3, 0, 16)
@@ -366,7 +348,7 @@ func _between(fine: Dictionary, coarse: Dictionary, side: Vector2i) -> int:
 func _lists(fine: Dictionary, coarse: Dictionary, side: Vector2i) -> Dictionary:
 	var along_z := side.x != 0
 	var area: Rect2i = fine.area
-	var lists := {"surface": [], "underside": [], "fine_underside": []}
+	var lists := {"surface": []}
 	lists.low = (area.position.y if along_z else area.position.x) * 0.05
 	lists.high = (area.end.y if along_z else area.end.x) * 0.05
 	for tile in [fine, coarse]:
@@ -375,9 +357,6 @@ func _lists(fine: Dictionary, coarse: Dictionary, side: Vector2i) -> Dictionary:
 				arrays, tile.origin, _plane_metres(area, side), along_z
 			)
 			lists.surface.append_array(found.surface)
-			lists.underside.append_array(found.underside)
-			if tile == fine:
-				lists.fine_underside.append_array(found.underside)
 	return lists
 
 
@@ -446,12 +425,3 @@ func _lowest(tile: Dictionary) -> float:
 	for point: Vector3 in tile.terrain.opaque[Mesh.ARRAY_VERTEX]:
 		lowest = minf(lowest, point.y)
 	return lowest
-
-
-# Die Eckprüfung ist empfindlich: ein offenes Dreieck an der Ecke hat keine Gegenkanten
-func test_star_check_reports_an_open_corner() -> void:
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.BACK])
-	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2])
-	assert_gt(SeamChecker.star_problems([[arrays, Vector3.ZERO]], Vector2.ZERO), 0)

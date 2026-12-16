@@ -22,12 +22,12 @@ static func join(
 	var water := VoxelMeshArrays.SurfaceBuilder.new()
 	var kept := terrain.duplicate()
 	for direction in plan.coarser:
-		for surface_name: String in kept:
-			kept[surface_name] = _strip(kept[surface_name], direction, area, params.voxel_size)
 		var border := _make_border(params, palette, area, direction, plan.lower)
 		border.ground = ground
 		border.water = water
 		_fill_columns(border, sampler, area)
+		for surface_name: String in kept:
+			kept[surface_name] = _strip(kept[surface_name], border, area)
 		TerrainSeam.sample_coarse(border, sampler, area, 2)
 		TerrainSeam.add_bands(border)
 	return _merge_all(params, kept, ground, water)
@@ -90,30 +90,56 @@ static func _fill_columns(border: TerrainSeam.Border, sampler: FarSurface, area:
 		border.cell_columns.append(_sample(sampler, inside, start + index, along_x))
 
 
-## `arrays` without the triangles of faces that lie in the border plane and face the neighbour.
-static func _strip(arrays: Array, direction: Vector2i, area: Rect2i, voxel_size: float) -> Array:
+## `arrays` without the triangles of faces that lie in the border plane, face the neighbour and end
+## at or below the terrain top of every column they span; the band replaces those. Faces above the
+## top (flower and grass sides) stay.
+static func _strip(arrays: Array, border: TerrainSeam.Border, area: Rect2i) -> Array:
 	if arrays.is_empty():
 		return arrays
-	var along_z := direction.x != 0
-	var plane := (
-		(_plane_voxels(area, direction) - (area.position.x if along_z else area.position.y))
-		* voxel_size
-	)
-	var facing := Vector3(direction.x, 0, direction.y)
+	var along_z := border.direction.x != 0
+	var plane := _plane_metres(border, area)
+	var facing := Vector3(border.direction.x, 0, border.direction.y)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var kept := PackedInt32Array()
 	for first in range(0, indices.size(), 3):
-		var in_plane := normals[indices[first]] == facing
+		var corners := PackedVector3Array()
 		for corner in 3:
-			var vertex := vertices[indices[first + corner]]
-			in_plane = in_plane and absf((vertex.x if along_z else vertex.z) - plane) < 0.00001
-		if not in_plane:
+			corners.append(vertices[indices[first + corner]])
+		var replaced := normals[indices[first]] == facing
+		if not (replaced and _lies_below_top(corners, border, plane, along_z)):
 			kept.append_array(indices.slice(first, first + 3))
 	var stripped := arrays.duplicate()
 	stripped[Mesh.ARRAY_INDEX] = kept
 	return stripped
+
+
+static func _plane_metres(border: TerrainSeam.Border, area: Rect2i) -> float:
+	var origin := area.position.x if border.direction.x != 0 else area.position.y
+	return (_plane_voxels(area, border.direction) - origin) * border.voxel_size
+
+
+static func _lies_below_top(
+	corners: PackedVector3Array, border: TerrainSeam.Border, plane: float, along_z: bool
+) -> bool:
+	var first := INF
+	var last := -INF
+	var highest := -INF
+	for vertex in corners:
+		if absf((vertex.x if along_z else vertex.z) - plane) >= 0.00001:
+			return false
+		var along := vertex.z if along_z else vertex.x
+		first = minf(first, along)
+		last = maxf(last, along)
+		highest = maxf(highest, vertex.y)
+	var voxel_size := border.voxel_size
+	var count := border.cell_columns.size()
+	for column in range(floori(first / voxel_size + 0.01), ceili(last / voxel_size - 0.01)):
+		if column >= 0 and column < count:
+			if highest > (border.cell_columns[column].x + 1) * voxel_size + 0.00001:
+				return false
+	return true
 
 
 static func _plane_voxels(area: Rect2i, direction: Vector2i) -> int:
