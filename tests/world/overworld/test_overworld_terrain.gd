@@ -137,6 +137,33 @@ static func _build_region(world: OverworldParams, area: Rect2i) -> VoxelGrid:
 	return built
 
 
+## Pins the fine GDScript output from 566178a across the river, boulders and puddled trail.
+func test_fine_gdscript_cutout_matches_pre_ring_voxels() -> void:
+	var use_native := VoxelMesher.use_native
+	VoxelMesher.use_native = false
+	var built := _build_region(params, Rect2i(48, 128, 112, 112))
+	VoxelMesher.use_native = use_native
+	assert_eq(
+		_hash_chunks(built), "c8ac3c08349ade61f9e4eefb8d32300f4e3ce09f864e7f59d50159e853ebc32f"
+	)
+
+
+static func _hash_chunks(built: VoxelGrid) -> String:
+	var keys := built.chunk_keys()
+	keys.sort()
+	var digest := HashingContext.new()
+	digest.start(HashingContext.HASH_SHA256)
+	var encoded_key := PackedByteArray()
+	encoded_key.resize(12)
+	for key in keys:
+		encoded_key.encode_s32(0, key.x)
+		encoded_key.encode_s32(4, key.y)
+		encoded_key.encode_s32(8, key.z)
+		digest.update(encoded_key)
+		digest.update(built.get_chunk(key))
+	return digest.finish().hex_encode()
+
+
 func _assert_region_matches(area: Rect2i) -> void:
 	var region := _build_region(params, area)
 	var mismatches := 0

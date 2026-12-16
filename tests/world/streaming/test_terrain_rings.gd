@@ -260,6 +260,7 @@ func _assert_sample_matches_cutout(
 	var flowers: Array[int] = []
 	for name in TerrainBuilder.FLOWERS:
 		flowers.append(palette.id_of(name))
+	var compared := 0
 	for z in range(area.position.y, area.end.y):
 		for x in range(area.position.x, area.end.x):
 			for y in range(
@@ -268,7 +269,9 @@ func _assert_sample_matches_cutout(
 				var id := fine.get_voxel(Vector3i(x, y, z))
 				if id != 0 and id != tuft and not flowers.has(id):
 					assert_eq(sampler.sample_column(x, z), Vector2i(y, id), "%d,%d" % [x, z])
+					compared += 1
 					break
+	assert_eq(compared, area.get_area(), "every fine column has a surface to compare")
 	assert_eq(sampler.layout_queries, area.get_area())
 
 
