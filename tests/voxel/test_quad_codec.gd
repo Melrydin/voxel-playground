@@ -52,11 +52,8 @@ func test_perf_21_3() -> void:
 
 
 func test_bit_layout_of_every_field() -> void:
-	var bytes := _pack(Vector3i(1, 2, 3), Vector2i(4, 5), 3, 7, [1, 2, 3, 0], true)
-	var word0 := 1 | (2 << 5) | (3 << 10) | (3 << 15) | (4 << 20) | (3 << 25) | (1 << 28)
-	var word1 := 7 | (1 << 8) | (2 << 10) | (3 << 12)
-	assert_eq(bytes.decode_u32(0), word0)
-	assert_eq(bytes.decode_u32(4), word1)
+	var bytes := _pack(Vector3i(1, 2, 3), Vector2i(4, 5), 3, 7, [1, 2, 3, 1], true)
+	assert_eq(bytes.hex_encode(), "418c411607790000")
 
 
 func test_every_direction_with_both_diagonals() -> void:
