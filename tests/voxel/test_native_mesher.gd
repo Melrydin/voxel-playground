@@ -128,6 +128,78 @@ func test_benchmark_200_chunks() -> void:
 	assert_gt(native_time, 0)
 
 
+## Pins the native output on shapes that stress every bit of a row and every border of the padding.
+func test_parity_edge_fixtures() -> void:
+	if not _require_native_build_arrays():
+		return
+	var palette := DefaultPalette.build()
+	var grids := _fixture_grids(palette)
+	for fixture: String in grids:
+		var grid: VoxelGrid = grids[fixture]
+		_assert_same_arrays(
+			_build_native(grid, palette, Vector3i.ZERO),
+			VoxelMesher.build_chunk_arrays_gdscript(grid, palette, Vector3i.ZERO, VOXEL_SIZE),
+			fixture
+		)
+
+
+func test_parity_32_seeds() -> void:
+	if not _require_native_build_arrays():
+		return
+	var palette := DefaultPalette.build()
+	var random := RandomNumberGenerator.new()
+	for seed_value in 32:
+		random.seed = 7000 + seed_value
+		var grid := _make_random_grid(palette, random, seed_value % 7)
+		_assert_same_arrays(
+			_build_native(grid, palette, Vector3i.ZERO),
+			VoxelMesher.build_chunk_arrays_gdscript(grid, palette, Vector3i.ZERO, VOXEL_SIZE),
+			"seed %d" % seed_value
+		)
+
+
+func _fixture_grids(palette: VoxelPalette) -> Dictionary:
+	var brick := palette.id_of(&"brick")
+	var grids := {}
+	grids["empty"] = VoxelGrid.new()
+	var full := VoxelGrid.new()
+	full.fill_box(Vector3i.ZERO, Vector3i.ONE * 31, brick)
+	grids["full"] = full
+	var checker := VoxelGrid.new()
+	var earth := VoxelGrid.new()
+	var hidden := VoxelGrid.new()
+	for x in 32:
+		for y in 32:
+			for z in 32:
+				var cell := Vector3i(x, y, z)
+				if (x + y + z) % 2 == 0:
+					checker.set_voxel(cell, brick)
+				earth.set_voxel(cell, palette.id_of(&"water") if y > 20 else palette.id_of(&"dirt"))
+				hidden.set_voxel(cell, palette.id_of(&"hidden") if (x + z) % 3 == 0 else brick)
+	grids["checkerboard"] = checker
+	grids["water over earth"] = earth
+	grids["hidden mixed with brick"] = hidden
+	for face in 6:
+		grids["padding layer %d" % face] = _padding_layer(brick, face)
+	return grids
+
+
+## Only the one-voxel border outside the chunk is filled, so every face of the border voxels is hidden or open.
+func _padding_layer(material: int, face: int) -> VoxelGrid:
+	var grid := VoxelGrid.new()
+	var axis := face / 2
+	var layer := -1 if face % 2 == 0 else 32
+	for a in range(-1, 33):
+		for b in range(-1, 33):
+			var cell := Vector3i.ZERO
+			cell[axis] = layer
+			cell[(axis + 1) % 3] = a
+			cell[(axis + 2) % 3] = b
+			grid.set_voxel(cell, material)
+	grid.fill_box(Vector3i(0, 0, 0), Vector3i(31, 0, 31), material)
+	return grid
+
+
 func _require_native_build_arrays() -> bool:
 	if not VoxelMesher.has_native_binary() and not OS.has_environment("VOXEL_REQUIRE_NATIVE"):
 		pending("Build voxel_native to exercise the native backend.")
