@@ -46,6 +46,14 @@ static func _build_native(grid: VoxelGrid, palette: VoxelPalette, key: Vector3i)
 		materials.to_dictionaries(),
 		faces.to_dictionaries()
 	)
+	return normalize_native_result(data)
+
+
+static func normalize_native_result(data: Dictionary) -> Dictionary:
+	for key in ["opaque", "emissive", "water", "variations", "requires_classic"]:
+		if not data.has(key):
+			Log.warn("native packed build failed, using the classic mesher", "PackedChunk")
+			return _classic_result()
 	return data
 
 
@@ -100,13 +108,7 @@ func _add_record(
 
 func _finish() -> Dictionary:
 	if _requires_classic:
-		return {
-			"opaque": PackedByteArray(),
-			"emissive": PackedByteArray(),
-			"water": PackedByteArray(),
-			"variations": {},
-			"requires_classic": true,
-		}
+		return _classic_result()
 	return {
 		"opaque": _opaque,
 		"emissive": _emissive,
@@ -116,16 +118,30 @@ func _finish() -> Dictionary:
 	}
 
 
+static func _classic_result() -> Dictionary:
+	return {
+		"opaque": PackedByteArray(),
+		"emissive": PackedByteArray(),
+		"water": PackedByteArray(),
+		"variations": {},
+		"requires_classic": true,
+	}
+
+
 static func expand(data: Dictionary, voxel_size: float) -> Dictionary:
 	if data.get("requires_classic", true):
 		return {}
 	var faces := VoxelMesher._face_table.duplicate_for_thread()
 	var variations: Dictionary = data.variations
-	return {
-		"opaque": _expand_surface(data.opaque, faces, variations, voxel_size, false),
-		"emissive": _expand_surface(data.emissive, faces, variations, voxel_size, true),
-		"water": _expand_surface(data.water, faces, variations, voxel_size, true),
-	}
+	var result := {}
+	for name in ["opaque", "emissive", "water"]:
+		var arrays: Variant = _expand_surface(
+			data[name], faces, variations, voxel_size, name != "opaque"
+		)
+		if arrays == null:
+			return {}
+		result[name] = arrays
+	return result
 
 
 static func _expand_surface(
@@ -134,10 +150,13 @@ static func _expand_surface(
 	variations: Dictionary,
 	voxel_size: float,
 	white: bool
-) -> Array:
+) -> Variant:
 	var target := VoxelMeshArrays.SurfaceBuilder.new()
 	for offset in range(0, bytes.size(), QuadCodec.BYTE_SIZE):
 		var record := QuadCodec.unpack(bytes.slice(offset, offset + QuadCodec.BYTE_SIZE))
+		if record.is_empty():
+			Log.error("malformed packed record at byte %d" % offset, "PackedChunk")
+			return null
 		_expand_record(
 			target, faces, record, Vector2(variations[record.column], record.column), white
 		)

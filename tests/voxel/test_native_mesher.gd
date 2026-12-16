@@ -53,6 +53,26 @@ func test_packed_conflicting_variations_require_classic_arrays() -> void:
 	assert_true(PackedChunk.build(grid, palette, Vector3i.ZERO).requires_classic)
 
 
+func test_packed_native_failure_normalizes_to_classic_shape() -> void:
+	var result := PackedChunk.normalize_native_result({})
+	assert_true(result.requires_classic)
+	assert_true(result.opaque.is_empty() and result.emissive.is_empty() and result.water.is_empty())
+	assert_true(result.variations.is_empty())
+	assert_true(PackedChunk.expand(result, VOXEL_SIZE).is_empty())
+
+
+func test_packed_expand_rejects_malformed_record() -> void:
+	var data := {
+		"opaque": PackedByteArray([1, 2, 3]),
+		"emissive": PackedByteArray(),
+		"water": PackedByteArray(),
+		"variations": {},
+		"requires_classic": false,
+	}
+	assert_true(PackedChunk.expand(data, VOXEL_SIZE).is_empty())
+	assert_push_error("malformed packed record")
+
+
 func test_packed_native_bytes_match_script() -> void:
 	if not _require_native_build_arrays():
 		return
