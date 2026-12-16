@@ -2,7 +2,7 @@
 packed = "#define PACKED_QUADS";
 expanded = "";
 arena = "#define PACKED_QUADS\n#define QUAD_ARENA";
-# Diagnostic only, not a game path: this variant fails Vulkan validation under Godot 4.8 (shaderDrawParameters is off).
+// Diagnostic only, not a game path: this variant fails Vulkan validation under Godot 4.8 (shaderDrawParameters is off).
 multi_draw = "#define PACKED_QUADS\n#define QUAD_ARENA\n#define QUAD_DRAW_ID\n#extension GL_ARB_shader_draw_parameters : enable";
 
 #[vertex]
