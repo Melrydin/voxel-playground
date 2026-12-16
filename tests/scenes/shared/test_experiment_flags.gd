@@ -1,18 +1,25 @@
 extends GutTest
 
 
-func test_vegetation_accepts_tiles_and_shadows() -> void:
-	assert_eq(ExperimentFlags.parse({"vegetation": "tiles"}).vegetation, &"tiles")
+func test_vegetation_accepts_only_shadows() -> void:
 	assert_eq(ExperimentFlags.parse({"vegetation": "shadows"}).vegetation, &"shadows")
 
 
 func test_invalid_vegetation_is_ignored() -> void:
-	assert_eq(ExperimentFlags.parse({"vegetation": "huge"}).vegetation, &"")
+	for value in ["huge", "tiles"]:
+		assert_eq(ExperimentFlags.parse({"vegetation": value}).vegetation, &"")
+		assert_push_warning("ignoring --vegetation=%s" % value)
 	assert_eq(ExperimentFlags.parse({}).vegetation, &"")
 
 
-func test_terrain_shadow_overrides_only_valid_distances() -> void:
+func test_terrain_shadow_takes_plain_distances() -> void:
 	assert_eq(ExperimentFlags.parse({"terrain-shadow": "45"}).terrain_shadow, 45.0)
 	assert_eq(ExperimentFlags.parse({"terrain-shadow": "0"}).terrain_shadow, 0.0)
-	assert_eq(ExperimentFlags.parse({"terrain-shadow": "-3"}).terrain_shadow, -1.0)
-	assert_eq(ExperimentFlags.parse({"terrain-shadow": "far"}).terrain_shadow, -1.0)
+	assert_eq(ExperimentFlags.parse({"terrain-shadow": "12.5"}).terrain_shadow, 12.5)
+
+
+## String.is_valid_float accepts "45e" and "1e999", so malformed numbers must be refused here.
+func test_malformed_terrain_shadow_is_ignored_with_a_warning() -> void:
+	for value in ["45e", "1e999", "inf", "nan", "-3", "", "1.2.3", "10001", "far", "4 5", "1e2"]:
+		assert_eq(ExperimentFlags.parse({"terrain-shadow": value}).terrain_shadow, -1.0, value)
+		assert_push_warning("ignoring --terrain-shadow=%s" % value)

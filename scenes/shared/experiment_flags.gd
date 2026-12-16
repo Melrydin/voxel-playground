@@ -5,16 +5,17 @@ extends RefCounted
 
 const SEAM_JOIN := &"join"
 const SEAM_LOWER := &"lower"
-const VEGETATION_TILES := &"tiles"
+const MAX_TERRAIN_SHADOW := 10000.0
 const VEGETATION_SHADOWS := &"shadows"
 
 ## `--seam=join` joins terrain rings exactly (the default); `lower` adds a dry cover that hangs one
 ## fine cell below the border. It only matters while `--terrain-rings` is above zero.
 var seam_mode: StringName = SEAM_JOIN
-## `--vegetation=tiles` narrows the tiles of large trees, `shadows` shortens the shadow range of
-## bushes and large trees. Empty keeps the reference layout.
+## `--vegetation=shadows` shortens the shadow range of bushes and large trees. Empty keeps the
+## reference layout. (A `tiles` variant lost its paired measurements and is gone.)
 var vegetation: StringName = &""
-## `--terrain-shadow=<metres>` overrides WorldParams.terrain_shadow_distance for measurements; negative keeps it.
+## `--terrain-shadow=<metres>` overrides WorldParams.terrain_shadow_distance for measurements;
+## negative keeps it. Only a plain decimal up to MAX_TERRAIN_SHADOW counts.
 var terrain_shadow := -1.0
 
 
@@ -28,14 +29,19 @@ static func parse(options: Dictionary) -> ExperimentFlags:
 			Log.warn("ignoring --seam=%s (join or lower)" % value, "ExperimentFlags")
 	if options.has("vegetation"):
 		var group := StringName(String(options["vegetation"]))
-		if group == VEGETATION_TILES or group == VEGETATION_SHADOWS:
+		if group == VEGETATION_SHADOWS:
 			flags.vegetation = group
 		else:
-			Log.warn("ignoring --vegetation=%s (tiles or shadows)" % group, "ExperimentFlags")
+			Log.warn("ignoring --vegetation=%s (shadows)" % group, "ExperimentFlags")
 	if options.has("terrain-shadow"):
-		var metres := String(options["terrain-shadow"])
-		if metres.is_valid_float() and float(metres) >= 0.0:
-			flags.terrain_shadow = float(metres)
-		else:
-			Log.warn("ignoring --terrain-shadow=%s (metres, 0 or more)" % metres, "ExperimentFlags")
+		_parse_terrain_shadow(flags, String(options["terrain-shadow"]))
 	return flags
+
+
+## is_valid_float accepts "45e" and "1e999" (infinity), so the token is matched by hand.
+static func _parse_terrain_shadow(flags: ExperimentFlags, text: String) -> void:
+	var plain := RegEx.create_from_string("^[0-9]+(\\.[0-9]+)?$")
+	if plain.search(text) != null and float(text) <= MAX_TERRAIN_SHADOW:
+		flags.terrain_shadow = float(text)
+	else:
+		Log.warn("ignoring --terrain-shadow=%s (metres, 0 to 10000)" % text, "ExperimentFlags")
