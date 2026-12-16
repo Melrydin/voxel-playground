@@ -242,6 +242,8 @@ func test_same_level_tiles_close_the_shore_across_their_border() -> void:
 		[Vector3i(2, 2, 0), Vector3i(2, 2, 1), 0.5255924392],
 		[Vector3i(1, 2, 0), Vector3i(2, 2, 0), X_RIVER],
 		[Vector3i(0, 3, 0), Vector3i(1, 3, 0), X_RIVER],
+		[Vector3i(3, 1, 0), Vector3i(4, 1, 0), X_RIVER],
+		[Vector3i(2, 1, 1), Vector3i(2, 1, 2), STEP_Z_RIVER],
 	]
 	for pair in pairs:
 		var tiles := [_build(pair[0], null, pair[2]), _build(pair[1], null, pair[2])]
@@ -253,6 +255,9 @@ func test_same_level_tiles_close_the_shore_across_their_border() -> void:
 			line = Rect2(area.position.x + margin, area.end.y, area.size.x - 2 * margin, 0)
 		var region := Rect2(line.position * 0.05, line.size * 0.05)
 		assert_eq(_unmatched_among(tiles, region), [], str(pair))
+		assert_true(
+			_has_water_on(tiles, region.grow(0.0001)), "the river meets the border %s" % [pair]
+		)
 
 
 # Pflanzen an der Randspalte behalten ihre Seitenflächen; der Rest der Ebene bleibt dicht
@@ -368,3 +373,11 @@ func _interior_ends() -> Array:
 			if end > 0.0 and end < MAP * 0.05:
 				ends.append([index, roundi(end / 0.05)])
 	return ends
+
+
+func _has_water_on(tiles: Array, region: Rect2) -> bool:
+	for tile: Dictionary in tiles:
+		for point: Vector3 in tile.terrain.water[Mesh.ARRAY_VERTEX]:
+			if region.has_point(Vector2(point.x + tile.origin.x, point.z + tile.origin.z)):
+				return true
+	return false
