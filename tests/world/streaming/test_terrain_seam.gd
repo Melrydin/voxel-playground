@@ -101,7 +101,7 @@ func _plan(
 func _build(
 	key: Vector3i, plan: TerrainSeam.Plan = null, river_x: float = 0.22, map_size: int = MAP
 ) -> Dictionary:
-	var sides := [] if plan == null else plan.coarser + plan.finer
+	var sides := [] if plan == null else [plan.coarser, plan.finer]
 	var cache_key := [key, sides, plan != null and plan.lower, river_x, map_size]
 	if not _built.has(cache_key):
 		_built[cache_key] = FarRegionBuild.build(_make_params(river_x, map_size), key, plan)
@@ -176,16 +176,25 @@ func test_corner_combinations_close_both_sides_in_3d() -> void:
 		for neighbour: Array in case[1]:
 			sides.append(neighbour[1])
 		var fine := _build(case[0], _plan(sides), RIVER_ON_BOTH)
+		var keys: Array[Vector3i] = [case[0], case[1][0][0], case[1][1][0], case[2]]
 		var around := [fine]
 		for neighbour: Array in case[1]:
-			var coarse := _build(neighbour[0], null, RIVER_ON_BOTH)
+			var coarse := _build(
+				neighbour[0], TerrainSeam.plan_for(neighbour[0], keys, false), RIVER_ON_BOTH
+			)
 			around.append(coarse)
 			assert_eq(
 				_between(fine, coarse, neighbour[1]), 0, "%s across %s" % [case[0], neighbour[1]]
 			)
 		around.append(_build(case[2], null, RIVER_ON_BOTH))
-		var problems := SeamChecker.corner_problems(_sources(around), _corner_of(fine.area, sides))
-		assert_eq(problems, 0, "tile %s corner: one incidence per direction" % case[0])
+		var corner := _corner_of(fine.area, sides)
+		var areas: Array[Rect2] = []
+		for tile: Dictionary in around:
+			areas.append(_metres(tile.area))
+		var region := Rect2(corner - Vector2.ONE * 0.5, Vector2.ONE)
+		var bounds := _metres(Rect2i(0, 0, MAP, MAP))
+		var problems := SeamChecker.unmatched_segments(_sources(around), areas, bounds, region)
+		assert_eq(problems, [], "tile %s corner: one incidence per direction" % case[0])
 
 
 # Wasser bleibt auf einer Welthöhe, flach und tief, mit und ohne Naht
@@ -332,10 +341,8 @@ func _border(
 func _open_edges(case: Array, joined: bool) -> int:
 	var side: Vector2i = case[2]
 	var fine := _build(case[0], _plan([side]) if joined else null, case[3])
-	var coarse_plan: TerrainSeam.Plan = null
-	if case[0].y == 0:
-		coarse_plan = _plan([], false, [-side])
-	return _between(fine, _build(case[1], coarse_plan, case[3]), side)
+	# The coarse tile knows its finer neighbour, as plan_for tells it, and leaves the border to the band.
+	return _between(fine, _build(case[1], _plan([], false, [-side]), case[3]), side)
 
 
 ## Open edges in the plane the fine tile shares with `coarse` across `side`.
@@ -375,6 +382,10 @@ func _corner_of(area: Rect2i, sides: Array[Vector2i]) -> Vector2:
 	var x := area.end.x if sides.has(Vector2i.RIGHT) else area.position.x
 	var y := area.end.y if sides.has(Vector2i.DOWN) else area.position.y
 	return Vector2(x, y) * 0.05
+
+
+func _metres(area: Rect2i) -> Rect2:
+	return Rect2(Vector2(area.position) * 0.05, Vector2(area.size) * 0.05)
 
 
 func _sources(tiles: Array) -> Array:

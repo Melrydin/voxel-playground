@@ -2,9 +2,18 @@ class_name SeamChecker
 extends RefCounted
 ## Geometry checks for terrain seams, in metres with a small tolerance instead of rounding: edges of
 ## triangle meshes in a shared plane are clipped to an interval, cut at every vertex that lies on
-## them and paired by orientation; corners are checked by the edge rays around their vertices in 3D.
+## them and paired by orientation. `unmatched_segments` does the same in 3D for every edge that
+## touches a region, over the edge's whole length.
+
+enum Rim { INSIDE, MAP, PATCH }
 
 const EPSILON := 0.00001
+## Points closer than this are one point, and a point closer than this to an edge lies on it.
+const TOLERANCE := EPSILON * 2.0
+## Top-view cell (metres) of the lookup for points lying on an edge.
+const GRID := 0.25
+## Offset (metres) of the four probes around a segment that tell the tile union's rim from its inside.
+const PROBE := 0.001
 
 
 ## Directed edges of the triangles that lie in the plane, as [Vector2(along, y), Vector2(along, y)].
@@ -66,34 +75,36 @@ static func length_within(edges: Array, low: float, high: float) -> float:
 	return total
 
 
-## Segment accounting around a corner column in 3D, the same rule as the side checks: every edge of
-## the sources that comes within `far` metres (top view) of `corner_xz` is cut at every actual vertex
-## lying on it, and every resulting segment within `near` metres must have exactly one incidence per
-## direction. Returns the number of segments that do not (1 when there is nothing near the corner).
-static func corner_problems(
-	sources: Array, corner_xz: Vector2, near: float = 0.5, far: float = 2.0
-) -> int:
-	var edges := []
-	var points: Array[Vector3] = []
-	for source: Array in sources:
-		_collect_edges(source[0], source[1], corner_xz, far, edges, points)
-	if edges.is_empty():
-		return 1
-	var ids := {}
-	var counts := {}
-	var ends := {}
-	for edge: Array in edges:
-		var cuts := _cut_3d(edge[0], edge[1], points)
-		for index in cuts.size() - 1:
-			var key := Vector2i(_id_3d(cuts[index], ids), _id_3d(cuts[index + 1], ids))
-			counts[key] = counts.get(key, 0) + 1
-			ends[key] = [cuts[index], cuts[index + 1]]
-	var problems := 0
-	for key: Vector2i in counts:
-		var piece: Array = ends[key]
-		if _is_near(piece[0], corner_xz, near) or _is_near(piece[1], corner_xz, near):
-			if counts[key] != 1 or counts.get(Vector2i(key.y, key.x), 0) != 1:
-				problems += 1
+## Segments in 3D that break the closure rule, as [from, to, forward count, backward count]. The
+## edges whose top view touches `region` are checked over their whole length; their mates may come
+## from any edge of the sources. Every triangle edge whose top-view bounds meet the bounds of the
+## touching edges is cut at every welded vertex lying on it, so the pieces of overlapping edges line
+## up. A piece of a touching edge must then occur exactly once per direction. Pieces on the map edge
+## (a probe beside them lies outside `bounds`) may occur at most once per direction, as their mates
+## would lie outside the map. A piece that reaches the rim of `areas` inside the map is reported:
+## the patch of tiles is too small to vouch for it. Downward faces are left out, as in `plane_edges`.
+## Nothing touching the region is reported as one problem, so the check cannot pass vacuously.
+static func unmatched_segments(
+	sources: Array, areas: Array[Rect2], bounds: Rect2, region: Rect2
+) -> Array:
+	var reach := region.grow(TOLERANCE)
+	var footprint := _touching_footprint(sources, reach)
+	if footprint.position == Vector2.INF:
+		return [["no edge touches the region", region]]
+	var candidates := _candidate_edges(sources, footprint.grow(TOLERANCE), reach)
+	var welder := Welder.new()
+	var counted := _count_segments(candidates, welder)
+	var problems := []
+	for key: Vector2i in counted.checked:
+		var forward: int = counted.counts[key]
+		var backward: int = counted.counts.get(Vector2i(key.y, key.x), 0)
+		var from: Vector3 = welder.points[key.x]
+		var to: Vector3 = welder.points[key.y]
+		var rim := _rim_of((from + to) * 0.5, areas, bounds)
+		var allowed := 1 if rim == Rim.MAP else 0
+		var exact := forward == 1 and backward == 1
+		if rim == Rim.PATCH or not (exact or (forward <= allowed and backward <= allowed)):
+			problems.append([from, to, forward, backward])
 	return problems
 
 
@@ -190,16 +201,8 @@ static func _cut(from: Vector2, to: Vector2, points: Array[Vector2]) -> Array[Ve
 	return pieces
 
 
-## One id for all points within EPSILON of each other.
-static func _id(point: Vector2, ids: Dictionary) -> int:
-	var cell := Vector2i((point / (EPSILON * 10.0)).round())
-	for dx in range(-1, 2):
-		for dy in range(-1, 2):
-			var known: Variant = ids.get(cell + Vector2i(dx, dy))
-			if known != null and known[0].distance_to(point) < EPSILON * 2.0:
-				return known[1]
-	ids[cell] = [point, ids.size()]
-	return ids[cell][1]
+static func _id(point: Vector2, welder: Welder) -> int:
+	return welder.id_of(Vector3(point.x, point.y, 0.0))
 
 
 static func _count_pieces(edges: Array, low: float, high: float, ends: bool) -> Dictionary:
@@ -211,76 +214,15 @@ static func _count_pieces(edges: Array, low: float, high: float, ends: bool) -> 
 			clipped.append(piece)
 			points.append(piece[0])
 			points.append(piece[1])
-	var ids := {}
+	var welder := Welder.new()
 	var result := {"counts": {}, "ends": {}}
 	for piece: Array in clipped:
 		var cuts := _cut(piece[0], piece[1], points)
 		for index in cuts.size() - 1:
-			var key := Vector2i(_id(cuts[index], ids), _id(cuts[index + 1], ids))
+			var key := Vector2i(_id(cuts[index], welder), _id(cuts[index + 1], welder))
 			result.counts[key] = result.counts.get(key, 0) + 1
 			result.ends[key] = [cuts[index], cuts[index + 1]]
 	return result
-
-
-static func _collect_edges(
-	arrays: Array,
-	origin: Vector3,
-	corner: Vector2,
-	far: float,
-	edges: Array,
-	points: Array[Vector3]
-) -> void:
-	if arrays.is_empty():
-		return
-	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	for first in range(0, indices.size(), 3):
-		for corner_index in 3:
-			var from := vertices[indices[first + corner_index]] + origin
-			var to := vertices[indices[first + (corner_index + 1) % 3]] + origin
-			if _is_near(from, corner, far) or _is_near(to, corner, far):
-				edges.append([from, to])
-				points.append(from)
-				points.append(to)
-
-
-static func _is_near(point: Vector3, corner: Vector2, distance: float) -> bool:
-	return Vector2(point.x, point.z).distance_to(corner) <= distance
-
-
-static func _cut_3d(from: Vector3, to: Vector3, points: Array[Vector3]) -> Array[Vector3]:
-	var direction := to - from
-	var length := direction.length()
-	var inner: Array[Vector3] = []
-	for point in points:
-		var offset := point - from
-		var along := offset.dot(direction) / length
-		if along > EPSILON and along < length - EPSILON:
-			if (offset - direction * (along / length)).length() < EPSILON * 2.0:
-				inner.append(point)
-	inner.sort_custom(
-		func(a: Vector3, b: Vector3) -> bool:
-			return (a - from).dot(direction) < (b - from).dot(direction)
-	)
-	var pieces: Array[Vector3] = [from]
-	for point in inner:
-		if pieces.back().distance_to(point) > EPSILON:
-			pieces.append(point)
-	pieces.append(to)
-	return pieces
-
-
-## One id for all points within EPSILON of each other.
-static func _id_3d(point: Vector3, ids: Dictionary) -> int:
-	var cell := Vector3i((point / (EPSILON * 10.0)).round())
-	for dx in range(-1, 2):
-		for dy in range(-1, 2):
-			for dz in range(-1, 2):
-				var known: Variant = ids.get(cell + Vector3i(dx, dy, dz))
-				if known != null and known[0].distance_to(point) < EPSILON * 2.0:
-					return known[1]
-	ids[cell] = [point, ids.size()]
-	return ids[cell][1]
 
 
 static func _facing_triangles(
@@ -315,3 +257,165 @@ static func _span_at(triangle: Array, along: float) -> Array:
 	if heights.size() < 2:
 		return []
 	return [minf(heights[0], heights[1]), maxf(heights[0], heights[1])]
+
+
+static func _triangle_edges(source: Array) -> Array:
+	var edges := []
+	var arrays: Array = source[0]
+	if arrays.is_empty():
+		return edges
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var origin: Vector3 = source[1]
+	for first in range(0, indices.size(), 3):
+		if normals[indices[first]].y < -0.5:
+			continue
+		for corner in 3:
+			var from := vertices[indices[first + corner]] + origin
+			edges.append([from, vertices[indices[first + (corner + 1) % 3]] + origin])
+	return edges
+
+
+## Top-view bounds of all edges that touch `reach`; position INF when there is none.
+static func _touching_footprint(sources: Array, reach: Rect2) -> Rect2:
+	var footprint := Rect2(Vector2.INF, Vector2.ZERO)
+	for source: Array in sources:
+		for edge: Array in _triangle_edges(source):
+			if _touches(_top(edge[0]), _top(edge[1]), reach):
+				var bounds := Rect2(_top(edge[0]), Vector2.ZERO).expand(_top(edge[1]))
+				footprint = bounds if footprint.position == Vector2.INF else footprint.merge(bounds)
+	return footprint
+
+
+## Edges whose top-view bounds meet `span`, as [from, to, touches reach].
+static func _candidate_edges(sources: Array, span: Rect2, reach: Rect2) -> Array:
+	var candidates := []
+	for source: Array in sources:
+		for edge: Array in _triangle_edges(source):
+			var top_from := _top(edge[0])
+			var top_to := _top(edge[1])
+			if Rect2(top_from, Vector2.ZERO).expand(top_to).intersects(span, true):
+				candidates.append([edge[0], edge[1], _touches(top_from, top_to, reach)])
+	return candidates
+
+
+static func _top(point: Vector3) -> Vector2:
+	return Vector2(point.x, point.z)
+
+
+static func _touches(from: Vector2, to: Vector2, rect: Rect2) -> bool:
+	if rect.has_point(from) or rect.has_point(to):
+		return true
+	var corners := [
+		rect.position,
+		Vector2(rect.end.x, rect.position.y),
+		rect.end,
+		Vector2(rect.position.x, rect.end.y)
+	]
+	for side in 4:
+		if (
+			Geometry2D.segment_intersects_segment(from, to, corners[side], corners[(side + 1) % 4])
+			!= null
+		):
+			return true
+	return false
+
+
+## Welds all endpoints, cuts every edge at the welded points on it and counts the directed pieces;
+## `checked` holds the pieces of edges that touch the region.
+static func _count_segments(candidates: Array, welder: Welder) -> Dictionary:
+	for edge: Array in candidates:
+		welder.id_of(edge[0])
+		welder.id_of(edge[1])
+	var grid := {}
+	for id in welder.points.size():
+		var cell := _grid_cell(_top(welder.points[id]))
+		if not grid.has(cell):
+			grid[cell] = []
+		grid[cell].append(id)
+	var result := {"counts": {}, "checked": {}}
+	for edge: Array in candidates:
+		var chain := _chain(edge[0], edge[1], welder, grid)
+		for index in chain.size() - 1:
+			var key := Vector2i(chain[index], chain[index + 1])
+			result.counts[key] = result.counts.get(key, 0) + 1
+			if edge[2]:
+				result.checked[key] = true
+	return result
+
+
+static func _grid_cell(point: Vector2) -> Vector2i:
+	return Vector2i((point / GRID).floor())
+
+
+## Welded ids from `from` to `to`, with every welded point lying on the edge in between.
+static func _chain(from: Vector3, to: Vector3, welder: Welder, grid: Dictionary) -> Array[int]:
+	var first := welder.id_of(from)
+	var last := welder.id_of(to)
+	var chain: Array[int] = [first]
+	if first == last:
+		return chain
+	var direction := to - from
+	var length := direction.length()
+	var low := _grid_cell(_top(from).min(_top(to)) - Vector2.ONE * TOLERANCE)
+	var high := _grid_cell(_top(from).max(_top(to)) + Vector2.ONE * TOLERANCE)
+	var inner := []
+	for x in range(low.x, high.x + 1):
+		for y in range(low.y, high.y + 1):
+			for id: int in grid.get(Vector2i(x, y), []):
+				var offset: Vector3 = welder.points[id] - from
+				var along := offset.dot(direction) / length
+				var aside := (offset - direction * (along / length)).length()
+				if (
+					id != first
+					and id != last
+					and along > 0.0
+					and along < length
+					and aside < TOLERANCE
+				):
+					inner.append([along, id])
+	inner.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for entry: Array in inner:
+		chain.append(entry[1])
+	chain.append(last)
+	return chain
+
+
+## Whether a segment's midpoint lies inside the tile union, on the map edge or on the patch rim.
+static func _rim_of(middle: Vector3, areas: Array[Rect2], bounds: Rect2) -> Rim:
+	var rim := Rim.INSIDE
+	for probe in [Vector2(-1, -1), Vector2(-1, 1), Vector2(1, -1), Vector2(1, 1)]:
+		var point: Vector2 = _top(middle) + probe * PROBE
+		if not bounds.has_point(point):
+			rim = Rim.MAP if rim == Rim.INSIDE else rim
+		elif not areas.any(func(area: Rect2) -> bool: return area.has_point(point)):
+			return Rim.PATCH
+	return rim
+
+
+## Gives all points within TOLERANCE of a known point that point's id; ids count up from 0 in the
+## order new points arrive. Every point of a bucket is kept, and the neighbouring buckets are
+## searched too, so two distinct points never share an id because they fell into one bucket.
+class Welder:
+	extends RefCounted
+
+	const CELL := 0.0001
+	const TOLERANCE := 0.00002
+
+	var points: Array[Vector3] = []
+	var _buckets := {}
+
+	func id_of(point: Vector3) -> int:
+		var cell := Vector3i((point / CELL).round())
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				for dz in range(-1, 2):
+					for id: int in _buckets.get(cell + Vector3i(dx, dy, dz), []):
+						if points[id].distance_to(point) < TOLERANCE:
+							return id
+		points.append(point)
+		if not _buckets.has(cell):
+			_buckets[cell] = []
+		_buckets[cell].append(points.size() - 1)
+		return points.size() - 1

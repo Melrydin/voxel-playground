@@ -3,11 +3,10 @@ class_name FarRegionBuild
 extends RefCounted
 ## Worker-side arrays for a terrain tile, in metres relative to its world origin.
 
-const NEIGHBOURS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
-
 
 class Tile:
 	var area: Rect2i
+	var map_size: int
 	var stride: int
 	var cells: Vector2i
 	var side: int
@@ -104,6 +103,7 @@ static func _make_tile(
 ) -> Tile:
 	var tile := Tile.new()
 	tile.area = area
+	tile.map_size = params.map_size
 	tile.stride = FarSurface.stride_voxels(level)
 	tile.cells = Vector2i((Vector2(area.size) / tile.stride).ceil())
 	tile.voxel_size = params.voxel_size
@@ -373,6 +373,7 @@ static func _build_heightfield(tile: Tile) -> void:
 		TerrainSeam.snap_vertices(border)
 	for z in tile.cells.y:
 		_add_heightfield_row(tile, z)
+	FarShore.add_border_walls(tile)
 
 
 static func _add_grid_vertices(tile: Tile) -> void:
@@ -413,47 +414,8 @@ static func _add_water_run(tile: Tile, first: int, z: int, column: Vector2i) -> 
 		end += 1
 	_add_top(tile, first, end, z, column)
 	for x in range(first, end):
-		_add_shore_walls(tile, Vector2i(x, z), column.x)
+		FarShore.add_walls(tile, Vector2i(x, z), column.x)
 	return end
-
-
-static func _add_shore_walls(tile: Tile, water: Vector2i, water_y: int) -> void:
-	for direction in NEIGHBOURS:
-		var land := water + direction
-		if not Rect2i(Vector2i.ZERO, tile.cells).has_point(land):
-			continue
-		var column := tile.get_column(land.x, land.y)
-		if tile.liquids[column.y] == 0:
-			_add_shore_wall(tile, land, -direction, water_y, column.y)
-
-
-static func _add_shore_wall(
-	tile: Tile, land: Vector2i, direction: Vector2i, water_y: int, id: int
-) -> void:
-	var first := land.y * tile.side + land.x
-	var last := first + tile.side + 1
-	var vertices := tile.ground.vertices
-	var edge: PackedVector3Array
-	match direction:
-		Vector2i.RIGHT:
-			edge = PackedVector3Array([vertices[first + 1], vertices[last]])
-		Vector2i.LEFT:
-			edge = PackedVector3Array([vertices[last - 1], vertices[first]])
-		Vector2i.DOWN:
-			edge = PackedVector3Array([vertices[last], vertices[last - 1]])
-		_:
-			edge = PackedVector3Array([vertices[first], vertices[first + 1]])
-	var bottom := (water_y + 1) * tile.voxel_size
-	var points := PackedVector3Array(
-		[
-			Vector3(edge[0].x, bottom, edge[0].z),
-			Vector3(edge[1].x, bottom, edge[1].z),
-			edge[1],
-			edge[0]
-		]
-	)
-	var normal := Vector3(direction.x, 0, direction.y)
-	_add_quad(tile.ground, points, normal, 0.8, tile.uvs[id])
 
 
 static func _add_land_cell(tile: Tile, first: int, id: int) -> void:
