@@ -4,6 +4,104 @@ const NATIVE_CLASS := &"VoxelMesherNative"
 const VOXEL_SIZE := 0.05
 
 
+func test_perf_21_4() -> void:
+	assert_true(
+		PackedChunk.build(VoxelGrid.new(), DefaultPalette.build(), Vector3i.ZERO).opaque.is_empty()
+	)
+
+
+func test_perf_21_5() -> void:
+	var grid := VoxelGrid.new()
+	var palette := DefaultPalette.build()
+	grid.set_voxel(Vector3i.ONE, palette.id_of(&"brick"))
+	assert_eq(PackedChunk.build(grid, palette, Vector3i.ZERO).opaque.size(), 48)
+
+
+func test_packed_expansion_matches_classic_arrays() -> void:
+	var palette := DefaultPalette.build()
+	_remap_brick(palette)
+	var key := Vector3i(-1, 1, 2)
+	var grid := _make_packed_fixture(palette, key)
+	var packed := PackedChunk.build_gdscript(grid, palette, key)
+	var first := QuadCodec.unpack(packed.opaque.slice(0, QuadCodec.BYTE_SIZE))
+	assert_eq(first.cell, Vector3i(4, 4, 4))
+	assert_eq(first.column, 255)
+	assert_eq(first.ao, PackedInt32Array([2, 3, 3, 3]))
+	assert_true(first.flip)
+	assert_false(packed.emissive.is_empty())
+	assert_false(packed.water.is_empty())
+	_assert_same_arrays(
+		PackedChunk.expand(packed, VOXEL_SIZE),
+		VoxelMesher.build_chunk_arrays_gdscript(grid, palette, key, VOXEL_SIZE),
+		"packed mixed chunk"
+	)
+
+
+func test_packed_conflicting_variations_require_classic_arrays() -> void:
+	var palette := DefaultPalette.build()
+	var brick := palette.id_of(&"brick")
+	var water := palette.id_of(&"water")
+	palette.color_ids.resize(water + 1)
+	palette.color_ids[brick] = 255
+	palette.color_ids[water] = 255
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i.ONE, brick)
+	grid.set_voxel(Vector3i.ONE * 3, water)
+	var packed := PackedChunk.build_gdscript(grid, palette, Vector3i.ZERO)
+	assert_true(packed.requires_classic)
+	assert_true(PackedChunk.expand(packed, VOXEL_SIZE).is_empty())
+	assert_true(PackedChunk.build(grid, palette, Vector3i.ZERO).requires_classic)
+
+
+func test_packed_native_bytes_match_script() -> void:
+	if not _require_native_build_arrays():
+		return
+	var available := ClassDB.class_has_method(NATIVE_CLASS, &"build_packed")
+	assert_true(available, "The native extension must expose build_packed.")
+	if not available:
+		return
+	var palette := DefaultPalette.build()
+	_remap_brick(palette)
+	var key := Vector3i(-1, 1, 2)
+	var random := RandomNumberGenerator.new()
+	random.seed = 1
+	_assert_same_packed(_make_packed_fixture(palette, key), palette, key)
+	_assert_same_packed(VoxelGrid.new(), palette, key)
+	for index in 12:
+		_assert_same_packed(_make_random_grid(palette, random, index), palette, Vector3i.ZERO)
+
+
+func _assert_same_packed(grid: VoxelGrid, palette: VoxelPalette, key: Vector3i) -> void:
+	var actual := PackedChunk._build_native(grid, palette, key)
+	var expected := PackedChunk.build_gdscript(grid, palette, key)
+	for surface in ["opaque", "emissive", "water"]:
+		assert_eq(actual[surface], expected[surface], "%s records at %s" % [surface, key])
+	assert_eq_deep(actual.variations, expected.variations)
+	assert_eq(actual.requires_classic, expected.requires_classic)
+
+
+static func _remap_brick(palette: VoxelPalette) -> void:
+	var brick := palette.id_of(&"brick")
+	palette.color_ids.resize(brick + 1)
+	palette.color_ids[brick] = 255
+
+
+static func _make_packed_fixture(palette: VoxelPalette, key: Vector3i) -> VoxelGrid:
+	var grid := VoxelGrid.new()
+	var origin := key * VoxelGrid.CHUNK_SIZE
+	var brick := palette.id_of(&"brick")
+	grid.set_voxel(origin + Vector3i(4, 4, 4), brick)
+	grid.set_voxel(origin + Vector3i(5, 3, 3), palette.id_of(&"hidden"))
+	grid.fill_box(origin + Vector3i(8, 8, 8), origin + Vector3i(11, 9, 10), brick)
+	grid.fill_box(
+		origin + Vector3i(17, 8, 8), origin + Vector3i(18, 8, 10), palette.id_of(&"water")
+	)
+	grid.set_voxel(origin + Vector3i(24, 8, 8), palette.id_of(&"window_glow"))
+	grid.set_voxel(origin + Vector3i(31, 8, 8), brick)
+	grid.set_voxel(origin + Vector3i(32, 8, 8), palette.id_of(&"hidden"))
+	return grid
+
+
 func test_extension_loads() -> void:
 	if not VoxelMesher.has_native_binary() and not OS.has_environment("VOXEL_REQUIRE_NATIVE"):
 		pending("Build voxel_native to exercise the native backend.")

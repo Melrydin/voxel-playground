@@ -16,4 +16,6 @@ class VoxelMesherNative : public godot::RefCounted {
     static godot::Dictionary build_arrays(const godot::PackedByteArray &padded, const godot::PackedByteArray &chunk,
                                           const godot::Dictionary &palette, const godot::Dictionary &faces,
                                           double voxel_size);
+    static godot::Dictionary build_packed(const godot::PackedByteArray &padded, const godot::PackedByteArray &chunk,
+                                          const godot::Dictionary &palette, const godot::Dictionary &faces);
 };

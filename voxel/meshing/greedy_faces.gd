@@ -78,6 +78,9 @@ func _local_of(face: int, slice: int, u: int, v: int) -> Vector3i:
 func _emit(
 	context: VoxelMesher.ChunkContext, face: int, local: Vector3i, size: Vector2i, cell: int
 ) -> void:
+	if context.packed != null:
+		context.packed.add_rect(context.palette, face, local, size, cell)
+		return
 	var id := cell >> 2
 	var color := Color.WHITE
 	var target := context.emissive

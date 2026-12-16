@@ -110,10 +110,18 @@ class ChunkContext:
 	var faces: FaceTable
 	var palette: PaletteTable
 	var voxel_size: float
-	var opaque := VoxelMeshArrays.SurfaceBuilder.new()
-	var emissive := VoxelMeshArrays.SurfaceBuilder.new()
-	var water := VoxelMeshArrays.SurfaceBuilder.new()
+	var opaque: VoxelMeshArrays.SurfaceBuilder
+	var emissive: VoxelMeshArrays.SurfaceBuilder
+	var water: VoxelMeshArrays.SurfaceBuilder
+	var packed: PackedChunk
 	var greedy := GreedyFaces.new()
+
+	func _init(output: PackedChunk = null) -> void:
+		packed = output
+		if output == null:
+			opaque = VoxelMeshArrays.SurfaceBuilder.new()
+			emissive = VoxelMeshArrays.SurfaceBuilder.new()
+			water = VoxelMeshArrays.SurfaceBuilder.new()
 
 
 static func backend_id() -> String:
@@ -319,8 +327,11 @@ static func _emit_shaded_face(
 	if levels.count(levels[0]) == 4:
 		context.greedy.add(face, local, id, levels[0])
 		return
-	var quad_colors := _corner_colors(faces.shades[face], faces, levels)
 	var flip := levels[0] + levels[2] < levels[1] + levels[3]
+	if context.packed != null:
+		context.packed.add_quad(context.palette, face, local, id, levels, flip)
+		return
+	var quad_colors := _corner_colors(faces.shades[face], faces, levels)
 	context.opaque.add_quad(
 		Vector3(local),
 		faces.corners,
