@@ -35,6 +35,16 @@ static func build(
 	return result
 
 
+static func build_base_tile(
+	params: WorldParams, palette: VoxelPalette, key: Vector3i
+) -> RegionResult:
+	var chunks := TerrainRings.BASE_TILE_VOXELS / VoxelGrid.CHUNK_SIZE
+	if params.terrain_region_chunks != chunks:
+		params = params.duplicate()
+		params.terrain_region_chunks = chunks
+	return build(params, palette, {}, {}, Vector2i(key.x, key.z))
+
+
 static func _mesh_terrain(
 	params: WorldParams, grid: VoxelGrid, palette: VoxelPalette, key: Vector3i, own: Array[Vector3i]
 ) -> Dictionary:

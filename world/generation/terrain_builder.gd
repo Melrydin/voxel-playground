@@ -98,8 +98,12 @@ static func _build_column(context: TerrainContext, x: int, z: int) -> void:
 
 
 static func build_meadow_column(context: TerrainContext, x: int, z: int) -> void:
+	write_meadow_column(context, x, z, meadow_id(context, x, z))
+
+
+static func write_meadow_column(context: TerrainContext, x: int, z: int, material: int) -> void:
 	var top := context.params.ground_y - 1
-	context.grid.set_voxel(Vector3i(x, top, z), _meadow_id(context, x, z))
+	context.grid.set_voxel(Vector3i(x, top, z), material)
 	context.grid.set_voxel(Vector3i(x, top - 1, z), context.ids[&"meadow_dark"])
 	_maybe_add_plant(context, Vector3i(x, top + 1, z))
 
@@ -134,7 +138,7 @@ static func _is_on_path(context: TerrainContext, x: int, z: int) -> bool:
 	return x >= left and x < right
 
 
-static func _meadow_id(context: TerrainContext, x: int, z: int) -> int:
+static func meadow_id(context: TerrainContext, x: int, z: int) -> int:
 	var value := context.patches.get_noise_2d(x, z) + context.speckle.get_noise_2d(x, z) * 0.15
 	if value < -0.15:
 		return context.ids[&"meadow_dark"]

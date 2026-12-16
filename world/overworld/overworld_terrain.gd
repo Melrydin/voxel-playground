@@ -115,14 +115,9 @@ static func _make_context(
 	layout: OverworldLayout,
 	area: Rect2i
 ) -> OverworldContext:
-	var context := OverworldContext.new()
+	var context := make_column_context(grid, palette, params, layout)
 	context.area = area
 	context.first_z = area.position.y
-	context.terrain = TerrainBuilder.make_context(grid, palette, params)
-	context.layout = layout
-	context.path_start = layout.door().z
-	context.wobble.seed = params.world_seed + 41
-	context.wobble.frequency = 0.25
 	for z in range(area.position.y, area.end.y):
 		context.river_centres.append(layout.river_center(z))
 		context.path_centres.append(layout.path_center(z))
@@ -130,74 +125,106 @@ static func _make_context(
 	return context
 
 
+static func make_column_context(
+	grid: VoxelGrid, palette: VoxelPalette, params: OverworldParams, layout: OverworldLayout
+) -> OverworldContext:
+	var context := OverworldContext.new()
+	context.terrain = TerrainBuilder.make_context(grid, palette, params)
+	context.layout = layout
+	context.path_start = layout.door().z
+	context.wobble.seed = params.world_seed + 41
+	context.wobble.frequency = 0.25
+	return context
+
+
 static func _build_column(context: OverworldContext, x: int, z: int) -> void:
 	var terrain := context.terrain
-	var top := terrain.params.ground_y - 1
-	var params := context.layout.params
-	var row := z - context.first_z
-	var offset := absf(x - context.river_centres[row])
-	if offset <= params.river_width / 2.0:
-		var deep_share := smoothstep(params.river_width * 0.35, params.river_width * 0.12, offset)
-		var deep := TerrainBuilder.roll(terrain, x, z, SALT_DEEP) < deep_share
-		terrain.grid.set_voxel(
-			Vector3i(x, top - 1, z), terrain.ids[&"water_deep" if deep else &"water"]
-		)
+	var index := z - context.first_z
+	var row := Vector3(
+		context.river_centres[index], context.path_centres[index], context.path_half_widths[index]
+	)
+	var column := sample_base_column(context, x, z, row)
+	if column.x == terrain.params.ground_y - 1:
+		TerrainBuilder.write_meadow_column(terrain, x, z, column.y)
 		return
+	var position := Vector3i(x, column.x, z)
+	terrain.grid.set_voxel(position, column.y)
+	if column.y != terrain.ids[&"water"] and column.y != terrain.ids[&"water_deep"]:
+		terrain.grid.set_voxel(position + Vector3i.DOWN, terrain.ids[&"trail_earth_dark"])
+
+
+## Voxel y and material ID before puddles and boulders. The row carries the same float32
+## river centre, path centre and path half-width as the fine builder's native input.
+static func sample_base_column(context: OverworldContext, x: int, z: int, row: Vector3) -> Vector2i:
+	var terrain := context.terrain
+	var top := terrain.params.ground_y - 1
+	var river_width := context.layout.params.river_width
+	var offset := absf(x - row.x)
+	if offset <= river_width / 2.0:
+		var deep_share := smoothstep(river_width * 0.35, river_width * 0.12, offset)
+		var deep := TerrainBuilder.roll(terrain, x, z, SALT_DEEP) < deep_share
+		return Vector2i(top - 1, terrain.ids[&"water_deep" if deep else &"water"])
 	if z >= context.path_start:
-		var margin := context.layout.path_margin(
-			x, z, context.path_centres[row], context.path_half_widths[row]
-		)
+		var margin := context.layout.path_margin(x, z, row.y, row.z)
 		if margin >= 0.0:
-			_build_trail_column(context, x, z, margin)
-			return
+			return Vector2i(top - TRAIL_DEPTH, _trail_id(context, x, z, margin))
 	var strength := context.layout.forest_strength(x, z)
 	var edge_mix := inverse_lerp(TerrainBuilder.EDGE_BAND.x, TerrainBuilder.EDGE_BAND.y, strength)
-	TerrainBuilder.build_meadow_column(terrain, x, z)
 	if TerrainBuilder.roll(terrain, x, z, SALT_EDGE) < edge_mix:
-		_shade_column(terrain, x, z)
+		return Vector2i(top, _shaded_id(terrain, x, z))
+	return Vector2i(top, TerrainBuilder.meadow_id(terrain, x, z))
 
 
-static func _build_trail_column(context: OverworldContext, x: int, z: int, margin: float) -> void:
+static func _trail_id(context: OverworldContext, x: int, z: int, margin: float) -> int:
 	var terrain := context.terrain
-	var top := terrain.params.ground_y - 1 - TRAIL_DEPTH
 	var patch := terrain.speckle.get_noise_2d(x, z) + context.wobble.get_noise_2d(x, z) * 0.25
-	var surface := &"trail_earth"
 	if TerrainBuilder.roll(terrain, x, z, SALT_PEBBLE) < 0.035:
-		surface = &"trail_pebble"
-	elif margin < 1.4 or patch < -0.14:
-		surface = &"trail_earth_dark"
-	elif patch > 0.12:
-		surface = &"trail_earth_light"
-	terrain.grid.set_voxel(Vector3i(x, top, z), terrain.ids[surface])
-	terrain.grid.set_voxel(Vector3i(x, top - 1, z), terrain.ids[&"trail_earth_dark"])
+		return terrain.ids[&"trail_pebble"]
+	if margin < 1.4 or patch < -0.14:
+		return terrain.ids[&"trail_earth_dark"]
+	if patch > 0.12:
+		return terrain.ids[&"trail_earth_light"]
+	return terrain.ids[&"trail_earth"]
 
 
-## Under the edge forest the meadow turns into dark grass and undergrowth.
-static func _shade_column(terrain: TerrainBuilder.TerrainContext, x: int, z: int) -> void:
+static func _shaded_id(terrain: TerrainBuilder.TerrainContext, x: int, z: int) -> int:
 	var value := (
 		terrain.patches.get_noise_2d(x * 4, z * 4) + terrain.speckle.get_noise_2d(x, z) * 0.3
 	)
-	var id := terrain.ids[&"meadow_dark"]
 	if value > 0.15:
-		id = terrain.ids[&"undergrowth_light"] if value > 0.45 else terrain.ids[&"undergrowth"]
-	terrain.grid.set_voxel(Vector3i(x, terrain.params.ground_y - 1, z), id)
+		return terrain.ids[&"undergrowth_light"] if value > 0.45 else terrain.ids[&"undergrowth"]
+	return terrain.ids[&"meadow_dark"]
+
+
+static func get_puddle_radii(index: int) -> Vector2:
+	var width := lerpf(PUDDLE_WIDTH.x, PUDDLE_WIDTH.y, float((index * 5 + 2) % 7) / 6.0)
+	var length := lerpf(PUDDLE_LENGTH.x, PUDDLE_LENGTH.y, float((index * 3 + 4) % 8) / 7.0)
+	return Vector2(width, length)
+
+
+static func get_puddle_distance(
+	context: OverworldContext, point: Vector2i, centre: Vector2i, radii: Vector2
+) -> float:
+	var distance := (Vector2(point - centre) / radii).length()
+	return distance - context.wobble.get_noise_2d(point.x, point.y) * PUDDLE_WOBBLE
 
 
 ## Lower the water by one voxel and leave an uneven rim of wet earth around it.
 static func _sink_puddle(context: OverworldContext, centre: Vector2i, index: int) -> void:
-	var width := lerpf(PUDDLE_WIDTH.x, PUDDLE_WIDTH.y, float((index * 5 + 2) % 7) / 6.0)
-	var length := lerpf(PUDDLE_LENGTH.x, PUDDLE_LENGTH.y, float((index * 3 + 4) % 8) / 7.0)
-	var radii := Vector2(width, length)
-	var reach := Vector2i((radii * (1.0 + PUDDLE_WOBBLE + PUDDLE_MUD_RIM)).ceil())
-	var bounds := Rect2i(centre - reach, reach * 2 + Vector2i.ONE).intersection(context.area)
+	var radii := get_puddle_radii(index)
+	var bounds := get_puddle_bounds(centre, radii).intersection(context.area)
 	for z in range(bounds.position.y, bounds.end.y):
 		for x in range(bounds.position.x, bounds.end.x):
-			var distance := (Vector2(x - centre.x, z - centre.y) / radii).length()
-			distance -= context.wobble.get_noise_2d(x, z) * PUDDLE_WOBBLE
+			var distance := get_puddle_distance(context, Vector2i(x, z), centre, radii)
 			if distance > 1.0 + PUDDLE_MUD_RIM:
 				continue
 			if context.layout.is_on_path(x, z) and not context.layout.is_river(x, z):
 				_paint_puddle_column(context.terrain, x, z, distance <= 1.0)
+
+
+static func get_puddle_bounds(centre: Vector2i, radii: Vector2) -> Rect2i:
+	var reach := Vector2i((radii * (1.0 + PUDDLE_WOBBLE + PUDDLE_MUD_RIM)).ceil())
+	return Rect2i(centre - reach, reach * 2 + Vector2i.ONE)
 
 
 static func _paint_puddle_column(
@@ -211,21 +238,36 @@ static func _paint_puddle_column(
 		terrain.grid.set_voxel(top, terrain.ids[&"trail_mud"])
 
 
+static func get_stone_radius(centre: Vector2i) -> int:
+	return STONE_RADIUS.x + (centre.x + centre.y) % (STONE_RADIUS.y - STONE_RADIUS.x + 1)
+
+
+static func get_stone_bounds(centre: Vector2i, radius: int) -> Rect2i:
+	return Rect2i(centre - Vector2i.ONE * radius, Vector2i.ONE * (radius * 2 + 1))
+
+
 ## A domed boulder rising from the river bed, its highest voxels STONE_DOME above the meadow.
+static func sample_stone_column(
+	terrain: TerrainBuilder.TerrainContext, offset: Vector2i, point: Vector2i, radius: int
+) -> Vector2i:
+	var distance := Vector2(offset).length()
+	if distance > radius + 0.3:
+		return Vector2i.ZERO
+	var height := roundi((1.0 - distance / (radius + 1.0)) * STONE_DOME)
+	var pick := WorldHash.range_int(
+		terrain.params.world_seed, point.x, point.y, SALT_STONE, 0, STONES.size() - 1
+	)
+	return Vector2i(terrain.params.ground_y - 1 + height, terrain.ids[STONES[pick]])
+
+
 static func _add_stone(context: OverworldContext, centre: Vector2i) -> void:
 	var terrain := context.terrain
-	var top := terrain.params.ground_y - 1
-	var radius := STONE_RADIUS.x + (centre.x + centre.y) % (STONE_RADIUS.y - STONE_RADIUS.x + 1)
-	var bounds := Rect2i(centre - Vector2i(radius, radius), Vector2i.ONE * (radius * 2 + 1))
-	bounds = bounds.intersection(context.area)
+	var bottom := terrain.params.ground_y - 2
+	var radius := get_stone_radius(centre)
+	var bounds := get_stone_bounds(centre, radius).intersection(context.area)
 	for z in range(bounds.position.y, bounds.end.y):
 		for x in range(bounds.position.x, bounds.end.x):
-			var distance := Vector2(x - centre.x, z - centre.y).length()
-			if distance > radius + 0.3:
-				continue
-			var height := roundi((1.0 - distance / (radius + 1.0)) * STONE_DOME)
-			var pick := WorldHash.range_int(
-				terrain.params.world_seed, x, z, SALT_STONE, 0, STONES.size() - 1
-			)
-			var material := terrain.ids[STONES[pick]]
-			terrain.grid.fill_box(Vector3i(x, top - 1, z), Vector3i(x, top + height, z), material)
+			var point := Vector2i(x, z)
+			var column := sample_stone_column(terrain, point - centre, point, radius)
+			if column.y != 0:
+				terrain.grid.fill_box(Vector3i(x, bottom, z), Vector3i(x, column.x, z), column.y)

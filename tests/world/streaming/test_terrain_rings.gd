@@ -21,6 +21,21 @@ func test_perf_24_3() -> void:
 	assert_true(TerrainRings.tiles(Vector2.ZERO, Rect2(), 2000, 3).is_empty())
 
 
+# Keine feine Zwischenstufe
+func test_perf_24_4() -> void:
+	assert_eq(FarSurface.stride_voxels(3), 8)
+	assert_eq(FarSurface.stride_voxels(5), 32)
+
+
+# Gleicher Weltpunkt in zwei Jobs
+func test_perf_24_5() -> void:
+	var params := OverworldParams.new()
+	assert_eq(
+		FarSurface.sample(params, 256, 512),
+		FarSurface.sample(params.duplicate() as OverworldParams, 256, 512)
+	)
+
+
 func test_split_rule_boundaries_double_per_level() -> void:
 	for level in range(1, 5):
 		var boundary := 25.0 * pow(2.0, level - 1)
@@ -133,3 +148,135 @@ func _assert_exact_cover(tiles: Array[Vector3i], area: Rect2, map_voxels: int) -
 			"%s is outside" % tile
 		)
 	assert_gte(owner_of.size(), expected)
+
+
+func test_far_columns_match_four_fine_cutouts() -> void:
+	var params := OverworldParams.new()
+	var palette := DefaultPalette.build()
+	var layout := OverworldLayout.new(params)
+	var river := Vector2i(360, 512)
+	var trail := Vector2i(1000, 1088)
+	var meadow := Vector2i(800, 640)
+	var forest := Vector2i(40, 640)
+	assert_true(layout.is_river(river.x, river.y))
+	assert_true(layout.is_on_path(trail.x, trail.y))
+	assert_eq(layout.forest_strength(meadow.x, meadow.y), 0.0)
+	assert_eq(layout.forest_strength(forest.x, forest.y), 1.0)
+	for point in [river, trail, meadow, forest]:
+		_assert_sample_matches_cutout(params, palette, layout, Rect2i(point, Vector2i.ONE).grow(2))
+
+
+func test_far_columns_keep_puddles_banks_and_boulders() -> void:
+	var params := OverworldParams.new()
+	var palette := DefaultPalette.build()
+	var layout := OverworldLayout.new(params)
+	var puddle := layout.puddle_centres()[0]
+	var stone := layout.river_stones()[8]
+	var bank := Vector2i(roundi(layout.river_center(512) + params.river_width * 0.5), 512)
+	assert_eq(FarSurface.sample(params, puddle.x, puddle.y), Vector2i(37, palette.id_of(&"water")))
+	assert_eq(FarSurface.sample(params, stone.x, stone.y).x, 42)
+	_assert_sample_matches_cutout(params, palette, layout, Rect2i(puddle, Vector2i.ONE).grow(24))
+	_assert_sample_matches_cutout(params, palette, layout, Rect2i(stone, Vector2i.ONE).grow(7))
+	_assert_sample_matches_cutout(params, palette, layout, Rect2i(bank, Vector2i.ONE).grow(7))
+
+
+func test_level_zero_matches_region_build() -> void:
+	var params := OverworldParams.new()
+	params.map_size = 128
+	var fine := RegionBuild.build(params, DefaultPalette.build(), {}, {}, Vector2i.ZERO)
+	var tile := FarRegionBuild.build(params, Vector3i.ZERO)
+	assert_eq(tile.key, Vector3i.ZERO)
+	assert_eq(tile.main_samples, 0)
+	assert_eq(tile.edge_samples, 0)
+	assert_eq(tile.terrain, fine.terrain)
+
+
+func test_level_one_keeps_step_walls_and_exact_water_top() -> void:
+	var params := OverworldParams.new()
+	params.map_size = 121
+	params.river_x = 0.4
+	params.ground_y = 63
+	params.puddle_count = 0
+	var tile := FarRegionBuild.build(params, Vector3i(0, 1, 0))
+	var mesh := VoxelMeshArrays.build_mesh(tile.terrain, null, null)
+	assert_not_null(mesh)
+	assert_eq(tile.main_samples, 61 * 61)
+	assert_eq(tile.layout_queries, tile.main_samples + tile.edge_samples)
+	assert_eq(mesh.surface_get_name(1), &"water")
+	var normals: PackedVector3Array = tile.terrain.opaque[Mesh.ARRAY_NORMAL]
+	assert_true(normals.has(Vector3.LEFT) or normals.has(Vector3.RIGHT))
+	_assert_river_top(tile, params)
+
+
+func test_heightfield_reuses_grid_indices_and_counts_edges_separately() -> void:
+	var params := OverworldParams.new()
+	params.map_size = 2050
+	var key := Vector3i(0, 3, 0)
+	var tile := FarRegionBuild.build(params, key)
+	assert_eq(tile.key, key)
+	assert_eq(tile.area, Rect2i(0, 0, 2048, 2048))
+	assert_eq(tile.main_samples, 257 * 257)
+	assert_eq(tile.edge_samples, 4 * 256)
+	assert_eq(tile.layout_queries, tile.main_samples + tile.edge_samples)
+	var edge := Vector2i(2048, 4)
+	assert_eq(tile.edge_columns[edge], FarSurface.sample(params, edge.x, edge.y))
+	var mesh := VoxelMeshArrays.build_mesh(tile.terrain, null, null)
+	assert_not_null(mesh)
+	assert_eq(mesh.surface_get_name(0), &"opaque")
+	assert_eq(mesh.surface_get_name(1), &"water")
+	assert_gt(mesh.surface_get_array_index_len(0), mesh.surface_get_array_len(0) * 4)
+
+
+func test_heightfield_keeps_water_flat_and_clips_at_the_map_edge() -> void:
+	var params := OverworldParams.new()
+	params.map_size = 1037
+	params.river_x = 0.99
+	params.river_width = 16
+	params.river_meander = 0
+	params.terrain_color8 = false
+	var tile := FarRegionBuild.build(params, Vector3i(1, 2, 0))
+	assert_eq(tile.area, Rect2i(1024, 0, 13, 1024))
+	assert_eq(tile.main_samples, 5 * 257)
+	var x_end := 13 * params.voxel_size
+	for surface in [tile.terrain.opaque, tile.terrain.water]:
+		if surface.is_empty():
+			continue
+		for point: Vector3 in surface[Mesh.ARRAY_VERTEX]:
+			assert_true(point.x >= 0.0 and point.x <= x_end + 0.00001)
+	_assert_river_top(tile, params)
+	var empty := FarRegionBuild.build(params, Vector3i(2, 2, 0))
+	assert_eq(empty.layout_queries, 0)
+	assert_true(empty.terrain.opaque.is_empty())
+	assert_true(empty.terrain.water.is_empty())
+
+
+func _assert_sample_matches_cutout(
+	params: OverworldParams, palette: VoxelPalette, layout: OverworldLayout, area: Rect2i
+) -> void:
+	var fine := VoxelGrid.new()
+	var sampler := FarSurface.new(params, palette, area)
+	OverworldTerrain.build_region(fine, palette, params, layout, area)
+	var tuft := palette.id_of(&"grass_tuft")
+	var flowers: Array[int] = []
+	for name in TerrainBuilder.FLOWERS:
+		flowers.append(palette.id_of(name))
+	for z in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			for y in range(
+				params.ground_y + TerrainBuilder.TUFT_MAX_HEIGHT, params.ground_y - 4, -1
+			):
+				var id := fine.get_voxel(Vector3i(x, y, z))
+				if id != 0 and id != tuft and not flowers.has(id):
+					assert_eq(sampler.sample_column(x, z), Vector2i(y, id), "%d,%d" % [x, z])
+					break
+	assert_eq(sampler.layout_queries, area.get_area())
+
+
+func _assert_river_top(tile: Dictionary, params: OverworldParams) -> void:
+	assert_false(tile.terrain.water.is_empty())
+	var normals: PackedVector3Array = tile.terrain.water[Mesh.ARRAY_NORMAL]
+	var vertices: PackedVector3Array = tile.terrain.water[Mesh.ARRAY_VERTEX]
+	var river_top := (params.ground_y - 1) * params.voxel_size
+	for index in vertices.size():
+		if normals[index] == Vector3.UP:
+			assert_almost_eq(vertices[index].y, river_top, 0.000001)

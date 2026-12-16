@@ -284,17 +284,24 @@ func _add_assets(node: Node3D, result: RegionResult) -> void:
 
 
 func _terrain_instance(result: RegionResult) -> MeshInstance3D:
-	var instance := MeshInstance3D.new()
-	instance.name = "Terrain"
-	instance.mesh = VoxelMeshArrays.build_mesh(result.terrain, null, null)
-	instance.cast_shadow = AssetTiles.NO_SHADOW
-	instance.position = (
+	var origin := (
 		Vector3(result.region.x, 0, result.region.y) * _region_voxels() * _params.voxel_size
 	)
+	return make_terrain_instance(result.terrain, origin, _materials)
+
+
+static func make_terrain_instance(
+	arrays: Dictionary, origin: Vector3, materials: Dictionary
+) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = "Terrain"
+	instance.mesh = VoxelMeshArrays.build_mesh(arrays, null, null)
+	instance.cast_shadow = AssetTiles.NO_SHADOW
+	instance.position = origin
 	if instance.mesh == null:
 		return instance
 	for surface in instance.mesh.get_surface_count():
-		var material: Material = _materials.get(instance.mesh.surface_get_name(surface))
+		var material: Material = materials.get(instance.mesh.surface_get_name(surface))
 		if material != null:
 			instance.set_surface_override_material(surface, material)
 	return instance
