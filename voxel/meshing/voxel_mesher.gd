@@ -113,10 +113,10 @@ class ChunkContext:
 	var opaque: VoxelMeshArrays.SurfaceBuilder
 	var emissive: VoxelMeshArrays.SurfaceBuilder
 	var water: VoxelMeshArrays.SurfaceBuilder
-	var packed: PackedChunk
+	var packed: PackedChunkEmitter
 	var greedy := GreedyFaces.new()
 
-	func _init(output: PackedChunk = null) -> void:
+	func _init(output: PackedChunkEmitter = null) -> void:
 		packed = output
 		if output == null:
 			opaque = VoxelMeshArrays.SurfaceBuilder.new()
@@ -191,13 +191,16 @@ static func build_chunk_arrays_gdscript(
 	var chunk := grid.get_chunk(key)
 	if not chunk.is_empty():
 		context.padded = build_padded(grid, key)
-		_mesh_chunk(context, chunk)
-		context.greedy.flush(context)
+		mesh_chunk_into(context, chunk)
 	return {
 		"opaque": VoxelMeshArrays.scaled(context.opaque, voxel_size),
 		"emissive": VoxelMeshArrays.scaled(context.emissive, voxel_size),
 		"water": VoxelMeshArrays.scaled(context.water, voxel_size)
 	}
+
+
+static func make_face_table_copy() -> FaceTable:
+	return _face_table.duplicate_for_thread()
 
 
 static func ao_level(side1: bool, side2: bool, corner: bool) -> int:
@@ -269,7 +272,7 @@ static func _padded_row(
 
 ## The exposure test is inlined on purpose: GDScript calls are what limits threaded
 ## meshing, and most solid voxels are buried and need no call at all.
-static func _mesh_chunk(context: ChunkContext, chunk: PackedByteArray) -> void:
+static func mesh_chunk_into(context: ChunkContext, chunk: PackedByteArray) -> void:
 	var padded := context.padded
 	var hidden := context.palette.hidden
 	var index := 0
@@ -293,6 +296,8 @@ static func _mesh_chunk(context: ChunkContext, chunk: PackedByteArray) -> void:
 					)
 				):
 					_emit_voxel(context, Vector3i(x, y, z), c, id)
+
+	context.greedy.flush(context)
 
 
 ## Faces with one AO level at all four corners (and every glowing or water face) go to the
@@ -331,7 +336,7 @@ static func _emit_shaded_face(
 	if context.packed != null:
 		context.packed.add_quad(context.palette, face, local, id, levels, flip)
 		return
-	var quad_colors := _corner_colors(faces.shades[face], faces, levels)
+	var quad_colors := build_corner_colors(faces.shades[face], faces, levels)
 	context.opaque.add_quad(
 		Vector3(local),
 		faces.corners,
@@ -343,7 +348,7 @@ static func _emit_shaded_face(
 	)
 
 
-static func _corner_colors(
+static func build_corner_colors(
 	shade: float, faces: FaceTable, levels: PackedInt32Array
 ) -> PackedColorArray:
 	var quad_colors := PackedColorArray()

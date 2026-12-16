@@ -4,12 +4,6 @@ extends RefCounted
 ## Opt-in chunk-local QuadCodec streams and the variations needed for CPU expansion.
 ## When requires_classic is true, the caller must use VoxelMesher for this chunk.
 
-var _opaque := PackedByteArray()
-var _emissive := PackedByteArray()
-var _water := PackedByteArray()
-var _variations: Dictionary[int, float] = {}
-var _requires_classic := false
-
 
 static func build(grid: VoxelGrid, palette: VoxelPalette, key: Vector3i) -> Dictionary:
 	if (
@@ -21,23 +15,22 @@ static func build(grid: VoxelGrid, palette: VoxelPalette, key: Vector3i) -> Dict
 
 
 static func build_gdscript(grid: VoxelGrid, palette: VoxelPalette, key: Vector3i) -> Dictionary:
-	var output := PackedChunk.new()
+	var output := PackedChunkEmitter.new()
 	var chunk := grid.get_chunk(key)
 	if not chunk.is_empty():
 		var context := VoxelMesher.ChunkContext.new(output)
 		context.palette = VoxelMesher.PaletteTable.new(palette)
-		context.faces = VoxelMesher._face_table.duplicate_for_thread()
+		context.faces = VoxelMesher.make_face_table_copy()
 		context.padded = VoxelMesher.build_padded(grid, key)
-		VoxelMesher._mesh_chunk(context, chunk)
-		context.greedy.flush(context)
-	return output._finish()
+		VoxelMesher.mesh_chunk_into(context, chunk)
+	return output.finish()
 
 
 static func _build_native(grid: VoxelGrid, palette: VoxelPalette, key: Vector3i) -> Dictionary:
 	var chunk := grid.get_chunk(key)
 	var padded := PackedByteArray() if chunk.is_empty() else VoxelMesher.build_padded(grid, key)
 	var materials := VoxelMesher.PaletteTable.new(palette)
-	var faces := VoxelMesher._face_table.duplicate_for_thread()
+	var faces := VoxelMesher.make_face_table_copy()
 	var data: Dictionary = ClassDB.class_call_static(
 		VoxelMesher.NATIVE_CLASS,
 		&"build_packed",
@@ -53,85 +46,14 @@ static func normalize_native_result(data: Dictionary) -> Dictionary:
 	for key in ["opaque", "emissive", "water", "variations", "requires_classic"]:
 		if not data.has(key):
 			Log.warn("native packed build failed, using the classic mesher", "PackedChunk")
-			return _classic_result()
+			return PackedChunkEmitter.make_classic_result()
 	return data
-
-
-func add_quad(
-	palette: VoxelMesher.PaletteTable,
-	face: int,
-	local: Vector3i,
-	id: int,
-	levels: PackedInt32Array,
-	flip: bool
-) -> void:
-	_add_record(palette, face, local, Vector2i.ONE, id, levels, flip)
-
-
-func add_rect(
-	palette: VoxelMesher.PaletteTable, face: int, local: Vector3i, size: Vector2i, cell: int
-) -> void:
-	var level := cell & 3
-	_add_record(
-		palette, face, local, size, cell >> 2, PackedInt32Array([level, level, level, level]), false
-	)
-
-
-func _add_record(
-	palette: VoxelMesher.PaletteTable,
-	face: int,
-	local: Vector3i,
-	size: Vector2i,
-	id: int,
-	levels: PackedInt32Array,
-	flip: bool
-) -> void:
-	if _requires_classic:
-		return
-	var column := palette.color_ids[id]
-	var variation := palette.variations[id]
-	if _variations.has(column) and _variations[column] != variation:
-		_requires_classic = true
-		return
-	var bytes := QuadCodec.pack(local, size, face, column, levels, flip)
-	if bytes.is_empty():
-		_requires_classic = true
-		return
-	_variations[column] = variation
-	if palette.liquid[id] != 0:
-		_water.append_array(bytes)
-	elif palette.emissive[id] != 0:
-		_emissive.append_array(bytes)
-	else:
-		_opaque.append_array(bytes)
-
-
-func _finish() -> Dictionary:
-	if _requires_classic:
-		return _classic_result()
-	return {
-		"opaque": _opaque,
-		"emissive": _emissive,
-		"water": _water,
-		"variations": _variations,
-		"requires_classic": false,
-	}
-
-
-static func _classic_result() -> Dictionary:
-	return {
-		"opaque": PackedByteArray(),
-		"emissive": PackedByteArray(),
-		"water": PackedByteArray(),
-		"variations": {},
-		"requires_classic": true,
-	}
 
 
 static func expand(data: Dictionary, voxel_size: float) -> Dictionary:
 	if data.get("requires_classic", true):
 		return {}
-	var faces := VoxelMesher._face_table.duplicate_for_thread()
+	var faces := VoxelMesher.make_face_table_copy()
 	var variations: Dictionary = data.variations
 	var result := {}
 	for name in ["opaque", "emissive", "water"]:
@@ -172,10 +94,11 @@ static func _expand_record(
 ) -> void:
 	var face: int = record.face
 	var levels: PackedInt32Array = record.ao
-	var colors := PackedColorArray()
-	for level in levels:
-		var shade := 1.0 if white else faces.shades[face] * faces.ao_curve[level]
-		colors.append(Color(shade, shade, shade))
+	var colors := (
+		PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE])
+		if white
+		else VoxelMesher.build_corner_colors(faces.shades[face], faces, levels)
+	)
 	target.add_corners(
 		QuadGeometry.corners_of(record), faces.normals[face], colors, uv, record.flip
 	)
