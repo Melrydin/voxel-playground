@@ -197,7 +197,9 @@ func test_perf_22_3() -> void:
 	var bytes := QuadCodec.pack(
 		Vector3i(31, 0, 0), Vector2i.ONE, 0, 1, PackedInt32Array([3, 3, 3, 3]), false
 	)
-	for corner in QuadGeometry.corners(bytes):
+	var corners := QuadGeometry.corners(bytes)
+	assert_eq(corners.size(), 4)
+	for corner in corners:
 		assert_eq(corner.x, 32.0)
 
 
@@ -206,13 +208,13 @@ func test_corners_of_malformed_records_are_empty() -> void:
 
 
 func test_corners_match_the_cpu_expansion_for_every_face_and_diagonal() -> void:
-	# A stretched rectangle (uniform AO) and a lone cube (uneven AO) take the two expand paths.
-	# Expansion ignores the flip bit of stretched rectangles (the mesher never sets it there), so
-	# those are only compared unflipped.
+	# The CPU expansion and the shader decode every accepted record the same way, so stretched
+	# rectangles are checked with a flipped diagonal and with uneven AO too.
 	for face in QuadCodec.FACE_COUNT:
-		_assert_matches_expansion(face, Vector2i(3, 2), [2, 2, 2, 2], false)
-		for flip in [false, true]:
-			_assert_matches_expansion(face, Vector2i.ONE, [3, 1, 2, 0], flip)
+		for size in [Vector2i(3, 2), Vector2i.ONE]:
+			for ao in [[2, 2, 2, 2], [3, 1, 2, 0]]:
+				for flip in [false, true]:
+					_assert_matches_expansion(face, size, ao, flip)
 
 
 func _assert_matches_expansion(face: int, size: Vector2i, ao: Array, flip: bool) -> void:
@@ -235,5 +237,9 @@ func _assert_matches_expansion(face: int, size: Vector2i, ao: Array, flip: bool)
 	var label := "face %d size %s flip %s" % [face, size, flip]
 	assert_eq(corners.size(), 4, label)
 	assert_eq(indices.size(), 6, label)
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var shades := VoxelMesher.FACES[face][3] as float
 	for i in 6:
 		assert_eq(vertices[indices[i]], corners[order[i]], "%s index %d" % [label, i])
+		var expected: float = shades * VoxelMesher.AO_CURVE[ao[order[i]]]
+		assert_almost_eq(colors[indices[i]].r, expected, 0.0001, "%s ao %d" % [label, i])

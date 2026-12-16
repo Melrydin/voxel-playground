@@ -32,6 +32,23 @@ class SurfaceBuilder:
 		else:
 			indices.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
 
+	## A quad at explicit positions; the flip bit picks the diagonal like QuadGeometry.corner_order.
+	func add_corners(
+		positions: PackedVector3Array,
+		normal: Vector3,
+		quad_colors: PackedColorArray,
+		uv: Vector2,
+		flip: bool
+	) -> void:
+		var first := vertices.size()
+		for i in 4:
+			vertices.append(positions[i])
+			normals.append(normal)
+			uvs.append(uv)
+		colors.append_array(quad_colors)
+		for corner in QuadGeometry.corner_order(flip):
+			indices.append(first + corner)
+
 	## A face stretched over several cubes: corners 1 and 2 move along u, 2 and 3 along v.
 	func add_rect(
 		base: Vector3,

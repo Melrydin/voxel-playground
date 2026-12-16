@@ -172,14 +172,10 @@ static func _expand_record(
 ) -> void:
 	var face: int = record.face
 	var levels: PackedInt32Array = record.ao
-	var base := Vector3(record.cell)
-	if not white and levels.count(levels[0]) != 4:
-		var colors := VoxelMesher._corner_colors(faces.shades[face], faces, levels)
-		target.add_quad(base, faces.corners, face, faces.normals[face], colors, uv, record.flip)
-		return
-	var shade := 1.0 if white else faces.shades[face] * faces.ao_curve[levels[0]]
-	var stretch_u := Vector3.ZERO
-	stretch_u[GreedyFaces.U_AXIS[face]] = record.size.x - 1
-	var stretch_v := Vector3.ZERO
-	stretch_v[GreedyFaces.V_AXIS[face]] = record.size.y - 1
-	target.add_rect(base, faces, face, Color(shade, shade, shade), uv, stretch_u, stretch_v)
+	var colors := PackedColorArray()
+	for level in levels:
+		var shade := 1.0 if white else faces.shades[face] * faces.ao_curve[level]
+		colors.append(Color(shade, shade, shade))
+	target.add_corners(
+		QuadGeometry.corners_of(record), faces.normals[face], colors, uv, record.flip
+	)

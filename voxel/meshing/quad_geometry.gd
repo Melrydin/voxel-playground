@@ -20,6 +20,11 @@ static func corners(bytes: PackedByteArray) -> PackedVector3Array:
 	var record := QuadCodec.unpack(bytes)
 	if record.is_empty():
 		return PackedVector3Array()
+	return corners_of(record)
+
+
+## The same corners for a record that QuadCodec.unpack already decoded.
+static func corners_of(record: Dictionary) -> PackedVector3Array:
 	var face: int = record.face
 	var description: Array = VoxelMesher.FACES[face]
 	var stretch_u: Vector3 = Vector3(description[1]) * (record.size.x - 1)
