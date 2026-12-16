@@ -146,6 +146,7 @@ func test_color8_region_drops_uv_and_keeps_geometry() -> void:
 	trial.terrain_color8 = true
 	var reference := params.duplicate() as OverworldParams
 	reference.streaming = true
+	reference.terrain_color8 = false
 	var region := Vector2i(1, 1)
 	var before := RegionBuild.build(reference, DefaultPalette.build(), {}, {}, region)
 	var after := RegionBuild.build(trial, DefaultPalette.build(), {}, {}, region)
@@ -171,3 +172,11 @@ func test_color8_needs_a_streaming_world() -> void:
 	assert_false(trial.uses_color8_terrain())
 	trial.streaming = true
 	assert_true(trial.uses_color8_terrain())
+
+
+## The compact vertex format is the standard for streamed terrain; only an explicit opt-out brings the UV stream back.
+func test_streamed_terrain_is_color8_by_default() -> void:
+	var fresh := OverworldParams.new()
+	assert_true(fresh.uses_color8_terrain())
+	var built := RegionBuild.build(fresh, DefaultPalette.build(), {}, {}, Vector2i(1, 1))
+	assert_null(built.terrain.opaque[Mesh.ARRAY_TEX_UV])

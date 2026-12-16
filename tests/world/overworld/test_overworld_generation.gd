@@ -61,7 +61,7 @@ func test_water_surface_gets_the_water_material() -> void:
 	var materials := _water_materials(await _settled())
 	assert_gt(materials.size(), 0, "the river reaches some chunks")
 	for material in materials:
-		assert_eq(material.shader, WorldMaterials.WATER_SHADER)
+		assert_eq(material.shader, WorldMaterials.color8_shader(WorldMaterials.WATER_SHADER))
 		assert_not_null(
 			material.get_shader_parameter(&"flow_map"), "the current reaches the shader"
 		)

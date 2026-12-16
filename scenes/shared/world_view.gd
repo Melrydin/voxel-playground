@@ -143,20 +143,19 @@ func _apply_map_size() -> void:
 		generator.params = params
 
 
-## --terrain-format=color8 trials the UV-free terrain vertex format; any other value is refused.
-## The generator's parameters are copied first, so the shared resource stays untouched.
+## --terrain-format=uv brings back the UV stream of streamed terrain for comparisons, color8 is the
+## default; any other value is refused. The generator's parameters are copied first, so the shared
+## resource stays untouched.
 func _apply_terrain_format() -> void:
 	if not _options.has("terrain-format"):
 		return
 	var format := String(_options["terrain-format"])
 	var generator: WorldGenerator = $WorldGenerator
-	if format != "color8" or generator.params == null or not generator.params.streaming:
-		Log.warn(
-			"ignoring --terrain-format=%s (needs color8 on a streaming world)" % format, "WorldView"
-		)
+	if not ["color8", "uv"].has(format) or generator.params == null:
+		Log.warn("ignoring --terrain-format=%s (color8 or uv)" % format, "WorldView")
 		return
 	var params := generator.params.duplicate() as WorldParams
-	params.terrain_color8 = true
+	params.terrain_color8 = format == "color8"
 	generator.params = params
 
 
