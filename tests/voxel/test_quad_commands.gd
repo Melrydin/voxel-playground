@@ -1,0 +1,83 @@
+extends GutTest
+
+
+func test_perf_23_1() -> void:
+	assert_true(QuadCommands.indexed(0).is_empty())
+
+
+func test_perf_23_2() -> void:
+	var bytes := QuadCommands.indexed(17)
+	assert_eq(bytes.size(), 20)
+	assert_eq(bytes.decode_u32(0), 6)
+	assert_eq(bytes.decode_u32(4), 17)
+
+
+func test_perf_23_3() -> void:
+	var arena := QuadArena.new(2)
+	assert_eq(arena.reserve(2), 0)
+	arena.release_after(0, 3)
+	arena.collect(2)
+	assert_eq(arena.reserve(2), -1)
+	arena.collect(3)
+	assert_eq(arena.reserve(2), 0)
+
+
+func test_command_trailing_fields_are_zero() -> void:
+	var bytes := QuadCommands.indexed(5)
+	for offset in [8, 12, 16]:
+		assert_eq(bytes.decode_u32(offset), 0, "field at %d" % offset)
+
+
+func test_first_fit_takes_the_lowest_fitting_gap() -> void:
+	var arena := QuadArena.new(12)
+	arena.reserve(2)
+	var second := arena.reserve(3)
+	arena.reserve(2)
+	arena.release_after(second, 1)
+	arena.collect(1)
+	assert_eq(arena.reserve(4), 7, "a 3-wide gap cannot hold 4, so the tail serves it")
+	assert_eq(arena.reserve(2), 2, "first fit picks the earlier gap")
+
+
+func test_adjacent_free_ranges_coalesce() -> void:
+	var arena := QuadArena.new(6)
+	var first := arena.reserve(3)
+	var second := arena.reserve(3)
+	arena.release_after(second, 1)
+	arena.release_after(first, 1)
+	arena.collect(1)
+	assert_eq(arena.reserve(6), 0, "both halves must merge into one block")
+
+
+func test_reserve_rejects_empty_and_oversized_requests() -> void:
+	var arena := QuadArena.new(4)
+	assert_eq(arena.reserve(0), -1)
+	assert_eq(arena.reserve(5), -1)
+	assert_eq(arena.reserve(4), 0)
+
+
+func test_unknown_release_is_rejected() -> void:
+	var arena := QuadArena.new(4)
+	arena.reserve(2)
+	arena.release_after(1, 1)
+	arena.release_after(0, 1)
+	arena.release_after(0, 1)
+	arena.collect(1)
+	assert_eq(arena.reserve(4), 0, "only the one valid release freed anything")
+
+
+func test_entry_byte_layout() -> void:
+	var bytes := QuadCommands.entry(Vector3(1.5, 2.5, 3.5), 0.25, 40, 3, 1)
+	assert_eq(bytes.size(), QuadCommands.ENTRY_SIZE)
+	assert_eq(bytes.decode_float(0), 1.5)
+	assert_eq(bytes.decode_float(4), 2.5)
+	assert_eq(bytes.decode_float(8), 3.5)
+	assert_eq(bytes.decode_float(12), 0.25)
+	assert_eq(bytes.decode_u32(16), 40)
+	assert_eq(bytes.decode_u32(20), 3)
+	assert_eq(bytes.decode_u32(24), 1)
+	assert_eq(bytes.decode_u32(28), 0)
+
+
+func test_entry_base_index_counts_in_indices() -> void:
+	assert_eq(QuadCommands.base_index(7), 42, "six indices per rectangle")
