@@ -1,75 +1,126 @@
+#[versions]
+packed = "#define PACKED_QUADS";
+expanded = "";
+
 #[vertex]
 #version 450
+VERSION_DEFINES
 
-// One instance per packed rectangle (QuadCodec, two 32-bit words), six vertices per instance:
-// draw with vertex_count 6 and instance_count = record count.
-
+#ifdef PACKED_QUADS
 layout(std430, set = 0, binding = 0) restrict readonly buffer Quads {
 	uvec2 records[];
 } quads;
 
-layout(push_constant, std430) uniform Params {
-	mat4 view_projection;
-	vec3 chunk_origin; // chunk corner in world units
-	float voxel_size;
-} params;
-
-layout(location = 0) out vec3 shade;
-layout(location = 1) flat out uint column;
-
-// VoxelMesher.FACES: normal, u axis (width), v axis (height) and shade per direction.
+// VoxelMesher.FACES: normal, u axis (width) and v axis (height) per direction.
 const vec3 NORMALS[6] = vec3[6](
 	vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, -1, 0), vec3(0, 0, 1), vec3(0, 0, -1));
 const vec3 U_AXES[6] = vec3[6](
 	vec3(0, 0, 1), vec3(0, 1, 0), vec3(1, 0, 0), vec3(0, 0, 1), vec3(0, 1, 0), vec3(1, 0, 0));
 const vec3 V_AXES[6] = vec3[6](
 	vec3(0, 1, 0), vec3(0, 0, 1), vec3(0, 0, 1), vec3(1, 0, 0), vec3(1, 0, 0), vec3(0, 1, 0));
-const float SHADES[6] = float[6](0.82, 0.82, 1.0, 0.5, 0.72, 0.72);
 const float AO_CURVE[4] = float[4](0.45, 0.65, 0.83, 1.0);
-const vec2 CORNER_SIGNS[4] = vec2[4](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, 1));
-// QuadGeometry.corner_order: the diagonal moves by one corner when the flip bit is set.
-const int NORMAL_ORDER[6] = int[6](0, 1, 2, 0, 2, 3);
-const int FLIPPED_ORDER[6] = int[6](1, 2, 3, 1, 3, 0);
+#else
+layout(location = 0) in vec3 position;
+layout(location = 1) in float ambient_occlusion;
+layout(location = 2) in uvec2 material_direction;
+#endif
 
-void main() {
-	uvec2 record = quads.records[gl_InstanceIndex];
-	uint face = (record.x >> 25) & 7u;
-	bool flip = ((record.x >> 28) & 1u) == 1u;
-	int corner = flip ? FLIPPED_ORDER[gl_VertexIndex] : NORMAL_ORDER[gl_VertexIndex];
+layout(push_constant, std430) uniform Params {
+	mat4 view_projection;
+	vec4 origin_size; // chunk origin in metres, voxel size
+	vec4 options; // white vertex shade, diagnostics, season
+} params;
 
-	vec3 cell = vec3(record.x & 31u, (record.x >> 5) & 31u, (record.x >> 10) & 31u);
-	float width = float(((record.x >> 15) & 31u) + 1u);
-	float height = float(((record.x >> 20) & 31u) + 1u);
+layout(location = 0) out vec3 local_position;
+layout(location = 1) out float ao;
+layout(location = 2) flat out uvec2 material_face;
+
+#ifdef PACKED_QUADS
+vec3 decode_position(uint word, uint face, uint corner) {
+	vec3 cell = vec3(word & 31u, (word >> 5) & 31u, (word >> 10) & 31u);
+	float width = float(((word >> 15) & 31u) + 1u);
+	float height = float(((word >> 20) & 31u) + 1u);
 	vec3 u_axis = U_AXES[face];
 	vec3 v_axis = V_AXES[face];
 
-	// Corners 1 and 2 move along u, 2 and 3 along v, like VoxelMeshArrays.add_rect.
-	vec2 signs = CORNER_SIGNS[corner];
-	vec3 stretch = vec3(0.0);
-	if (corner == 1 || corner == 2) {
-		stretch += u_axis * (width - 1.0);
-	}
-	if (corner >= 2) {
-		stretch += v_axis * (height - 1.0);
-	}
-	vec3 local = cell + vec3(0.5) + NORMALS[face] * 0.5 + (u_axis * signs.x + v_axis * signs.y) * 0.5 + stretch;
+	// The low u and v edges are half a voxel from the face centre.
+	vec3 low = cell + (vec3(1.0) + NORMALS[face] - u_axis - v_axis) * 0.5;
+	return low + (corner == 1u || corner == 2u ? u_axis * width : vec3(0.0))
+		+ (corner >= 2u ? v_axis * height : vec3(0.0));
+}
+#endif
 
-	uint level = (record.y >> (8u + 2u * uint(corner))) & 3u;
-	shade = vec3(SHADES[face] * AO_CURVE[level]);
-	column = record.y & 255u;
-	// Scale only after the local decode, so positions stay exact in voxel units.
-	gl_Position = params.view_projection * vec4(params.chunk_origin + local * params.voxel_size, 1.0);
+void main() {
+#ifdef PACKED_QUADS
+	uvec2 record = quads.records[gl_InstanceIndex];
+	uint face = (record.x >> 25) & 7u;
+	// Rotate the shared index pattern by one corner to move the diagonal.
+	uint corner = (uint(gl_VertexIndex) + ((record.x >> 28) & 1u)) & 3u;
+	uint level = (record.y >> (8u + 2u * corner)) & 3u;
+	local_position = decode_position(record.x, face, corner);
+	ao = params.options.x > 0.0 ? 1.0 : AO_CURVE[level];
+	material_face = uvec2(record.y & 255u, face);
+#else
+	local_position = position;
+	ao = ambient_occlusion;
+	material_face = material_direction;
+#endif
+	gl_Position = params.view_projection * vec4(params.origin_size.xyz + local_position * params.origin_size.w, 1.0);
+	// Godot Projection provides OpenGL clip coordinates; the offscreen RD uses an inverted Y and 0..1 depth.
+	gl_Position.y = -gl_Position.y;
+	gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;
 }
 
 #[fragment]
 #version 450
+VERSION_DEFINES
 
-layout(location = 0) in vec3 shade;
-layout(location = 1) flat in uint column;
+layout(push_constant, std430) uniform Params {
+	mat4 view_projection;
+	vec4 origin_size;
+	vec4 options;
+} params;
 
+layout(set = 1, binding = 0) uniform sampler2D season_palette;
+layout(location = 0) in vec3 local_position;
+layout(location = 1) in float ao;
+layout(location = 2) flat in uvec2 material_face;
 layout(location = 0) out vec4 frag_color;
 
+const vec3 NORMALS[6] = vec3[6](
+	vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, -1, 0), vec3(0, 0, 1), vec3(0, 0, -1));
+const float SHADES[6] = float[6](0.82, 0.82, 1.0, 0.5, 0.72, 0.72);
+
+// Match voxel_common.gdshaderinc. The palette is linear and its alpha carries variation.
+uint hash_cell(ivec3 cell) {
+	uvec3 bits = uvec3(cell);
+	uint value = (bits.x * 73856093u) ^ (bits.y * 19349663u) ^ (bits.z * 83492791u);
+	value = (value ^ (value >> 13u)) * 1274126177u;
+	return value ^ (value >> 16u);
+}
+
+vec4 palette_entry(int column) {
+	float season = mod(params.options.z, 4.0);
+	int row = int(floor(season));
+	vec4 entry = texelFetch(season_palette, ivec2(column, row), 0);
+	vec3 next = texelFetch(season_palette, ivec2(column, (row + 1) % 4), 0).rgb;
+	return vec4(mix(entry.rgb, next, fract(season)), entry.a);
+}
+
 void main() {
-	// The palette lookup and cell hash join in the comparison tool; the column is kept alive for it.
-	frag_color = vec4(shade, 1.0 + float(column) * 0.0);
+	uint column = material_face.x;
+	uint face = material_face.y;
+	if (params.options.y > 0.0) {
+		frag_color = vec4(float(column), float(face), ao, gl_FragCoord.z);
+		return;
+	}
+
+	// Interpolate in chunk-local voxel units, then offset towards the source voxel and hash in world cells.
+	ivec3 cell = ivec3(floor(local_position - NORMALS[face] * 0.5 + 0.0001))
+		+ ivec3(round(params.origin_size.xyz / params.origin_size.w));
+	vec4 entry = palette_entry(int(column));
+	float random = float(hash_cell(cell) & 65535u) / 65535.0;
+	float brightness = pow(max(1.0 + entry.a * (random * 2.0 - 1.0), 0.0), 2.2);
+	float shade = params.options.x > 0.0 ? 1.0 : SHADES[face] * ao;
+	frag_color = vec4(entry.rgb * shade * brightness, 1.0);
 }
