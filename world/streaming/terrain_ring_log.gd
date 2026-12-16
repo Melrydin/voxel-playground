@@ -1,3 +1,4 @@
+@tool
 class_name TerrainRingLog
 extends RefCounted
 ## Plans the terrain ring tiles for the experimental --terrain-rings option and logs the tile and

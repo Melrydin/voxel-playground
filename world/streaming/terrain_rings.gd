@@ -1,3 +1,4 @@
+@tool
 class_name TerrainRings
 extends RefCounted
 ## Plans disjoint terrain detail tiles in quadtree rings around the camera focus. A tile is the

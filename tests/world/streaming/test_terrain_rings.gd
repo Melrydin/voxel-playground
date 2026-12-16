@@ -283,3 +283,19 @@ func _assert_river_top(tile: Dictionary, params: OverworldParams) -> void:
 	for index in vertices.size():
 		if normals[index] == Vector3.UP:
 			assert_almost_eq(vertices[index].y, river_top, 0.000001)
+
+
+func test_far_column_does_not_depend_on_earlier_queries_or_area() -> void:
+	var params := OverworldParams.new()
+	var palette := DefaultPalette.build()
+	var layout := OverworldLayout.new(params)
+	var puddle := layout.puddle_centres()[0]
+	var stone := layout.river_stones()[8]
+	var warm := FarSurface.new(params, palette, Rect2i(0, 0, params.map_size, params.map_size))
+	for warmup in [Vector2i(5, 700), Vector2i(900, 40), stone, puddle]:
+		warm.sample_column(warmup.x, warmup.y)
+	for point in [puddle, stone, Vector2i(360, 512), Vector2i(1000, 1088)]:
+		var cold := FarSurface.new(params, palette, Rect2i(point, Vector2i.ONE))
+		assert_eq(
+			warm.sample_column(point.x, point.y), cold.sample_column(point.x, point.y), "%s" % point
+		)
