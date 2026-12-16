@@ -73,10 +73,13 @@ static func _direction(normal: Vector3) -> int:
 
 ## Uncompressed arrays handed to the main thread, before Godot packs the GPU mesh.
 static func _payload_bytes(arrays: Array) -> int:
+	var uvs: PackedVector2Array = (
+		arrays[Mesh.ARRAY_TEX_UV] if arrays[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+	)
 	return (
 		arrays[Mesh.ARRAY_VERTEX].size() * 12
 		+ arrays[Mesh.ARRAY_NORMAL].size() * 12
 		+ arrays[Mesh.ARRAY_COLOR].size() * 16
-		+ arrays[Mesh.ARRAY_TEX_UV].size() * 8
+		+ uvs.size() * 8
 		+ arrays[Mesh.ARRAY_INDEX].size() * 4
 	)

@@ -137,3 +137,37 @@ func test_surface_directions_survive_region_aggregation() -> void:
 	assert_eq(report.directions_by_surface.water, [2, 0, 2, 2, 2, 2])
 	assert_eq(report.directions_by_surface.emissive, [0, 0, 0, 0, 0, 0])
 	assert_eq(report.directions, [2, 2, 4, 4, 4, 4])
+
+
+## The colour8 trial must change only the vertex format: same quads, columns kept in COLOR.a.
+func test_color8_region_drops_uv_and_keeps_geometry() -> void:
+	var trial := params.duplicate() as OverworldParams
+	trial.streaming = true
+	trial.terrain_color8 = true
+	var reference := params.duplicate() as OverworldParams
+	reference.streaming = true
+	var region := Vector2i(1, 1)
+	var before := RegionBuild.build(reference, DefaultPalette.build(), {}, {}, region)
+	var after := RegionBuild.build(trial, DefaultPalette.build(), {}, {}, region)
+	for surface in ["opaque", "emissive", "water"]:
+		if before.terrain[surface].is_empty():
+			assert_true(after.terrain[surface].is_empty())
+			continue
+		var old_surface: Array = before.terrain[surface]
+		var new_surface: Array = after.terrain[surface]
+		assert_null(new_surface[Mesh.ARRAY_TEX_UV])
+		assert_eq(new_surface[Mesh.ARRAY_VERTEX], old_surface[Mesh.ARRAY_VERTEX])
+		assert_eq(new_surface[Mesh.ARRAY_INDEX], old_surface[Mesh.ARRAY_INDEX])
+		var uvs: PackedVector2Array = old_surface[Mesh.ARRAY_TEX_UV]
+		var colors: PackedColorArray = new_surface[Mesh.ARRAY_COLOR]
+		for index in uvs.size():
+			assert_eq(roundi(colors[index].a * 255.0), roundi(uvs[index].y))
+
+
+func test_color8_needs_a_streaming_world() -> void:
+	var trial := OverworldParams.new()
+	trial.streaming = false
+	trial.terrain_color8 = true
+	assert_false(trial.uses_color8_terrain())
+	trial.streaming = true
+	assert_true(trial.uses_color8_terrain())

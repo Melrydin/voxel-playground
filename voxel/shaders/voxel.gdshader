@@ -2,6 +2,8 @@ shader_type spatial;
 // Vertex colours carry face shade and AO as grey (white for glowing faces); UV.x is the
 // material's brightness variation and UV.y its id in the season palette. Each cube gets its own
 // brightness from a hash of its cell, so faces merged across several cubes still show every cube.
+// With TERRAIN_COLOR8 (a material built by WorldMaterials) there is no UV stream: COLOR.a holds the
+// palette column / 255 and the variation comes from the palette's alpha.
 
 uniform float emission_energy = 0.0;
 uniform float voxel_size = 0.05;
@@ -16,6 +18,9 @@ varying vec3 world_normal;
 // Cells are counted from the instance origin, so a half-resolution copy placed at an odd voxel
 // still has its cells on its own grid; the origin offset keeps instances apart.
 varying flat vec3 instance_origin;
+#ifdef TERRAIN_COLOR8
+varying flat float palette_column;
+#endif
 
 #include "res://voxel/shaders/voxel_common.gdshaderinc"
 #include "res://voxel/shaders/weather_surface.gdshaderinc"
@@ -26,6 +31,9 @@ void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	instance_origin = MODEL_MATRIX[3].xyz;
+#ifdef TERRAIN_COLOR8
+	palette_column = round(COLOR.a * 255.0);
+#endif
 	float sway = wind_sway * wind_strength;
 	if (sway > 0.0) {
 		// Only metres and the instance position go in, so the half-resolution copy and its
@@ -42,7 +50,12 @@ void vertex() {
 void fragment() {
 	vec3 local = (world_position - instance_origin) / voxel_size - world_normal * 0.5;
 	ivec3 cell = ivec3(floor(local + 0.0001)) + ivec3(round(instance_origin / voxel_size));
+#ifdef TERRAIN_COLOR8
+	vec4 entry = palette_entry(palette_column);
+	vec3 color = entry.rgb * COLOR.rgb * cell_brightness(entry.a, cell);
+#else
 	vec3 color = cell_color(COLOR.rgb, UV, cell);
+#endif
 	float wet_surface = 0.0;
 	if (emission_energy <= 0.0) {
 		wet_surface = surface_wetness(world_normal);

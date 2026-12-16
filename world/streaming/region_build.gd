@@ -25,9 +25,7 @@ static func build(
 	var own := own_chunks(grid, key, params.terrain_region_chunks)
 	var result := RegionResult.new()
 	result.region = region
-	result.terrain = WorldGenerator.mesh_region(
-		grid, palette, key, own, params.terrain_region_chunks, params.voxel_size
-	)
+	result.terrain = _mesh_terrain(params, grid, palette, key, own)
 	if measure:
 		_record_metrics(result, started, built)
 	for chunk in own:
@@ -35,6 +33,17 @@ static func build(
 	if not footprints.is_empty():
 		result.placements = blueprint.place_assets_in(footprints, bounds, area)
 	return result
+
+
+static func _mesh_terrain(
+	params: WorldParams, grid: VoxelGrid, palette: VoxelPalette, key: Vector3i, own: Array[Vector3i]
+) -> Dictionary:
+	var terrain := WorldGenerator.mesh_region(
+		grid, palette, key, own, params.terrain_region_chunks, params.voxel_size
+	)
+	if params.uses_color8_terrain():
+		return TerrainAttributes.convert_all(terrain)
+	return terrain
 
 
 static func _record_metrics(result: RegionResult, started: int, built: int) -> void:

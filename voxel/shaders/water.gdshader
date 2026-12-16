@@ -14,6 +14,13 @@ uniform vec3 foam_color : source_color = vec3(0.81, 0.89, 0.92);
 uniform vec3 sky_color : source_color = vec3(0.62, 0.77, 0.88);
 
 varying vec3 world_position;
+#ifdef TERRAIN_COLOR8
+// No UV stream: COLOR.a holds the palette column / 255, as in voxel.gdshader.
+varying flat float palette_column;
+#define MATERIAL_COLUMN palette_column
+#else
+#define MATERIAL_COLUMN UV.y
+#endif
 
 #include "res://voxel/shaders/voxel_common.gdshaderinc"
 
@@ -38,6 +45,9 @@ float ripple(vec2 cell, vec2 direction, float phase, float drift) {
 
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+#ifdef TERRAIN_COLOR8
+	palette_column = round(COLOR.a * 255.0);
+#endif
 }
 
 void fragment() {
@@ -57,7 +67,7 @@ void fragment() {
 	);
 	// Like voxel.gdshader: each cube keeps its own brightness, so the water reads as voxels.
 	float grain = hash(cell) * 2.0 - 1.0;
-	vec3 color = palette_color(UV.y) * COLOR.rgb * (0.75 + 0.55 * wave * wave + 0.08 * grain);
+	vec3 color = palette_color(MATERIAL_COLUMN) * COLOR.rgb * (0.75 + 0.55 * wave * wave + 0.08 * grain);
 	color += vec3(0.08, 0.1, 0.12) * smoothstep(0.82, 0.95, wave) * speed;
 	float churn = value_noise(cell * 0.5 + vec2(0.0, -TIME * 2.0 * speed));
 	float foam = smoothstep(0.45, 0.85, flow.a * (0.55 + 0.6 * churn));

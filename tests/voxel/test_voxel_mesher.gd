@@ -395,3 +395,64 @@ func test_compression_keeps_cells_and_palette_columns() -> void:
 			assert_eq(floori(new_uvs[index].y + 0.5), floori(uvs[index].y + 0.5))
 	assert_gte(max_column, 250, "a high palette column is covered")
 	gut.p("max position error %s m" % max_position_error)
+
+
+## The colour8 terrain variant carries the palette column in COLOR.a; 255 must survive 8 bits.
+func test_perf_17_4() -> void:
+	assert_eq(roundi(TerrainAttributes.encode(0.5, 255).a * 255.0), 255)
+
+
+func test_perf_17_5() -> void:
+	assert_eq(TerrainAttributes.convert([]), [])
+
+
+func test_color8_mesh_has_no_uv_stream_and_keeps_columns() -> void:
+	var source := _color8_source()
+	var converted := TerrainAttributes.convert_all(source)
+	var mesh := VoxelMeshArrays.build_mesh(converted, null, null, null)
+	assert_eq(mesh.get_surface_count(), 3)
+	for surface in mesh.get_surface_count():
+		assert_eq(mesh.surface_get_format(surface) & Mesh.ARRAY_FORMAT_TEX_UV, 0, "no UV stream")
+	var reference := VoxelMeshArrays.build_mesh(source, null, null, null)
+	for surface in mesh.get_surface_count():
+		var after := mesh.surface_get_arrays(surface)
+		var before := reference.surface_get_arrays(surface)
+		var colors: PackedColorArray = after[Mesh.ARRAY_COLOR]
+		var old_colors: PackedColorArray = before[Mesh.ARRAY_COLOR]
+		var uvs: PackedVector2Array = before[Mesh.ARRAY_TEX_UV]
+		for index in colors.size():
+			assert_eq(roundi(colors[index].a * 255.0), roundi(uvs[index].y))
+			assert_almost_eq(colors[index].r, old_colors[index].r, 0.005)
+
+
+func test_color8_recovers_edge_columns() -> void:
+	for column in [1, 127, 128, 255]:
+		assert_eq(roundi(TerrainAttributes.encode(0.3, column).a * 255.0), column)
+
+
+func test_color8_surface_is_smaller_than_the_reference() -> void:
+	var source := _color8_source()
+	var converted := TerrainAttributes.convert_all(source)
+	assert_lt(_array_bytes(converted), _array_bytes(source))
+
+
+func _array_bytes(surfaces: Dictionary) -> int:
+	var total := 0
+	for surface: Array in surfaces.values():
+		if surface.is_empty():
+			continue
+		var count := (surface[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		total += count * 12 + count * 12 + count * 16
+		if surface[Mesh.ARRAY_TEX_UV] != null:
+			total += count * 8
+	return total
+
+
+func _color8_source() -> Dictionary:
+	var far_palette := DefaultPalette.build()
+	far_palette.color_ids = PackedInt32Array([0, 250])
+	var far_grid := VoxelGrid.new()
+	far_grid.set_voxel(Vector3i(1, 1, 1), 1)
+	var far_part := VoxelMesher.build_chunk_arrays(far_grid, far_palette, Vector3i.ZERO, 0.05)
+	var parts: Array[Dictionary] = [_mesh(_all_surfaces_grid()), far_part]
+	return VoxelMeshArrays.merge_arrays(parts, PackedVector3Array([Vector3.ZERO, Vector3(5, 0, 5)]))

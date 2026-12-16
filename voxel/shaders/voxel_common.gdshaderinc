@@ -17,23 +17,33 @@ uint hash_cell(ivec3 cell) {
 	return value ^ (value >> 16u);
 }
 
-// The material's colour for the current season; the id is UV.y.
-vec3 palette_color(float id) {
+// The material's colour for the current season in rgb and its brightness variation in a (the
+// same in every season); the id is a palette column.
+vec4 palette_entry(float id) {
 	float wrapped = mod(season, 4.0);
 	float row_a = floor(wrapped);
 	int column = int(id + 0.5);
-	vec3 color_a = texelFetch(voxel_palette, ivec2(column, int(row_a)), 0).rgb;
+	vec4 entry_a = texelFetch(voxel_palette, ivec2(column, int(row_a)), 0);
 	vec3 color_b = texelFetch(voxel_palette, ivec2(column, int(mod(row_a + 1.0, 4.0))), 0).rgb;
-	return mix(color_a, color_b, wrapped - row_a);
+	return vec4(mix(entry_a.rgb, color_b, wrapped - row_a), entry_a.a);
+}
+
+// The material's colour for the current season; the id is UV.y.
+vec3 palette_color(float id) {
+	return palette_entry(id).rgb;
+}
+
+// The cell's random brightness around 1 for a material's variation.
+float cell_brightness(float variation, ivec3 cell) {
+	float random = float(hash_cell(cell) & 65535u) / 65535.0;
+	// The CPU used to scale the sRGB value; in linear space that is roughly the 2.2nd power.
+	return pow(max(1.0 + variation * (random * 2.0 - 1.0), 0.0), 2.2);
 }
 
 // The palette colour times the vertex colour's shade, scaled by the cell's random brightness;
 // variation is UV.x, the material id UV.y.
 vec3 cell_color(vec3 shade, vec2 material, ivec3 cell) {
-	float random = float(hash_cell(cell) & 65535u) / 65535.0;
-	// The CPU used to scale the sRGB value; in linear space that is roughly the 2.2nd power.
-	float brightness = pow(max(1.0 + material.x * (random * 2.0 - 1.0), 0.0), 2.2);
-	return palette_color(material.y) * shade * brightness;
+	return palette_color(material.y) * shade * cell_brightness(material.x, cell);
 }
 
 // Snow lies on a share of the upward faces that grows with snow_cover; the high hash bits

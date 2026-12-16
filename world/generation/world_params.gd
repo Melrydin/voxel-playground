@@ -24,6 +24,13 @@ extends Resource
 @export var streaming: bool = false
 ## Metres around the camera's focus in which a streaming world keeps its regions.
 @export var view_radius: float = 60.0
+## Trial: streamed terrain carries its palette column in COLOR.a and has no UV stream.
+@export var terrain_color8: bool = false
+
+
+## Only streamed terrain has a colour8 form; other worlds keep the reference vertex format.
+func uses_color8_terrain() -> bool:
+	return terrain_color8 and streaming
 
 
 ## Voxels along one side of the square world.

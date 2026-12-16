@@ -37,6 +37,7 @@ func _enter_tree() -> void:
 	_started_at = Time.get_ticks_msec()
 	_options = CliOptions.parse(OS.get_cmdline_user_args())
 	_apply_map_size()
+	_apply_terrain_format()
 
 
 func _ready() -> void:
@@ -140,6 +141,23 @@ func _apply_map_size() -> void:
 		var params := generator.params.duplicate() as OverworldParams
 		params.map_size = size
 		generator.params = params
+
+
+## --terrain-format=color8 trials the UV-free terrain vertex format; any other value is refused.
+## The generator's parameters are copied first, so the shared resource stays untouched.
+func _apply_terrain_format() -> void:
+	if not _options.has("terrain-format"):
+		return
+	var format := String(_options["terrain-format"])
+	var generator: WorldGenerator = $WorldGenerator
+	if format != "color8" or generator.params == null or not generator.params.streaming:
+		Log.warn(
+			"ignoring --terrain-format=%s (needs color8 on a streaming world)" % format, "WorldView"
+		)
+		return
+	var params := generator.params.duplicate() as WorldParams
+	params.terrain_color8 = true
+	generator.params = params
 
 
 func _fit_overworld() -> void:
