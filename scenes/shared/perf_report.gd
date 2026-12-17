@@ -80,7 +80,7 @@ static func agent_metrics(director: AgentDirector, endpoint: Dictionary) -> Dict
 	}
 
 
-## --frame-trace=<path> writes one CSV row per measured frame, see WorldView._trace_frame.
+## --frame-trace=<path> writes one CSV row per measured frame, see PerfRun._trace_row.
 static func save_frame_trace(path: String, rows: PackedStringArray) -> void:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
