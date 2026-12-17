@@ -15,7 +15,6 @@ extends Node3D
 const FPS_WARMUP_SECONDS := 3.0
 const DEFAULT_REPORT_SECONDS := 8.0
 const PREFETCH_SECONDS := 1.5
-const BYTES_PER_MEGABYTE := 1_048_576.0
 
 var _options: Dictionary = {}
 var _elapsed := 0.0
@@ -378,9 +377,11 @@ func _poll_reload() -> void:
 
 
 func _report_and_quit() -> void:
-	_save_frame_trace()
+	if _options.has("frame-trace"):
+		PerfReport.save_frame_trace(String(_options["frame-trace"]), _frame_trace)
 	var summary := _sampler.summary()
-	Log.info(_report_line(summary) + RouteRide.reload_text(_ride), "Perf")
+	var label := spot_name(_options) + RouteRide.suffix(_ride)
+	Log.info(PerfReport.line(label, summary, _endpoint) + RouteRide.reload_text(_ride), "Perf")
 	if _render_samples != null:
 		var detail := _detail_report(summary)
 		if _ride != null:
@@ -410,90 +411,21 @@ func _trace_frame(delta: float) -> void:
 	)
 
 
-func _save_frame_trace() -> void:
-	if not _options.has("frame-trace"):
-		return
-	var file := FileAccess.open(String(_options["frame-trace"]), FileAccess.WRITE)
-	if file == null:
-		Log.warn(
-			"cannot write the frame trace: %s" % error_string(FileAccess.get_open_error()), "Perf"
-		)
-		return
-	file.store_line("frame_ms,spawned,spawn_us,missing_visible,pending")
-	for row in _frame_trace:
-		file.store_line(row)
-
-
-func _report_line(summary: Dictionary) -> String:
-	var video: float = _endpoint.vram / BYTES_PER_MEGABYTE
-	var static_memory: float = _endpoint.static / BYTES_PER_MEGABYTE
-	return (
-		"%s%s | %s | vram %d MB | static %d MB | sim %.2f ms | views %.2f ms"
-		% [
-			spot_name(_options),
-			RouteRide.suffix(_ride),
-			PerfSampler.format(summary),
-			video,
-			static_memory,
-			_endpoint.sim,
-			_endpoint.views
-		]
-	)
-
-
 func _detail_report(summary: Dictionary) -> Dictionary:
+	var metadata := PerfReport.run_metadata(
+		_options,
+		_generator.params,
+		get_viewport().get_texture().get_size(),
+		_weather.weather_name if _weather != null else null,
+		_camera,
+		PerfReport.agent_metrics(_director, _endpoint)
+	)
+	metadata.merge(RouteRide.metadata(_ride))
+	var streamer := _streamer()
+	var face_cull := {}
+	if streamer != null and streamer.face_cull != &"":
+		face_cull = streamer.face_cull_stats(get_viewport().get_camera_3d())
 	var report := _render_samples.summary()
 	report.merge(summary)
-	report.merge(_run_metadata())
-	report.draws = summary.avg_draw_calls
-	report.primitives = summary.avg_primitives
-	report.vram = _endpoint.vram
-	report.first_visible_ms = _first_visible_ms if _first_visible_ms >= 0 else null
-	var streamer := _streamer()
-	if streamer != null:
-		var regions := RegionMetrics.summarize(_endpoint.records)
-		regions.merge(_endpoint.counts)
-		report.region_stats = regions
-		if streamer.face_cull != &"":
-			report.face_cull = streamer.face_cull_stats(get_viewport().get_camera_3d())
-	else:
-		report.region_stats = null
-	return report
-
-
-func _run_metadata() -> Dictionary:
-	var size := get_viewport().get_texture().get_size()
-	var metadata := {
-		"schema": 1,
-		"session_id": _options.get("session-id", str(OS.get_process_id())),
-		"revision": _options.get("revision", null),
-		"spot": spot_name(_options),
-		"seed": _generator.params.world_seed,
-		"backend": VoxelMesher.backend_id(),
-		"resolution": [size.x, size.y],
-		"map_size": _generator.params.world_size(),
-		"weather": _weather.weather_name if _weather != null else null,
-		"agents": _agent_metrics(),
-		"variant": _options.get("variant", "default"),
-		"target": [_camera.target.x, _camera.target.z],
-		"distance": _camera.distance,
-		"pitch": _camera.pitch_deg,
-		"yaw": _camera.yaw_deg,
-		"vram_unit": "bytes",
-	}
-	metadata.merge(RouteRide.metadata(_ride))
-	return metadata
-
-
-func _agent_metrics() -> Dictionary:
-	if _director == null:
-		return {}
-	return {
-		"sheep": _director.sheep_count,
-		"villagers": _director.npc_count,
-		"smoothed_tick_ms":
-		{
-			"simulation": _director.last_step_ms(),
-			"views": _director.last_view_sync_ms(),
-		},
-	}
+	report.merge(metadata)
+	return PerfReport.finish(report, _endpoint, _first_visible_ms, streamer != null, face_cull)
