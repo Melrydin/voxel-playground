@@ -1,7 +1,8 @@
 extends SceneTree
 ## Splits the meshing time of 16 overworld regions into padding, native meshing and merging,
 ## next to the total of RegionBuild. The padded, native and merge phases always time the script
-## path; `-- --chunk-padding=native` switches only the total and the hash to the native padding.
+## path. The total and the hash follow the effective padding: native by default, `-- --chunk-padding=script`
+## selects the reference path.
 ## Prints one `phases` line; the hash covers every region array.
 
 const CATEGORY := "RegionPhases"
@@ -32,20 +33,27 @@ func _initialize() -> void:
 
 
 ## `--chunk-padding=native|script`; other values are warned about and ignored, like in the game.
-## A native trial needs the library's neighbour method, otherwise it would time the script padding.
+## An explicit native trial needs the library's neighbour method, otherwise it would time the script padding;
+## the default only falls back with a warning.
 func _select_padding() -> bool:
+	var explicit_native := false
 	for argument in OS.get_cmdline_user_args():
 		if not argument.begins_with("--chunk-padding="):
 			continue
 		var mode := argument.trim_prefix("--chunk-padding=")
 		if not ["native", "script"].has(mode):
 			Log.warn("ignoring --chunk-padding=%s (native or script)" % mode, CATEGORY)
-		else:
-			_params.native_padding = mode == "native"
-	if _params.native_padding and VoxelMesher.effective_padding(true) != &"native":
-		Log.warn(
-			"no build_arrays_from_neighbours in the library, timing the script padding", CATEGORY
+			continue
+		_params.native_padding = mode == "native"
+		explicit_native = _params.native_padding
+	if not _params.native_padding or VoxelMesher.effective_padding(true) == &"native":
+		return true
+	if explicit_native:
+		Log.error(
+			"--chunk-padding=native needs build_arrays_from_neighbours in the library", CATEGORY
 		)
+		return false
+	Log.warn("no build_arrays_from_neighbours in the library, timing the script padding", CATEGORY)
 	return true
 
 
