@@ -1,61 +1,131 @@
 #!/usr/bin/env bash
-# Runs the overworld at fixed camera spots and prints one perf line per spot.
-# Add --perf-detail for one additional [PerfJSON] record per spot.
+# Runs the overworld at six fixed camera spots. --perf-detail saves JSONL and a Markdown report.
 # Usage: tools/perf/benchmark.sh [seconds] [extra Godot user args...]
-# Only compare numbers from one sitting; the first (warm-up) run is thrown away.
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+
+PERF_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+PERF_TOOL="$PERF_ROOT/tools/perf/compare_runs.py"
+PERF_SCENE=res://scenes/overworld/overworld.tscn
 GODOT="${GODOT:-/home/clemens/Documents/Programming/Godot/DungonFactoryProjekt/Godot_v4.8-stable_linux.x86_64}"
-SECONDS_PER_SPOT="${1:-8}"
-shift || true
-SPOTS=(
-    "cabin|--target=50,50"
-    "river|--target=22,45"
-    "edge|--target=78,78"
-    "far|--target=50,50 --distance=50 --pitch=-50"
-    "crowd|--target=50,50 --agents=500,1000"
-    "storm|--target=50,50 --weather=storm"
-)
+SPOTS=(cabin river edge far crowd storm)
 
-detail=0
-metadata=()
-for argument in "$@"; do
-    if [[ "$argument" == --perf-detail || "$argument" == --perf-detail=* ]]; then
-        detail=1
-        revision=$(git describe --always --dirty 2>/dev/null || echo unknown)
-        metadata=("--session-id=$(date +%s)-$$" "--revision=$revision")
-    fi
-done
+start_session() {
+    local results="${PERF_RESULTS_DIR:-${TMPDIR:-/tmp}}"
+    mkdir -p "$results" || return 1
+    results=$(cd "$results" && pwd) || return 1
+    session_dir=$(mktemp -d "$results/voxel-perf.XXXXXXXXXXXX") || return 1
+    cache_dir=$(mktemp -d) || return 1
+    trap 'rm -rf -- "$cache_dir"' EXIT
+    session_id=${session_dir##*/}
+    revision=$(git -C "$PERF_ROOT" describe --always --dirty) || return 1
+    printf 'Run directory: %s\n' "$session_dir" >&2
+}
 
-run_spot() {
-    local name="$1" options="$2" output
+prepare_variant() {
+    mkdir -p "$session_dir/$1" "$cache_dir/$1/data" "$cache_dir/$1/cache" || return 1
+    touch "$session_dir/$1/runs.jsonl" "$session_dir/$1/expected.tsv"
+}
+
+expect_run() {
+    printf '%s\t%s\t%s\n' "$2" "$3" "$4" >> "$session_dir/$1/expected.tsv"
+}
+
+run_godot() {
+    local variant="$1" prefix="$2"
     shift 2
-    local -a camera
-    read -r -a camera <<< "$options"
-    if ! output=$("$GODOT" --path "$PWD" -- --fps-report="$SECONDS_PER_SPOT" --spot="$name" \
-        "${camera[@]}" "${metadata[@]}" "$@" 2>&1); then
-        echo "$name: Godot failed" >&2
-        echo "$output" >&2
-        return 1
-    fi
-    if [[ $(grep -cF '[Perf] ' <<< "$output") != 1 ]]; then
-        echo "$name: expected one [Perf] line" >&2
-        return 1
-    fi
+    XDG_DATA_HOME="$cache_dir/$variant/data" XDG_CACHE_HOME="$cache_dir/$variant/cache" \
+        systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 \
+        timeout -k 5s 240s python3 "$PERF_TOOL" measure "$prefix.rss" \
+        "$GODOT" --path "$PERF_ROOT" --resolution 1920x1080 "$PERF_SCENE" -- "$@" \
+        > "$prefix.log" 2>&1
+}
+
+run_sample() {
+    local variant="$1" size="$2" spot="$3" pair="$4" detail="$5"
+    shift 5
+    local directory="$session_dir/$variant" exit_code=0 result=0
+    local prefix="$directory/$size-$spot-$pair"
+    local -a options=("$@" "--map-size=$size" "--spot=$spot")
+    local -a diagnostics=()
     if ((detail)); then
-        if [[ $(grep -cF '[PerfJSON] {' <<< "$output") != 1 ]]; then
-            echo "$name: expected one [PerfJSON] report" >&2
-            return 1
+        diagnostics=(--perf-detail "--session-id=$session_id" "--revision=$revision"
+            "--variant=$variant" "--frame-trace=$prefix.csv")
+    fi
+    run_godot "$variant" "$prefix" "${options[@]}" "${diagnostics[@]}" || exit_code=$?
+    if ((detail)); then
+        python3 "$PERF_TOOL" record "$prefix" "$pair" "$spot" "$size" "$exit_code" "$PERF_SCENE" \
+            -- "${options[@]}" >> "$directory/runs.jsonl" || result=1
+    elif ((exit_code)) || [[ $(rg -cF '[Perf] ' "$prefix.log") != 1 ]]; then
+        result=1
+    fi
+    if ((result)); then
+        printf '%s: run failed (exit %s), see %s.log\n' "$spot" "$exit_code" "$prefix" >&2
+        return 1
+    fi
+    if ((pair > 0)); then
+        if ((detail)); then
+            rg -o '\[Perf(JSON)?\] .*' "$prefix.log"
+        else
+            sed -n 's/^.*\[Perf\] //p' "$prefix.log"
         fi
-        grep -oE '\[Perf(JSON)?\] .*' <<< "$output"
-    else
-        sed -n 's/^.*\[Perf\] //p' <<< "$output"
     fi
 }
 
-run_spot warmup "--target=50,50" "$@" > /dev/null || exit 1
-failed=0
-for entry in "${SPOTS[@]}"; do
-    run_spot "${entry%%|*}" "${entry#*|}" "$@" || failed=1
-done
-exit "$failed"
+spot_options() {
+    local spot="$1" size="$2" x=50 z=50
+    camera=()
+    case "$spot" in
+        river) x=22; z=45 ;;
+        edge) x=78; z=78 ;;
+        far) camera+=(--distance=50 --pitch=-50) ;;
+        crowd) camera+=(--agents=500,1000) ;;
+        storm) camera+=(--weather=storm) ;;
+    esac
+    local target
+    target=$(LC_ALL=C awk -v x="$x" -v z="$z" -v size="$size" 'BEGIN {printf "%.6g,%.6g", x*size/2000, z*size/2000}')
+    camera=("--target=$target" "${camera[@]}")
+}
+
+benchmark_main() {
+    local seconds="${1:-8}" argument size=2000 detail=0 failed=0
+    shift || true
+    local -a options=() camera=()
+    for argument in "$@"; do
+        case "$argument" in
+            --perf-detail|--perf-detail=*) detail=1 ;;
+            --map-size=*) size=${argument#*=} ;;
+            *) options+=("$argument") ;;
+        esac
+    done
+    if [[ ! "$size" =~ ^[1-9][0-9]*$ ]]; then
+        echo "Expected a positive --map-size in voxels" >&2
+        return 2
+    fi
+    start_session && prepare_variant baseline || return 1
+    local spot
+    expect_run baseline "$size" cabin 0
+    for spot in "${SPOTS[@]}"; do expect_run baseline "$size" "$spot" 1; done
+    spot_options cabin "$size"
+    if run_sample baseline "$size" cabin 0 "$detail" "--fps-report=$seconds" "${camera[@]}" "${options[@]}"; then
+        for spot in "${SPOTS[@]}"; do
+            spot_options "$spot" "$size"
+            run_sample baseline "$size" "$spot" 1 "$detail" "--fps-report=$seconds" \
+                "${camera[@]}" "${options[@]}" || failed=1
+        done
+    else
+        failed=1
+        if ((detail)); then
+            python3 "$PERF_TOOL" skip-remaining "$session_dir" "warm-up failed" || return 1
+        fi
+    fi
+    if ((detail)); then
+        python3 "$PERF_TOOL" report "$session_dir" || failed=1
+    elif ((failed == 0)); then
+        rm -r -- "$session_dir"
+    fi
+    return "$failed"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    benchmark_main "$@"
+fi
