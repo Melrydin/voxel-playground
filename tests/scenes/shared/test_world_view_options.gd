@@ -68,7 +68,7 @@ func test_route_clamps_outside_its_duration() -> void:
 	assert_eq(BenchmarkRoute.DURATION, 30.0)
 
 
-func test_route_option_only_accepts_stream() -> void:
+func test_route_option_rejects_unknown_routes() -> void:
 	assert_true(BenchmarkRoute.is_valid_route(&"stream"))
 	assert_false(BenchmarkRoute.is_valid_route(&"static"))
 
