@@ -55,3 +55,10 @@ func test_invalid_chunk_padding_is_ignored() -> void:
 	assert_true((generator.params as WorldParams).native_padding)
 	assert_push_warning("ignoring --chunk-padding=fast")
 	generator.free()
+
+
+func test_chunk_padding_without_params_names_the_missing_generator_setup() -> void:
+	var generator := WorldGenerator.new()
+	ExperimentFlags.apply_chunk_padding({"chunk-padding": "native"}, generator)
+	assert_push_warning("the generator has no params")
+	generator.free()

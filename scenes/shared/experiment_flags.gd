@@ -54,8 +54,13 @@ static func apply_chunk_padding(options: Dictionary, generator: WorldGenerator) 
 	if not options.has("chunk-padding"):
 		return
 	var mode := String(options["chunk-padding"])
-	if not ["native", "script"].has(mode) or generator.params == null:
+	if not ["native", "script"].has(mode):
 		Log.warn("ignoring --chunk-padding=%s (native or script)" % mode, "ExperimentFlags")
+		return
+	if generator.params == null:
+		Log.warn(
+			"ignoring --chunk-padding=%s (the generator has no params)" % mode, "ExperimentFlags"
+		)
 		return
 	var params := generator.params.duplicate() as WorldParams
 	params.native_padding = mode == "native"
