@@ -12,22 +12,17 @@ extends Node3D
 ##   -- --map-size=<voxels>   starts the overworld at that size (e.g. 20000 for 1 km)
 ##   -- --terrain-rings=<0..5>   plans distant terrain tiles up to that level and logs counts (0 off)
 
-const FPS_WARMUP_SECONDS := 3.0
 const DEFAULT_REPORT_SECONDS := 8.0
 const PREFETCH_SECONDS := 1.5
 
 var _options: Dictionary = {}
-var _elapsed := 0.0
 var _started_at := 0
 var _first_visible_ms := -1
 var _prefetch_logged := false
 var _last_focus := Vector2.INF
-var _render_samples: RenderSamples
 var _measured_viewport := RID()
-var _sampler := PerfSampler.new()
 var _ride: RouteRide
-var _endpoint := {}
-var _frame_trace := PackedStringArray()
+var _run: PerfRun
 var _experiment_flags: ExperimentFlags
 
 @onready var _camera: OrbitCamera = $Camera
@@ -48,7 +43,6 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	if _options.has("perf-detail") and _options.has("fps-report"):
-		_render_samples = RenderSamples.new()
 		_measured_viewport = get_viewport().get_viewport_rid()
 		RenderingServer.viewport_set_measure_render_time(_measured_viewport, true)
 		var streamer := _streamer()
@@ -60,6 +54,7 @@ func _ready() -> void:
 	_fit_overworld()
 	_apply_camera_options()
 	_apply_route()
+	_start_perf_run()
 	_apply_time_of_day()
 	_apply_season()
 	_start_weather()
@@ -85,8 +80,8 @@ func _process(delta: float) -> void:
 		_weather.follow(_camera.target)
 	if _director != null:
 		_director.set_focus(Vector2(_camera.target.x, _camera.target.z))
-	if _options.has("fps-report"):
-		_track_fps(delta, report_seconds(_options))
+	if _run != null:
+		_run_perf_step(delta)
 
 
 func _start_weather() -> void:
@@ -210,6 +205,8 @@ func _log_first_view(streamer: WorldStreamer) -> void:
 	var seconds := (Time.get_ticks_msec() - _started_at) / 1000.0
 	if _first_visible_ms < 0 and streamer.pending_visible() == 0:
 		_first_visible_ms = Time.get_ticks_msec() - _started_at
+		if _run != null:
+			_run.first_visible_ms = _first_visible_ms
 		Log.info("first full view in %.2f s" % seconds, "Streaming")
 	if not _prefetch_logged and streamer.pending_in_view() == 0:
 		_prefetch_logged = true
@@ -265,35 +262,6 @@ static func spot_name(options: Dictionary) -> String:
 	return String(options.get("spot", "default"))
 
 
-func _track_fps(delta: float, duration: float) -> void:
-	if _ride != null and _ride.is_reloading():
-		_poll_reload()
-		return
-	if not (_ride != null and _ride.started) and not _view_complete():
-		return
-	if _elapsed == 0.0:
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	_elapsed += delta
-	if _elapsed < FPS_WARMUP_SECONDS:
-		return
-	if _ride != null:
-		_ride.drive(_camera, _elapsed - FPS_WARMUP_SECONDS)
-	_trace_frame(delta)
-	_sampler.add_frame(
-		delta,
-		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
-		int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
-		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
-	)
-	if _render_samples != null:
-		_render_samples.add_render(
-			RenderingServer.viewport_get_measured_render_time_cpu(_measured_viewport),
-			RenderingServer.viewport_get_measured_render_time_gpu(_measured_viewport)
-		)
-	if _elapsed >= FPS_WARMUP_SECONDS + RouteRide.measure_seconds(_ride, duration):
-		_finish_measurement(delta)
-
-
 ## --route puts the camera on the route's first stop (--route-time: at that second), input locked.
 func _apply_route() -> void:
 	var params := _generator.params as OverworldParams
@@ -308,77 +276,73 @@ func _apply_route() -> void:
 	_ride.pose(camera, maxf(_ride.preview_seconds, 0.0))
 
 
-## A ride's reload clock starts at the final pose; the report is built once the view is complete.
-func _finish_measurement(delta: float) -> void:
-	if _ride == null:
-		_capture_endpoint()
+func _start_perf_run() -> void:
+	if _options.has("fps-report"):
+		_run = PerfRun.new(_options, report_seconds(_options), _ride)
+
+
+func _run_perf_step(delta: float) -> void:
+	var status := _run.step(delta, _perf_frame())
+	if status == PerfRun.Status.ENDPOINT:
+		status = _finish_endpoint(delta)
+	if status == PerfRun.Status.DONE:
 		_report_and_quit()
-		return
-	_ride.begin_reload(Time.get_ticks_msec())
+
+
+## The end pose is set; refresh the streamer for it, then snapshot, then ask the reload clock.
+func _finish_endpoint(delta: float) -> PerfRun.Status:
 	var streamer := _streamer()
-	if streamer != null:
+	if _ride != null and streamer != null:
 		_update_streamer(streamer, delta)
-	_capture_endpoint()
-	_poll_reload()
+	var endpoint := PerfEndpoint.capture(streamer, _director, get_viewport().get_camera_3d())
+	return _run.finish(endpoint, _pending_visible(), Time.get_ticks_msec())
 
 
-func _capture_endpoint() -> void:
-	_endpoint = PerfEndpoint.capture(_streamer(), _director, get_viewport().get_camera_3d())
-
-
-func _poll_reload() -> void:
+func _pending_visible() -> int:
 	var streamer := _streamer()
-	var pending := streamer.pending_visible() if streamer != null else 0
-	if _ride.poll_reload(pending, Time.get_ticks_msec()):
-		_report_and_quit()
+	return streamer.pending_visible() if streamer != null else 0
+
+
+func _perf_frame() -> Dictionary:
+	var frame := {
+		"camera": _camera,
+		"now_msec": Time.get_ticks_msec(),
+		"view_complete": _run.ride_started() or _view_complete(),
+		"draw_calls": int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+		"objects": int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
+		"primitives": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+	}
+	if _run.detailed:
+		frame.render_cpu = RenderingServer.viewport_get_measured_render_time_cpu(_measured_viewport)
+		frame.render_gpu = RenderingServer.viewport_get_measured_render_time_gpu(_measured_viewport)
+	if _run.is_reloading():
+		frame.pending_visible = _pending_visible()
+	var streamer := _streamer()
+	if _run.traces() and streamer != null:
+		frame.streamer_trace = [
+			streamer.last_spawned,
+			streamer.last_spawn_us,
+			streamer.pending_visible(),
+			streamer.pending_in_view()
+		]
+	return frame
 
 
 func _report_and_quit() -> void:
-	if _options.has("frame-trace"):
-		PerfReport.save_frame_trace(String(_options["frame-trace"]), _frame_trace)
-	var summary := _sampler.summary()
-	var label := spot_name(_options) + RouteRide.suffix(_ride)
-	Log.info(PerfReport.line(label, summary, _endpoint) + RouteRide.reload_text(_ride), "Perf")
-	if _render_samples != null:
-		var detail := _detail_report(summary)
-		if _ride != null:
-			detail.reload_ms = _ride.reload_ms
-		Log.info(JSON.stringify(detail), "PerfJSON")
-	get_tree().quit()
-
-
-## --frame-trace=<path> writes one CSV row per measured frame: its length, the regions spawned and
-## the microseconds spent spawning in it (this node runs before the streamer, so these are the
-## values of the frame `delta` measured), and the regions still missing in view and around it.
-func _trace_frame(delta: float) -> void:
-	var streamer := _streamer()
-	if not _options.has("frame-trace") or streamer == null:
-		return
-	_frame_trace.append(
-		(
-			"%.3f,%d,%d,%d,%d"
-			% [
-				delta * 1000.0,
-				streamer.last_spawned,
-				streamer.last_spawn_us,
-				streamer.pending_visible(),
-				streamer.pending_in_view()
-			]
+	_run.write_trace()
+	var reports := (
+		_run
+		. reports(
+			{
+				"params": _generator.params,
+				"viewport_size": get_viewport().get_texture().get_size(),
+				"weather_name": _weather.weather_name if _weather != null else null,
+				"camera": _camera,
+				"director": _director,
+			}
 		)
 	)
-
-
-func _detail_report(summary: Dictionary) -> Dictionary:
-	var metadata := PerfReport.run_metadata(
-		_options,
-		_generator.params,
-		get_viewport().get_texture().get_size(),
-		_weather.weather_name if _weather != null else null,
-		_camera,
-		PerfReport.agent_metrics(_director, _endpoint)
-	)
-	metadata.merge(RouteRide.metadata(_ride))
-	var report := _render_samples.summary()
-	report.merge(summary)
-	report.merge(metadata)
-	return PerfReport.finish(report, _endpoint, _first_visible_ms)
+	Log.info(reports.text, "Perf")
+	if not String(reports.json).is_empty():
+		Log.info(reports.json, "PerfJSON")
+	get_tree().quit()
