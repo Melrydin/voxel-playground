@@ -128,7 +128,9 @@ its own; the generator's start log and the PerfJSON field `padding` show the eff
 
 `--route=stream|bounded` rides the camera along a fixed route (`bounded` never moves the focus faster
 than 10 m/s). With `--screenshot`, `--route-time=<s>` freezes the camera at that second of the route;
-image pairs are only reproducible with `--fixed-fps 60` before the `--`. After a ride the run times a
+`--fixed-fps 60` before the `--` is required for comparable images but not sufficient: the capture waits
+for the streamed view, so the number of frames before it (agents, clouds, wind) can differ. Compare a
+candidate against several base runs; it must equal one of them. After a ride the run times a
 reload and reports it as `reload_ms` (-1 on timeout). `--perf-detail` with `--fps-report` saves PerfJSON
 and a Markdown report; the scripts set `--session-id`, `--revision`, `--variant` and `--frame-trace=<path>`
 themselves, so none of them may be the experiment. `benchmark.sh --pair` and `routes.sh --compare` run
@@ -136,7 +138,8 @@ the default (baseline) against one `--<flag>=<value>` (candidate) in alternating
 warm-up and dropped. `compare_runs.py report --experiment` lets only the declared flag change its own
 reported field (`chunk-padding` changes `padding`); everything else must match. Before generation
 `StartupOverrides.resolve` applies the command-line world overrides (map size, terrain format, padding,
-rings, terrain shadow, vegetation) to one copy of the params; `PerfRun` drives warm-up, ride, endpoint
+rings, terrain shadow) to one copy of the params (`--vegetation` stays an `ExperimentFlags` switch on the
+generator); `PerfRun` drives warm-up, ride, endpoint
 and reload clock and hands the report to `PerfReport`. `PERF_MAP_SIZES="2000 5000"`
 picks a prefix of the map-size ladder, `PERF_PAIRS` sets the pairs per rung (default 5). Results go to
 `PERF_RESULTS_DIR` (default `$TMPDIR`); point it at `docs/superpowers/results/` (git-ignored). The scripts

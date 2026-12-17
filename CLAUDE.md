@@ -94,7 +94,9 @@ when a spot logs no perf line.
 
 `--route=stream|bounded` rides the camera along a fixed route (`bounded` never moves the focus faster
 than 10 m/s). With `--screenshot`, `--route-time=<s>` freezes the camera at that second of the route;
-image pairs are only reproducible with `--fixed-fps 60` before the `--`. After a ride the run times a
+`--fixed-fps 60` before the `--` is required for comparable images but not sufficient: the capture waits
+for the streamed view, so the number of frames before it (agents, clouds, wind) can differ. Compare a
+candidate against several base runs; it must equal one of them. After a ride the run times a
 reload and reports it as `reload_ms` (-1 on timeout). `--perf-detail` with `--fps-report` saves PerfJSON
 and a Markdown report; the scripts set `--session-id`, `--revision`, `--variant` and `--frame-trace=<path>`
 themselves, so none of them may be the experiment. `benchmark.sh --pair` and `routes.sh --compare` run
@@ -102,7 +104,8 @@ the default (baseline) against one `--<flag>=<value>` (candidate) in alternating
 warm-up and dropped. `compare_runs.py report --experiment` lets only the declared flag change its own
 reported field (`chunk-padding` changes `padding`); everything else must match. Before generation
 `StartupOverrides.resolve` applies the command-line world overrides (map size, terrain format, padding,
-rings, terrain shadow, vegetation) to one copy of the params; `PerfRun` drives warm-up, ride, endpoint
+rings, terrain shadow) to one copy of the params (`--vegetation` stays an `ExperimentFlags` switch on the
+generator); `PerfRun` drives warm-up, ride, endpoint
 and reload clock and hands the report to `PerfReport`. `PERF_MAP_SIZES="2000 5000"`
 picks a prefix of the map-size ladder, `PERF_PAIRS` sets the pairs per rung (default 5). Results go to
 `PERF_RESULTS_DIR` (default `$TMPDIR`); point it at `docs/superpowers/results/` (git-ignored). The scripts
@@ -199,7 +202,7 @@ selections no longer evict each other. The roots are `user://voxel_cache_asset_m
 `user://voxel_cache_agent_meshes` and `user://voxel_cache_agent_meshes_lod` for the agents.
 An asset's key covers the mesher backend ID, which carries the native version for C++ builds,
 every script under `voxel/`, its `.vxa` bytes, the voxel size and its own palette's names,
-variations and colour columns. Each asset keeps only its newest key, so a changed asset
+variations, colour columns and `emissive`, `hidden` and `liquid` flags. Each asset keeps only its newest key, so a changed asset
 rebuilds alone. That terrain key includes the mesher backend ID too. At startup
 `WorldGenerator.generate` deletes the roots in its `obsolete_cache_roots` (default `MeshCache.OBSOLETE_ROOTS`:
 the old `voxel_cache_overworld`, `voxel_cache_assets[_lod]` and `voxel_cache_agents[_lod]`); an active root
@@ -233,7 +236,7 @@ buildings, tree trunks and the pen's fence. On a large streaming map the walk gr
 and far agents beyond that. Near agents normally step on every physics tick and mid agents
 every 15th. Far villagers stand at their `NpcSchedule` stop. Near ones walk the stops with
 `AStarGrid2D` (`NpcWalker`, `NpcDriver`) and work a few seconds at each. `VillagerBody` keeps each
-body's herd, walkers and plans; `NpcDriver` writes `Herd.Action` values, which `VillagerCrowd` maps to
+body's herd, walkers and schedules; `NpcDriver` writes `Herd.Action` values, which `VillagerCrowd` maps to
 clips. `AgentDirector` in
 `overworld.tscn` owns them all, and `world_view.gd` starts it and feeds it the camera target.
 Agent scripts stay out of the terrain cache key.
