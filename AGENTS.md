@@ -6,8 +6,7 @@ statically typed). The start scene is the overworld (`scenes/overworld/`), the g
 river with current and boulders, a path with puddles, trees swaying in the wind and ground mist,
 under a WASD camera. Light, colours and models follow the summer references `ref4_huette.png` to
 `ref8_nah.png`: a procedural terrain with placed voxel assets (log cabin with hipped roof, pines,
-birches, round oaks, bushes). The earlier diorama after `ref1_insel.png` has no scene any more;
-its world (`DioramaParams`, `DioramaBlueprint`) stays in `world/`, covered by the generator tests.
+birches, round oaks, bushes).
 The factory hall from Dungeon-Factory exists as an asset but is not placed.
 Whether and how any of this flows into Dungeon-Factory is decided later. Solo project.
 
@@ -82,12 +81,12 @@ rebuild and commit the files:
 `.vxa` stores materials by name, so palette edits never break the files; adding or renaming a
 material a recipe uses does need a rebuild.
 
-Each world is a `WorldParams` resource (`DioramaParams`, `OverworldParams`) whose
-`create_blueprint()` returns a `WorldBlueprint` that places the assets, builds the terrain and
-hands over the water's flow map; `WorldGenerator` builds any of them.
+Each world is a `WorldParams` resource (`OverworldParams`; the tests add small worlds such as
+`tests/world/grove_params.gd`) whose `create_blueprint()` returns a `WorldBlueprint` that places the
+assets, builds the terrain and hands over the water's flow map; `WorldGenerator` builds any of them.
 
-Placed assets are MultiMeshes per asset and tile. The overworld uses region-sized tiles and the
-diorama uses `asset_tile_size` (240 voxels by default). Near the camera the full mesh shows and
+Placed assets are MultiMeshes per asset and tile. The overworld uses region-sized tiles; worlds
+that do not stream use `asset_tile_size` (240 voxels by default). Near the camera the full mesh shows and
 the half-resolution copy casts its shadow; beyond `lod_distance` (70 m, in `WorldParams`) the
 copy replaces both, with no range margins, so the layers meet without a gap. The cabin keeps its
 own full shadow (`WorldGenerator.OWN_SHADOW_ASSETS`), because its one-voxel window frames vanish
@@ -106,13 +105,13 @@ materials from the shaders with `TERRAIN_COLOR8` defined.
 Materials marked `liquid` (`water`, `water_deep`) still cull their neighbours, as the water is
 drawn opaque, but go into a third surface `water`, drawn by `voxel/shaders/water.gdshader` with
 the flow map (RG direction, B speed, A foam). Wind is `wind_sway` in `voxel.gdshader` (metres at
-a 5 m crown, from `WorldParams.wind_sway`, 0 in the diorama); the cell hash reads the unswayed
+a 5 m crown, from `WorldParams.wind_sway`, 0 by default); the cell hash reads the unswayed
 position, and `WorldGenerator.STILL_ASSETS` (cabin, factory hall, workshop and sheep pen) never
 sway. The overworld's map edge hides behind dense `FogVolume` walls over a wide ground plane
 (`overworld_lighting.tscn`): mist shows only on geometry, never on the plain background colour.
 
-The diorama's terrain meshes are cached under `user://voxel_cache/<params-hash>_<code-hash>/`.
-The overworld has no terrain cache. Asset meshes are cached per asset under
+Worlds that do not stream (only the tests' worlds now) cache their terrain meshes under
+`user://voxel_cache/<params-hash>_<code-hash>/`. The overworld has no terrain cache. Asset meshes are cached per asset under
 `user://voxel_cache_asset_meshes/<asset>/<key>/`, their half-resolution copies under
 `user://voxel_cache_asset_meshes_lod/`, the agents' under `user://voxel_cache_agent_meshes[_lod]/`
 (`~/.local/share/godot/app_userdata/voxel-playground/`). Each asset keeps only its newest key,
@@ -120,8 +119,7 @@ and startup deletes the obsolete roots in `MeshCache.OBSOLETE_ROOTS`, among them
 `voxel_cache_overworld`. The terrain key covers every parameter, every script under `voxel/` and
 `world/` (recursively, without `mesh_cache.gd` and `world/agents/`) and the folder-wide
 `AssetLibrary.cache_key()`. Each asset's mesh key covers the mesher backend ID, every script in
-`voxel/`, that asset's `.vxa` bytes, the voxel size and its own palette. An uncached diorama
-build takes about 10 s. Opening the project in the editor also builds (the generator is
+`voxel/`, that asset's `.vxa` bytes, the voxel size and its own palette. Opening the project in the editor also builds (the generator is
 `@tool`); every script it calls must be `@tool` too, or it silently builds nothing.
 
 `docs/screenshots/` holds the accepted look; compare against it and `docs/references/`.

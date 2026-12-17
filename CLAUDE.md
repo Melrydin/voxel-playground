@@ -6,8 +6,7 @@ statically typed). The start scene is the overworld (`scenes/overworld/`), the g
 river with current and boulders, a path with puddles, trees swaying in the wind and ground mist,
 under a WASD camera. Light, colours and models follow the summer references `ref4_huette.png` to
 `ref8_nah.png`: a procedural terrain with placed voxel assets (log cabin with hipped roof, pines,
-birches, round oaks, bushes). The earlier diorama after `ref1_insel.png` has no scene any more;
-its world (`DioramaParams`, `DioramaBlueprint`) stays in `world/`, covered by the generator tests.
+birches, round oaks, bushes).
 A log workshop with a double gate stands to the left of the cabin in the overworld, a fenced
 sheep pen with twelve sheep to its right, and a man and a woman walk round the cabin and down
 the path.
@@ -30,8 +29,7 @@ Only what applies here is repeated below; Dungeon-Factory's architecture rules (
 
 Top-level folders are domains. `voxel/` groups scripts into `data/`, `formats/`, `materials/`,
 `meshing/` and `shaders/`. `world/` keeps shared terrain and caching in `generation/`,
-asset loading and placement in `assets/`, settings and layout in `overworld/` and
-`diorama/`, region streaming in `streaming/`, weather in `weather/` and animals and villagers in `agents/`. The top-level `assets/` holds the recipes, the built `voxel/*.vxa`,
+asset loading and placement in `assets/`, settings and layout in `overworld/`, region streaming in `streaming/`, weather in `weather/` and animals and villagers in `agents/`. The top-level `assets/` holds the recipes, the built `voxel/*.vxa`,
 their half-resolution copies `voxel/lod/*.vxa` and the Goxel exports `gox/*.gox`;
 `characters/` holds the rigged villagers (`*.glb`, from `blender/characters/`) and their
 baked copies `characters/baked/*.res`.
@@ -111,12 +109,12 @@ rebuild and commit the files:
 `.vxa` stores materials by name, so palette edits never break the files; adding or renaming a
 material a recipe uses does need a rebuild.
 
-Each world is a `WorldParams` resource (`DioramaParams`, `OverworldParams`) whose
-`create_blueprint()` returns a `WorldBlueprint` that places the assets, builds the terrain and
-hands over the water's flow map; `WorldGenerator` builds any of them.
+Each world is a `WorldParams` resource (`OverworldParams`; the tests add small worlds such as
+`tests/world/grove_params.gd`) whose `create_blueprint()` returns a `WorldBlueprint` that places the
+assets, builds the terrain and hands over the water's flow map; `WorldGenerator` builds any of them.
 
-Placed assets are MultiMeshes per asset and tile. The overworld uses region-sized tiles and the
-diorama uses `asset_tile_size` (240 voxels by default). Near the camera
+Placed assets are MultiMeshes per asset and tile. The overworld uses region-sized tiles; worlds
+that do not stream use `asset_tile_size` (240 voxels by default). Near the camera
 the full mesh shows and the half-resolution copy casts its shadow; beyond `lod_distance` (70 m,
 in `WorldParams`) the copy replaces both. The cabin keeps its own full shadow
 (`WorldGenerator.OWN_SHADOW_ASSETS`), because its one-voxel window frames vanish in the copy.
@@ -140,7 +138,7 @@ layers for its `oak_<n>_bare` twin (`SeasonalAssets`); a season change rebuilds 
 Materials marked `liquid` (`water`, `water_deep`) still cull their neighbours, as the water is
 drawn opaque, but go into a third surface `water`, drawn by `voxel/shaders/water.gdshader` with the
 flow map (RG direction, B speed, A foam). Wind is `wind_sway` in `voxel.gdshader` (metres at a
-5 m crown, from `WorldParams.wind_sway`, 0 in the diorama); the cell hash reads the unswayed
+5 m crown, from `WorldParams.wind_sway`, 0 by default); the cell hash reads the unswayed
 position, and `WorldGenerator.STILL_ASSETS` (cabin, factory hall, workshop, sheep pen) never sway.
 The overworld's map edge hides behind dense `FogVolume` walls over a wide ground plane (`overworld_lighting.tscn`): mist
 shows only on geometry, never on the plain background colour.
@@ -151,14 +149,14 @@ Terrain is meshed in 32³ chunks, joined over the full height into square region
 for face culling and ambient occlusion. It prioritizes the camera's ground footprint and
 prefetches ahead while walking. The main thread spawns up to two regions per frame and
 frees distant regions after a one-region margin. The overlay counts loaded
-regions for the overworld and drawn cubes for the diorama. Screenshots and FPS reports wait
+regions for streaming worlds and drawn cubes for the others. Screenshots and FPS reports wait
 for the initial regions. Startup logs the time to the first full view and to the end of prefetch. The whole-map flow
 texture stays within 1024 × 1024 texels, and the mist and fallback ground extend to the map edges.
 A streamed region's terrain casts no shadow itself; a shadow-only copy casts within
 `WorldParams.terrain_shadow_distance` (30 m by default, 0 turns terrain shadows off).
 
-The overworld has no terrain mesh cache. The diorama retains its terrain cache under
-`user://voxel_cache/<params-hash>_<code-hash>/`. The terrain key covers every parameter,
+The overworld has no terrain mesh cache. Worlds that do not stream (only the tests' worlds now)
+cache their terrain under `user://voxel_cache/<params-hash>_<code-hash>/`. The terrain key covers every parameter,
 the scripts in `voxel/` and `world/` recursively (excluding `mesh_cache.gd` and the agents),
 and the folder-wide asset key from `AssetLibrary.cache_key()`. Meshes from `.vxa` assets are
 cached per asset under `<root>/<asset_name>/<asset_key>/`, so scenes that load different
@@ -168,7 +166,7 @@ selections no longer evict each other. The roots are `user://voxel_cache_asset_m
 An asset's key covers the mesher backend ID, which carries the native version for C++ builds,
 every script under `voxel/`, its `.vxa` bytes, the voxel size and its own palette's names,
 variations and colour columns. Each asset keeps only its newest key, so a changed asset
-rebuilds alone. The diorama's terrain key includes the mesher backend ID too. At startup
+rebuilds alone. That terrain key includes the mesher backend ID too. At startup
 `WorldGenerator.generate` deletes the obsolete roots listed in `MeshCache.OBSOLETE_ROOTS`:
 the old `voxel_cache_overworld`, `voxel_cache_assets[_lod]` and `voxel_cache_agents[_lod]`.
 Once the agents have started, `world_view.gd` calls `WorldGenerator.release_voxel_assets()`,
