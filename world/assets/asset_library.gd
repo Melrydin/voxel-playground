@@ -13,6 +13,8 @@ const LOD_FOLDER := ASSET_FOLDER + "/" + LOD_SUBFOLDER
 const LOD_CACHE_SUFFIX := "_lod"
 const VOXEL_CODE_FOLDER := "res://voxel"
 
+static var cache_key_calls: int = 0
+
 
 static func load_folder(
 	folder: String, palette: VoxelPalette
@@ -107,6 +109,7 @@ static func code_digest() -> String:
 static func cache_key(
 	folder: String, voxel_size: float, assets: Dictionary[StringName, VoxelAsset]
 ) -> String:
+	cache_key_calls += 1
 	var hashing := HashingContext.new()
 	hashing.start(HashingContext.HASH_MD5)
 	hashing.update(VoxelMesher.backend_id().to_utf8_buffer())

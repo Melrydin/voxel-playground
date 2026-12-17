@@ -2,6 +2,7 @@ extends GutTest
 
 const ASSET_CACHE := "user://voxel_cache_test_assets"
 const GroveParams := preload("res://tests/world/grove_params.gd")
+const SLAB_PARAMS := preload("res://tests/world/test_world_blueprint.gd").SlabParams
 
 
 func before_all() -> void:
@@ -63,6 +64,30 @@ func test_generate_creates_terrain_and_asset_instances() -> void:
 	var stats: Dictionary = get_signal_parameters(generator, "generated")[0]
 	assert_gt(stats.placements, 10)
 	assert_gte(_instance_count(generator), stats.placements)
+
+
+func test_streaming_start_skips_folder_digest() -> void:
+	var generator := WorldGenerator.new()
+	var params := OverworldParams.new()
+	params.map_size = 128
+	generator.params = params
+	generator.asset_cache_root = ASSET_CACHE
+	var calls_before := AssetLibrary.cache_key_calls
+	add_child_autofree(generator)
+	assert_true(generator.has_node("WorldStreamer"))
+	assert_eq(AssetLibrary.cache_key_calls - calls_before, 0)
+
+
+func test_regenerate_with_empty_placement_clears_asset_layers() -> void:
+	var generator := _generator(_small(), false)
+	add_child_autofree(generator)
+	var layers := ["Assets", "AssetShadows", "AssetsFar"]
+	for layer in layers:
+		assert_gt(generator.get_node(layer).get_child_count(), 0, layer)
+	generator.params = SLAB_PARAMS.new()
+	generator.regenerate()
+	for layer in layers:
+		assert_eq(generator.get_node(layer).get_child_count(), 0, layer)
 
 
 ## The overlay shows every drawn cube in the world: terrain plus each placed asset instance,
@@ -241,7 +266,7 @@ func test_two_worlds_keep_their_own_terrain_cache() -> void:
 	MeshCache.clear_all()
 	var params := _small()
 	add_child_autofree(_generator(params, true))
-	var other: WorldParams = preload("res://tests/world/test_world_blueprint.gd").SlabParams.new()
+	var other: WorldParams = SLAB_PARAMS.new()
 	var slab := WorldGenerator.new()
 	slab.params = other
 	slab.asset_cache_root = ASSET_CACHE

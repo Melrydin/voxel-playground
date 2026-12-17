@@ -60,6 +60,27 @@ func test_cache_key_differs_between_world_types() -> void:
 	assert_ne(SlabParams.new().cache_key(), OverworldParams.new().cache_key())
 
 
+func test_empty_placement_loads_no_meshes() -> void:
+	MeshCache.clear_all(ASSET_CACHE)
+	var lod_cache := ASSET_CACHE + AssetLibrary.LOD_CACHE_SUFFIX
+	MeshCache.clear_all(lod_cache)
+	var generator := WorldGenerator.new()
+	generator.params = SlabParams.new()
+	generator.use_cache = false
+	generator.asset_cache_root = ASSET_CACHE
+	var calls_before := AssetLibrary.cache_key_calls
+	add_child_autofree(generator)
+	for cache_root in [ASSET_CACHE, lod_cache]:
+		assert_true(
+			(
+				not DirAccess.dir_exists_absolute(cache_root)
+				or DirAccess.get_directories_at(cache_root).is_empty()
+			),
+			cache_root
+		)
+	assert_eq(AssetLibrary.cache_key_calls - calls_before, 0, "terrain cache is disabled")
+
+
 func test_cache_key_changes_with_params() -> void:
 	var params := OverworldParams.new()
 	var key := params.cache_key()

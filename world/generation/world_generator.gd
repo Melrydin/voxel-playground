@@ -55,7 +55,6 @@ class WorldPlan:
 	var bounds: Dictionary[StringName, Rect2i]
 	var placements: Array[AssetPlacement]
 	var placement_area: Rect2i
-	var asset_key: String
 
 
 func _ready() -> void:
@@ -125,7 +124,6 @@ static func plan_world(world: WorldParams, folder: String) -> WorldPlan:
 		plan.footprints[asset_name] = AssetPlacer.footprint_of(asset)
 		plan.bounds[asset_name] = AssetPlacer.footprint_rect_of(asset)
 	_place_for_plan(plan, world)
-	plan.asset_key = AssetLibrary.cache_key(folder, world.voxel_size, plan.assets)
 	return plan
 
 
@@ -145,17 +143,19 @@ static func _place_for_plan(plan: WorldPlan, world: WorldParams) -> void:
 func _load_or_build(
 	force: bool, stats: Dictionary, plan: WorldPlan
 ) -> Dictionary[Vector3i, ArrayMesh]:
+	if not use_cache:
+		return _build_meshes(stats, plan)
+	var asset_key := AssetLibrary.cache_key(asset_folder, params.voxel_size, plan.assets)
 	var cache := MeshCache.new(
-		cache_key_for(params, plan.asset_key), MeshCache.root + params.cache_suffix()
+		cache_key_for(params, asset_key), MeshCache.root + params.cache_suffix()
 	)
-	if use_cache and not force and cache.has_all():
+	if not force and cache.has_all():
 		var cached := cache.load_all()
 		if not cached.is_empty():
 			stats.from_cache = true
 			return _by_chunk_key(cached)
 	var meshes := _build_meshes(stats, plan)
-	if use_cache:
-		cache.save_all(_by_chunk_name(meshes))
+	cache.save_all(_by_chunk_name(meshes))
 	return meshes
 
 
@@ -299,13 +299,16 @@ func _spawn_chunks(meshes: Dictionary[Vector3i, ArrayMesh]) -> void:
 ## Assets without a placement are not meshed, except the leafless twins of placed trees.
 ## Returns the triangles drawn by all full instances together.
 func _spawn_assets(plan: WorldPlan) -> int:
+	var near := _container("Assets")
+	var shadows := _container("AssetShadows")
+	var far := _container("AssetsFar")
+	if plan.placements.is_empty():
+		_seasonal.remember({}, {})
+		return 0
 	var placed_names := {}
 	for placement in plan.placements:
 		placed_names[placement.asset] = true
 	var tiles := load_asset_tiles(plan, placed_names)
-	var near := _container("Assets")
-	var shadows := _container("AssetShadows")
-	var far := _container("AssetsFar")
 	var triangles := tiles.spawn(near, shadows, far, plan.placements)
 	_seasonal.apply(near, shadows, far)
 	return triangles
