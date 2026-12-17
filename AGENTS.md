@@ -57,6 +57,11 @@ Look and performance checks without a person at the mouse (not headless):
 ```bash
 <GODOT> --path <PROJ> -- --screenshot=/abs/path.png [--target=22,45] [--yaw=20] [--pitch=-60] [--distance=30]
 <GODOT> --path <PROJ> -- --fps-report=8 [camera options]   # vsync off, logs min/avg FPS
+<GODOT> --path <PROJ> -- --fps-report=8 --perf-detail   # adds frame times and streaming statistics
+<GODOT> --path <PROJ> -- --chunk-padding=script   # GDScript chunk padding instead of native (default)
+<GODOT> --fixed-fps 60 --path <PROJ> -- --screenshot=/abs/path.png --route=bounded --route-time=20
+tools/perf/benchmark.sh --pair [--spots=cabin,far] [--pairs=5] 8 -- --<flag>=<value>
+tools/perf/routes.sh --baseline | --compare --<flag>=<value>   # camera rides over growing maps
 ```
 
 `--target=<x>,<z>` puts the camera's target at that ground spot in metres: the cabin is at 50,50
@@ -109,6 +114,28 @@ a 5 m crown, from `WorldParams.wind_sway`, 0 by default); the cell hash reads th
 position, and `WorldGenerator.STILL_ASSETS` (cabin, factory hall, workshop and sheep pen) never
 sway. The overworld's map edge hides behind dense `FogVolume` walls over a wide ground plane
 (`overworld_lighting.tscn`): mist shows only on geometry, never on the plain background colour.
+
+`WorldParams.native_padding` (on by default) builds each terrain chunk's 34³ buffer in C++:
+`VoxelMesherNative.build_arrays_from_neighbours` takes the 27 neighbour chunks. `--chunk-padding=script`
+selects the GDScript reference path. A library without the method falls back to script padding on
+its own; the generator's start log and the PerfJSON field `padding` show the effective path
+(`VoxelMesher.effective_padding`). Assets, agents and the hollower keep `build_padded`.
+`tools/perf/region_phases.gd` prints the phase breakdown and a hash of the region arrays; an explicit
+`--chunk-padding=native` without the method exits 1.
+
+`--route=stream|bounded` rides the camera along a fixed route (`bounded` never moves the focus faster
+than 10 m/s). With `--screenshot`, `--route-time=<s>` freezes the camera at that second of the route;
+image pairs are only reproducible with `--fixed-fps 60` before the `--`. After a ride the run times a
+reload and reports it as `reload_ms` (-1 on timeout). `--perf-detail` with `--fps-report` saves PerfJSON
+and a Markdown report; the scripts set `--session-id`, `--revision`, `--variant` and `--frame-trace=<path>`
+themselves, so none of them may be the experiment. `benchmark.sh --pair` and `routes.sh --compare` run
+the default (baseline) against one `--<flag>=<value>` (candidate) in alternating order. Pair 0 is a
+warm-up and dropped. `compare_runs.py report --experiment` lets only the declared flag change its own
+reported field (`chunk-padding` changes `padding`); everything else must match. `PERF_MAP_SIZES="2000 5000"`
+picks a prefix of the map-size ladder, `PERF_PAIRS` sets the pairs per rung (default 5). Results go to
+`PERF_RESULTS_DIR` (default `$TMPDIR`); point it at `docs/superpowers/results/` (git-ignored). The scripts
+need `rg`, `systemd-run --user` with cgroup v2 `memory.peak`, and Python 3.11 or newer; the unit tests run
+with `python3 -m unittest discover -s tools/perf`.
 
 Worlds that do not stream (only the tests' worlds now) cache their terrain meshes under
 `user://voxel_cache/<params-hash>_<code-hash>/`. The overworld has no terrain cache. Asset meshes are cached per asset under
