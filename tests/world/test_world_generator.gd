@@ -1,6 +1,7 @@
 extends GutTest
 
 const ASSET_CACHE := "user://voxel_cache_test_assets"
+const GroveParams := preload("res://tests/world/grove_params.gd")
 
 
 func before_all() -> void:
@@ -27,15 +28,11 @@ func test_generate_removes_obsolete_roots() -> void:
 	MeshCache.obsolete_roots = []
 
 
-func _small() -> DioramaParams:
-	var params := DioramaParams.new()
-	params.island_size = 700
-	params.pine_spacing = 90
-	params.bush_count = 2
-	return params
+func _small() -> GroveParams:
+	return GroveParams.new()
 
 
-func _generator(params: DioramaParams, use_cache: bool) -> WorldGenerator:
+func _generator(params: GroveParams, use_cache: bool) -> WorldGenerator:
 	var generator := WorldGenerator.new()
 	generator.params = params
 	generator.use_cache = use_cache
@@ -43,7 +40,7 @@ func _generator(params: DioramaParams, use_cache: bool) -> WorldGenerator:
 	return generator
 
 
-func generator_key(params: DioramaParams) -> String:
+func generator_key(params: GroveParams) -> String:
 	var assets := AssetLibrary.load_folder(AssetLibrary.ASSET_FOLDER, DefaultPalette.build())
 	var asset_key := AssetLibrary.cache_key(AssetLibrary.ASSET_FOLDER, params.voxel_size, assets)
 	return WorldGenerator.cache_key_for(params, asset_key)
@@ -62,7 +59,7 @@ func test_generate_creates_terrain_and_asset_instances() -> void:
 	add_child_autofree(generator)
 	assert_gt(generator.get_node("Chunks").get_child_count(), 3)
 	assert_gt(generator.get_node("Assets").get_child_count(), 0)
-	assert_null(generator.get_node_or_null("Lights"), "the ref1 world has no lanterns")
+	assert_null(generator.get_node_or_null("Lights"), "the grove has no lanterns")
 	var stats: Dictionary = get_signal_parameters(generator, "generated")[0]
 	assert_gt(stats.placements, 10)
 	assert_gte(_instance_count(generator), stats.placements)
@@ -225,7 +222,7 @@ func test_code_sources_cover_all_voxel_and_world_scripts() -> void:
 	var sources := WorldGenerator.code_sources()
 	for source in AssetLibrary.code_sources():
 		assert_has(sources, source)
-	for section in ["assets", "diorama", "generation", "overworld"]:
+	for section in ["assets", "generation", "overworld"]:
 		var folder := "res://world".path_join(section)
 		for file in DirAccess.get_files_at(folder):
 			if file.ends_with(".gd") and file != "mesh_cache.gd":
@@ -239,7 +236,7 @@ func test_code_sources_skip_agent_scripts() -> void:
 
 
 ## Each world keeps its own cache root: MeshCache keeps only the newest key per root, so a
-## shared root would rebuild the overworld (minutes) after every look at the diorama.
+## shared root would rebuild one world after every start of the other.
 func test_two_worlds_keep_their_own_terrain_cache() -> void:
 	MeshCache.clear_all()
 	var params := _small()
@@ -362,8 +359,8 @@ func test_lod_layers_have_no_range_margins() -> void:
 	assert_gt(checked, 0)
 
 
-## The diorama keeps its still look; only the overworld has wind.
-func test_diorama_has_no_wind() -> void:
+## A world without wind_sway keeps every asset still; only the overworld has wind.
+func test_world_without_wind_sway_stays_still() -> void:
 	var generator := _generator(_small(), false)
 	add_child_autofree(generator)
 	for child: MultiMeshInstance3D in generator.get_node("Assets").get_children():
@@ -397,7 +394,7 @@ func test_set_leafless_swaps_oak_tiles_only() -> void:
 			assert_lt(winter[path].surface_get_array_len(0), leafy, path + " is bare")
 		else:
 			assert_same(winter[path], summer[path], path)
-	assert_gt(oaks, 2, "the small diorama places oaks in all three layers")
+	assert_gt(oaks, 2, "the grove places oaks in all three layers")
 	generator.set_leafless(false)
 	var spring := _tile_meshes(generator)
 	for path in summer:

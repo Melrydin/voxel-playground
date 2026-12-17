@@ -1,9 +1,10 @@
 extends GutTest
-## The opt-in `--vegetation=shadows` experiment on a small diorama: group lookup, exactly one
+## The opt-in `--vegetation=shadows` experiment on a small test grove: group lookup, exactly one
 ## shadow caster per tile and distance, both layers drawn at exactly the lod boundary (continuity over
 ## exclusivity), wind bounds, winter swap, and an untouched default layout.
 
 const ASSET_CACHE := "user://voxel_cache_test_assets"
+const GroveParams := preload("res://tests/world/grove_params.gd")
 
 
 func before_all() -> void:
@@ -19,15 +20,11 @@ func after_all() -> void:
 	MeshCache.obsolete_roots = MeshCache.OBSOLETE_ROOTS.duplicate()
 
 
-func _small() -> DioramaParams:
-	var params := DioramaParams.new()
-	params.island_size = 700
-	params.pine_spacing = 90
-	params.bush_count = 2
-	return params
+func _small() -> GroveParams:
+	return GroveParams.new()
 
 
-func _generator(params: DioramaParams, use_cache: bool) -> WorldGenerator:
+func _generator(params: GroveParams, use_cache: bool) -> WorldGenerator:
 	var generator := WorldGenerator.new()
 	generator.params = params
 	generator.use_cache = use_cache

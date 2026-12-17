@@ -175,7 +175,7 @@ static func _by_chunk_name(
 ## Rebuilt on every generate: the shader needs the current voxel size to find each cube.
 func _ensure_materials() -> void:
 	if params == null:
-		params = DioramaParams.new()
+		params = OverworldParams.new()
 	_materials = WorldMaterials.new(params)
 
 

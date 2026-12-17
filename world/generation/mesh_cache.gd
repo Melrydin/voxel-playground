@@ -9,7 +9,7 @@ extends RefCounted
 const DEFAULT_ROOT := "user://voxel_cache"
 const MANIFEST := "manifest.txt"
 ## Roots of earlier cache layouts, never read any more. Only these may be deleted by name;
-## DEFAULT_ROOT is still the diorama terrain cache and must not be listed.
+## DEFAULT_ROOT is the terrain cache of worlds that do not stream and must not be listed.
 const OBSOLETE_ROOTS: Array[String] = [
 	"user://voxel_cache_overworld",
 	"user://voxel_cache_assets",
@@ -79,7 +79,7 @@ func load_all() -> Dictionary[String, ArrayMesh]:
 
 func save_all(meshes: Dictionary[String, ArrayMesh]) -> void:
 	if meshes.is_empty():
-		Log.warn("not caching an empty diorama", "Cache")
+		Log.warn("not caching an empty world", "Cache")
 		return
 	DirAccess.make_dir_recursive_absolute(_folder)
 	var names := PackedStringArray()

@@ -13,7 +13,7 @@ const PUDDLE_WOBBLE := 0.32
 const PUDDLE_MUD_RIM := 0.26
 const STONE_RADIUS := Vector2i(3, 6)
 const STONE_DOME := 3
-## WorldHash salts; TerrainBuilder uses 1..7.
+## WorldHash salts; TerrainBuilder keeps 1..7.
 const SALT_DEEP := 11
 const SALT_EDGE := 12
 const SALT_PEBBLE := 13

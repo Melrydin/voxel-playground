@@ -1,5 +1,5 @@
 extends Node3D
-## The world scenes' shared script (diorama and overworld): FPS/triangle/cube overlay plus two
+## The overworld's view script: FPS/triangle/cube overlay plus two
 ## command-line modes for checking the look without a person:
 ##   -- --screenshot=<png> [--yaw=<deg>] [--pitch=<deg>] [--distance=<m>] [--target=<x>,<z>]
 ##   -- --fps-report=<seconds> [--spot=<name>]   logs FPS, draw calls and memory (vsync off)

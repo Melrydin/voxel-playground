@@ -54,7 +54,7 @@ func test_overworld_params_describe_the_overworld() -> void:
 	var blueprint := params.create_blueprint()
 	assert_true(blueprint is OverworldBlueprint)
 	assert_not_null(blueprint.flow_map())
-	assert_null(DioramaParams.new().create_blueprint().flow_map(), "the diorama has no water")
+	assert_null(WorldBlueprint.new().flow_map(), "a world without water has no flow map")
 
 
 ## Linear filtering blends the outermost river voxels with the texels beside the river; if those

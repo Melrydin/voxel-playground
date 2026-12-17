@@ -1,5 +1,5 @@
 extends GutTest
-## The overworld ground: meadow from the diorama's builder, green shade under the edge forest, a river one voxel
+## The overworld ground: TerrainBuilder's meadow, green shade under the edge forest, a river one voxel
 ## below the meadow with stones poking out, and puddles sunk into the path.
 
 var params: OverworldParams

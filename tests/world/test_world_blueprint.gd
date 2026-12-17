@@ -1,6 +1,6 @@
 extends GutTest
-## The generator must build any world a WorldParams describes, not only the diorama; the
-## overworld plugs in through the same blueprint.
+## The generator must build any world a WorldParams describes, not only the overworld; every
+## world plugs in through the same blueprint.
 
 
 ## A world that places nothing and lays a flat 64 × 64 slab.
@@ -57,10 +57,20 @@ func test_generator_builds_what_the_blueprint_builds() -> void:
 
 
 func test_cache_key_differs_between_world_types() -> void:
-	assert_ne(SlabParams.new().cache_key(), DioramaParams.new().cache_key())
+	assert_ne(SlabParams.new().cache_key(), OverworldParams.new().cache_key())
 
 
-## Worlds that cannot build a part alone (the diorama) still build everything when asked for
+func test_cache_key_changes_with_params() -> void:
+	var params := OverworldParams.new()
+	var key := params.cache_key()
+	params.world_seed = 2
+	assert_ne(params.cache_key(), key)
+	params.world_seed = 1
+	params.oak_spacing += 1
+	assert_ne(params.cache_key(), key)
+
+
+## Worlds that cannot build a part alone (the slab) still build everything when asked for
 ## a region; the overworld builds only the region.
 func test_region_build_falls_back_to_full_build() -> void:
 	var grid := VoxelGrid.new()

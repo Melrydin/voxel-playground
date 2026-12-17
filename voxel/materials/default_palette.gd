@@ -1,6 +1,6 @@
 @tool
 class_name DefaultPalette
-## The diorama's colours, picked from the factory hall sprite and the style references.
+## The world's colours, picked from the factory hall sprite and the style references.
 
 # [name, sRGB hex, variation, emission energy (0 = not emissive), optional: hidden, liquid]
 const ENTRIES: Array = [
