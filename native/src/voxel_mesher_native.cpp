@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <optional>
 #include <type_traits>
@@ -18,6 +19,9 @@ namespace {
 constexpr int SIZE = 32;
 constexpr int PADDED = SIZE + 2;
 constexpr int STRIDE_Z = PADDED * PADDED;
+constexpr int CHUNK_VOLUME = SIZE * SIZE * SIZE;
+constexpr int NEIGHBOUR_COUNT = 27;
+constexpr int CENTER_CHUNK = 13;
 constexpr int FACE_COUNT = 6;
 constexpr int CORNER_COUNT = 4;
 constexpr int MAX_COLUMN = 255;
@@ -354,19 +358,50 @@ template <bool IsPacked> struct ChunkMesh {
 };
 
 template <bool IsPacked>
-Dictionary build_chunk(const PackedByteArray &padded, const PackedByteArray &chunk, const Dictionary &palette,
-                       const Dictionary &faces, real_t voxel_size) {
+Dictionary build_chunk(const uint8_t *padded, const uint8_t *chunk, const Dictionary &palette, const Dictionary &faces,
+                       real_t voxel_size) {
     const PaletteTable materials{palette["color_ids"], palette["variations"], palette["emissive"], palette["hidden"],
                                  palette["liquid"]};
     const FaceTable directions{faces["normals"], faces["normal_offsets"], faces["shades"],
                                faces["corners"], faces["ao_offsets"],     faces["ao_curve"]};
-    ChunkMesh<IsPacked> mesh(padded.ptr(), materials, directions);
-    if (!chunk.is_empty()) {
-        ERR_FAIL_COND_V(padded.size() != PADDED * PADDED * PADDED || chunk.size() != SIZE * SIZE * SIZE, Dictionary());
+    ChunkMesh<IsPacked> mesh(padded, materials, directions);
+    if (chunk != nullptr) {
         ERR_FAIL_COND_V(!materials.is_valid() || !directions.is_valid(), Dictionary());
-        ERR_FAIL_COND_V(!mesh.mesh(chunk.ptr()), Dictionary());
+        ERR_FAIL_COND_V(!mesh.mesh(chunk), Dictionary());
     }
     return mesh.finish(voxel_size);
+}
+
+template <bool IsPacked>
+Dictionary build_chunk(const PackedByteArray &padded, const PackedByteArray &chunk, const Dictionary &palette,
+                       const Dictionary &faces, real_t voxel_size) {
+    ERR_FAIL_COND_V(!chunk.is_empty() && (padded.size() != PADDED * STRIDE_Z || chunk.size() != CHUNK_VOLUME),
+                    Dictionary());
+    return build_chunk<IsPacked>(padded.ptr(), chunk.is_empty() ? nullptr : chunk.ptr(), palette, faces, voxel_size);
+}
+
+void fill_padded(const std::array<const uint8_t *, NEIGHBOUR_COUNT> &neighbours, uint8_t *out) {
+    for (int z = -1; z <= SIZE; ++z) {
+        const int neighbour_z = z < 0 ? 0 : (z == SIZE ? 2 : 1);
+        const int chunk_z = (z + SIZE) % SIZE;
+        for (int y = -1; y <= SIZE; ++y) {
+            const int neighbour_y = y < 0 ? 0 : (y == SIZE ? 2 : 1);
+            const int chunk_y = (y + SIZE) % SIZE;
+            const int row = (chunk_y + chunk_z * SIZE) * SIZE;
+            const int neighbour = neighbour_y * 3 + neighbour_z * 9;
+            const uint8_t *left = neighbours[neighbour];
+            const uint8_t *middle = neighbours[neighbour + 1];
+            const uint8_t *right = neighbours[neighbour + 2];
+            out[0] = left == nullptr ? 0 : left[row + SIZE - 1];
+            if (middle == nullptr) {
+                std::memset(out + 1, 0, SIZE);
+            } else {
+                std::memcpy(out + 1, middle + row, SIZE);
+            }
+            out[PADDED - 1] = right == nullptr ? 0 : right[row];
+            out += PADDED;
+        }
+    }
 }
 
 } // namespace
@@ -381,6 +416,9 @@ void VoxelMesherNative::_bind_methods() {
     ClassDB::bind_static_method("VoxelMesherNative",
                                 D_METHOD("build_arrays", "padded", "chunk", "palette", "faces", "voxel_size"),
                                 &VoxelMesherNative::build_arrays);
+    ClassDB::bind_static_method(
+        "VoxelMesherNative", D_METHOD("build_arrays_from_neighbours", "neighbours", "palette", "faces", "voxel_size"),
+        &VoxelMesherNative::build_arrays_from_neighbours);
     ClassDB::bind_static_method("VoxelMesherNative", D_METHOD("build_packed", "padded", "chunk", "palette", "faces"),
                                 &VoxelMesherNative::build_packed);
 }
@@ -388,6 +426,28 @@ void VoxelMesherNative::_bind_methods() {
 Dictionary VoxelMesherNative::build_arrays(const PackedByteArray &padded, const PackedByteArray &chunk,
                                             const Dictionary &palette, const Dictionary &faces, double voxel_size) {
     return build_chunk<false>(padded, chunk, palette, faces, voxel_size);
+}
+
+Dictionary VoxelMesherNative::build_arrays_from_neighbours(const Array &neighbours, const Dictionary &palette,
+                                                           const Dictionary &faces, double voxel_size) {
+    ERR_FAIL_COND_V(neighbours.size() != NEIGHBOUR_COUNT, Dictionary());
+    std::array<PackedByteArray, NEIGHBOUR_COUNT> chunks;
+    std::array<const uint8_t *, NEIGHBOUR_COUNT> chunk_data;
+    for (int index = 0; index < NEIGHBOUR_COUNT; ++index) {
+        const Variant &entry = neighbours[index];
+        ERR_FAIL_COND_V(entry.get_type() != Variant::PACKED_BYTE_ARRAY, Dictionary());
+        chunks[index] = entry;
+        const int64_t size = chunks[index].size();
+        ERR_FAIL_COND_V(size != 0 && size != CHUNK_VOLUME, Dictionary());
+        chunk_data[index] = size == 0 ? nullptr : chunks[index].ptr();
+    }
+    const uint8_t *center = chunk_data[CENTER_CHUNK];
+    if (center == nullptr) {
+        return build_chunk<false>(nullptr, nullptr, palette, faces, voxel_size);
+    }
+    std::array<uint8_t, PADDED * STRIDE_Z> padded;
+    fill_padded(chunk_data, padded.data());
+    return build_chunk<false>(padded.data(), center, palette, faces, voxel_size);
 }
 
 Dictionary VoxelMesherNative::build_packed(const PackedByteArray &padded, const PackedByteArray &chunk,

@@ -32,6 +32,10 @@ const CORNER_SIGNS: Array[Vector2i] = [
 
 static var _native_id := _read_native_id()
 static var use_native := not _native_id.is_empty()
+static var _has_neighbour_build: bool = (
+	not _native_id.is_empty()
+	and ClassDB.class_has_method(NATIVE_CLASS, &"build_arrays_from_neighbours")
+)
 
 # Built once at class load, before any worker thread reads it. Each chunk works on its
 # own duplicate: shared RefCounted objects or shared array buffers make every worker
@@ -154,20 +158,34 @@ static func _read_native_id() -> String:
 
 
 static func build_chunk_arrays(
-	grid: VoxelGrid, palette: VoxelPalette, key: Vector3i, voxel_size: float
+	grid: VoxelGrid,
+	palette: VoxelPalette,
+	key: Vector3i,
+	voxel_size: float,
+	native_padding: bool = false
 ) -> Dictionary:
 	if is_native_enabled():
-		return _build_native_arrays(grid, palette, key, voxel_size)
+		return _build_native_arrays(grid, palette, key, voxel_size, native_padding)
 	return build_chunk_arrays_gdscript(grid, palette, key, voxel_size)
 
 
 static func _build_native_arrays(
-	grid: VoxelGrid, palette: VoxelPalette, key: Vector3i, voxel_size: float
+	grid: VoxelGrid, palette: VoxelPalette, key: Vector3i, voxel_size: float, native_padding: bool
 ) -> Dictionary:
-	var chunk := grid.get_chunk(key)
-	var padded := PackedByteArray() if chunk.is_empty() else build_padded(grid, key)
 	var materials := PaletteTable.new(palette)
 	var faces := _face_table.duplicate_for_thread()
+	if native_padding and _has_neighbour_build:
+		var native_result: Dictionary = ClassDB.class_call_static(
+			NATIVE_CLASS,
+			&"build_arrays_from_neighbours",
+			neighbour_chunks(grid, key),
+			materials.to_dictionaries(),
+			faces.to_dictionaries(),
+			voxel_size
+		)
+		return native_result
+	var chunk := grid.get_chunk(key)
+	var padded := PackedByteArray() if chunk.is_empty() else build_padded(grid, key)
 	var result: Dictionary = ClassDB.class_call_static(
 		NATIVE_CLASS,
 		&"build_arrays",
@@ -235,6 +253,15 @@ static func _fill_corners(
 
 static func _offset_of(step: Vector3i) -> int:
 	return step.x + step.y * STRIDE_Y + step.z * STRIDE_Z
+
+
+static func neighbour_chunks(grid: VoxelGrid, key: Vector3i) -> Array[PackedByteArray]:
+	var neighbours: Array[PackedByteArray] = []
+	for dz in range(-1, 2):
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				neighbours.append(grid.get_chunk(key + Vector3i(dx, dy, dz)))
+	return neighbours
 
 
 ## Copies the chunk plus a one-voxel border from its 26 neighbours, row by row, so every
