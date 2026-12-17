@@ -181,8 +181,10 @@ its own; the generator's start log and the PerfJSON field `padding` show the eff
 `tools/perf/region_phases.gd` prints the phase breakdown and a hash of the region arrays; an explicit
 `--chunk-padding=native` without the method exits 1.
 
-The overworld has no terrain mesh cache. Worlds that do not stream (only the tests' worlds now)
-cache their terrain under `user://voxel_cache/<params-hash>_<code-hash>/`. The terrain key covers every parameter,
+The streaming overworld has no terrain mesh cache. A whole-map build (the tests' worlds, the editor's
+overworld) caches its terrain under `WorldGenerator.terrain_cache_base` (`user://voxel_cache`) plus the
+world's `WorldParams.cache_suffix()` (`_overworld_full` for the overworld), in
+`<root>/<params-hash>_<code-hash>/`. The terrain key covers every parameter,
 the scripts in `voxel/` and `world/` recursively (excluding `mesh_cache.gd` and the agents),
 and the folder-wide asset key from `AssetLibrary.cache_key()`. Meshes from `.vxa` assets are
 cached per asset under `<root>/<asset_name>/<asset_key>/`, so scenes that load different
@@ -193,8 +195,9 @@ An asset's key covers the mesher backend ID, which carries the native version fo
 every script under `voxel/`, its `.vxa` bytes, the voxel size and its own palette's names,
 variations and colour columns. Each asset keeps only its newest key, so a changed asset
 rebuilds alone. That terrain key includes the mesher backend ID too. At startup
-`WorldGenerator.generate` deletes the obsolete roots listed in `MeshCache.OBSOLETE_ROOTS`:
-the old `voxel_cache_overworld`, `voxel_cache_assets[_lod]` and `voxel_cache_agents[_lod]`.
+`WorldGenerator.generate` deletes the roots in its `obsolete_cache_roots` (default `MeshCache.OBSOLETE_ROOTS`:
+the old `voxel_cache_overworld`, `voxel_cache_assets[_lod]` and `voxel_cache_agents[_lod]`); an active root
+never belongs on that list.
 Once the agents have started, `world_view.gd` calls `WorldGenerator.release_voxel_assets()`,
 which empties `last_plan.assets` and frees about 30 MB of static memory.
 The editor also builds the world through the `@tool` generator. Its runtime dependencies

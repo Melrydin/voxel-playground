@@ -137,13 +137,14 @@ picks a prefix of the map-size ladder, `PERF_PAIRS` sets the pairs per rung (def
 need `rg`, `systemd-run --user` with cgroup v2 `memory.peak`, and Python 3.11 or newer; the unit tests run
 with `python3 -m unittest discover -s tools/perf`.
 
-Worlds that do not stream (only the tests' worlds now) cache their terrain meshes under
-`user://voxel_cache/<params-hash>_<code-hash>/`. The overworld has no terrain cache. Asset meshes are cached per asset under
+The streaming overworld has no terrain cache. A whole-map build (the tests' worlds, the editor's overworld) caches its
+terrain meshes under `WorldGenerator.terrain_cache_base` (`user://voxel_cache`) plus `WorldParams.cache_suffix()`
+(`_overworld_full` for the overworld), in `<root>/<params-hash>_<code-hash>/`. Asset meshes are cached per asset under
 `user://voxel_cache_asset_meshes/<asset>/<key>/`, their half-resolution copies under
 `user://voxel_cache_asset_meshes_lod/`, the agents' under `user://voxel_cache_agent_meshes[_lod]/`
 (`~/.local/share/godot/app_userdata/voxel-playground/`). Each asset keeps only its newest key,
-and startup deletes the obsolete roots in `MeshCache.OBSOLETE_ROOTS`, among them the old
-`voxel_cache_overworld`. The terrain key covers every parameter, every script under `voxel/` and
+and startup deletes the generator's `obsolete_cache_roots` (default `MeshCache.OBSOLETE_ROOTS`, among them the old
+`voxel_cache_overworld`); an active root never belongs on that list. The terrain key covers every parameter, every script under `voxel/` and
 `world/` (recursively, without `mesh_cache.gd` and `world/agents/`) and the folder-wide
 `AssetLibrary.cache_key()`. Each asset's mesh key covers the mesher backend ID, every script in
 `voxel/`, that asset's `.vxa` bytes, the voxel size and its own palette. Opening the project in the editor also builds (the generator is
