@@ -67,7 +67,7 @@ scons -C native platform=linux target=template_release
 
 The editor and debug runs use the debug build. Godot selects GDScript when the
 matching native build is absent and logs the selected backend when the generator
-starts. Set `VOXEL_REQUIRE_NATIVE=1` for GUT runs that must exercise the extension.
+starts. `NativeExtension` loads the library and answers every capability check in one place. Set `VOXEL_REQUIRE_NATIVE=1` for GUT runs that must exercise the extension.
 See [native/README.md](native/README.md) for the binding version and cache rules.
 
 Look and performance checks without a person at the mouse (not headless):
@@ -100,7 +100,10 @@ and a Markdown report; the scripts set `--session-id`, `--revision`, `--variant`
 themselves, so none of them may be the experiment. `benchmark.sh --pair` and `routes.sh --compare` run
 the default (baseline) against one `--<flag>=<value>` (candidate) in alternating order. Pair 0 is a
 warm-up and dropped. `compare_runs.py report --experiment` lets only the declared flag change its own
-reported field (`chunk-padding` changes `padding`); everything else must match. `PERF_MAP_SIZES="2000 5000"`
+reported field (`chunk-padding` changes `padding`); everything else must match. Before generation
+`StartupOverrides.resolve` applies the command-line world overrides (map size, terrain format, padding,
+rings, terrain shadow, vegetation) to one copy of the params; `PerfRun` drives warm-up, ride, endpoint
+and reload clock and hands the report to `PerfReport`. `PERF_MAP_SIZES="2000 5000"`
 picks a prefix of the map-size ladder, `PERF_PAIRS` sets the pairs per rung (default 5). Results go to
 `PERF_RESULTS_DIR` (default `$TMPDIR`); point it at `docs/superpowers/results/` (git-ignored). The scripts
 need `rg`, `systemd-run --user` with cgroup v2 `memory.peak`, and Python 3.11 or newer; the unit tests run
@@ -131,6 +134,9 @@ material a recipe uses does need a rebuild.
 Each world is a `WorldParams` resource (`OverworldParams`; the tests add small worlds such as
 `tests/world/grove_params.gd`) whose `create_blueprint()` returns a `WorldBlueprint` that places the
 assets, builds the terrain and hands over the water's flow map; `WorldGenerator` builds any of them.
+The base classes assert in `world_size()`, `create_blueprint()` and `build_terrain(grid, palette)`, so
+every world implements them; terrain never depends on the placements. The overworld places the workshop
+and the pen from one ordered landmark list in `OverworldPlacer`, anchored at the cabin.
 
 Placed assets are MultiMeshes per asset and tile. The overworld uses region-sized tiles; worlds
 that do not stream use `asset_tile_size` (240 voxels by default). Near the camera
@@ -163,7 +169,7 @@ The overworld's map edge hides behind dense `FogVolume` walls over a wide ground
 shows only on geometry, never on the plain background colour.
 
 Terrain is meshed in 32³ chunks, joined over the full height into square regions of
-`terrain_region_chunks` × `terrain_region_chunks` chunks (8, i.e. 12.8 m, by default).
+`terrain_region_chunks` × `terrain_region_chunks` chunks (8, i.e. 12.8 m, by default; `RegionMeshing`).
 `WorldStreamer` builds nearby overworld regions on worker threads with a one-voxel border
 for face culling and ambient occlusion. It prioritizes the camera's ground footprint and
 prefetches ahead while walking. The main thread spawns up to two regions per frame and
@@ -226,7 +232,9 @@ buildings, tree trunks and the pen's fence. On a large streaming map the walk gr
 `AgentTiers` assigns near agents within 30 m of the camera's focus, mid agents within 60 m,
 and far agents beyond that. Near agents normally step on every physics tick and mid agents
 every 15th. Far villagers stand at their `NpcSchedule` stop. Near ones walk the stops with
-`AStarGrid2D` (`NpcWalker`, `NpcDriver`) and work a few seconds at each. `AgentDirector` in
+`AStarGrid2D` (`NpcWalker`, `NpcDriver`) and work a few seconds at each. `VillagerBody` keeps each
+body's herd, walkers and plans; `NpcDriver` writes `Herd.Action` values, which `VillagerCrowd` maps to
+clips. `AgentDirector` in
 `overworld.tscn` owns them all, and `world_view.gd` starts it and feeds it the camera target.
 Agent scripts stay out of the terrain cache key.
 
