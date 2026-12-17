@@ -19,8 +19,11 @@ MIB = 1024**2
 METADATA = (
     "schema", "seed", "scene", "backend", "device", "machine", "resolution", "map_size",
     "route", "route_seconds", "route_stress", "weather", "session_id", "revision", "spot",
-    "target", "distance", "pitch", "yaw",
+    "target", "distance", "pitch", "yaw", "padding",
 )
+# The padding a run really used (a stale native library falls back to script), so only a declared
+# --chunk-padding experiment may differ in it.
+PADDING_EXPERIMENT = "chunk-padding"
 METRICS = (
     ("P99 frame (ms)", ("frame_ms", "p99"), 1),
     ("1% low (FPS)", ("low_1_percent_fps",), 1),
@@ -51,7 +54,7 @@ def get_value(row, path):
 
 
 def valid_metadata(row):
-    strings = ("scene", "backend", "device", "machine", "weather", "session_id", "revision", "spot")
+    strings = ("scene", "backend", "device", "machine", "weather", "session_id", "revision", "spot", "padding")
     counts = ("sheep", "villagers")
     if type(row.get("schema")) is not int or row["schema"] != SCHEMA or not all(key in row for key in METADATA):
         return False
@@ -80,7 +83,8 @@ def valid_metadata(row):
 def compatible(a: dict, b: dict, experiment: str | None = None) -> bool:
     if not valid_metadata(a) or not valid_metadata(b):
         return False
-    if any(a[key] != b[key] for key in METADATA):
+    fixed = [key for key in METADATA if not (key == "padding" and experiment == PADDING_EXPERIMENT)]
+    if any(a[key] != b[key] for key in fixed):
         return False
     if any(a["agents"][key] != b["agents"][key] for key in ("sheep", "villagers")):
         return False

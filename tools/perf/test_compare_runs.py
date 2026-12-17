@@ -27,7 +27,7 @@ class CompareRunsTest(unittest.TestCase):
             "route_seconds": 30, "route_stress": False, "weather": "clear",
             "agents": {"sheep": 12, "villagers": 2, "smoothed_tick_ms": {"simulation": 0.1}},
             "session_id": "session", "revision": "abc", "spot": "stream",
-            "target": [50, 50], "distance": 36, "pitch": -60, "yaw": 360,
+            "target": [50, 50], "distance": 36, "pitch": -60, "yaw": 360, "padding": "native",
             "settings": {"time": "10", "fps-report": "30"},
         }
 
@@ -70,6 +70,7 @@ class CompareRunsTest(unittest.TestCase):
             "distance": 30,
             "pitch": -55,
             "yaw": 20,
+            "padding": "script",
         }
         for field, value in changes.items():
             with self.subTest(field=field):
@@ -90,6 +91,18 @@ class CompareRunsTest(unittest.TestCase):
             with self.subTest(changes=changes, experiment=experiment):
                 candidate = self.baseline | {"settings": self.baseline["settings"] | changes}
                 self.assertEqual(compare_runs.compatible(self.baseline, candidate, experiment), expected)
+
+    def test_only_a_declared_chunk_padding_experiment_may_change_the_padding(self):
+        candidate = self.baseline | {
+            "padding": "script", "settings": self.baseline["settings"] | {"chunk-padding": "script"},
+        }
+        self.assertTrue(compare_runs.compatible(self.baseline, candidate, "chunk-padding"))
+        self.assertFalse(compare_runs.compatible(self.baseline, candidate))
+        self.assertFalse(compare_runs.compatible(self.baseline, candidate, "time"))
+        silent = self.baseline | {"padding": "script"}
+        self.assertFalse(compare_runs.compatible(self.baseline, silent))
+        self.assertFalse(compare_runs.compatible(self.baseline, silent, "chunk-padding"))
+        self.assertFalse(compare_runs.valid_metadata({k: v for k, v in self.baseline.items() if k != "padding"}))
 
     def test_classifies_unusable_runs(self):
         absent = (2000, "stream", 1)

@@ -59,7 +59,10 @@ class WorldPlan:
 
 
 func _ready() -> void:
-	Log.info("voxel mesher %s" % VoxelMesher.backend_id(), "Generator")
+	var padding := (
+		VoxelMesher.effective_padding(params.native_padding) if params != null else &"script"
+	)
+	Log.info("voxel mesher %s, %s chunk padding" % [VoxelMesher.backend_id(), padding], "Generator")
 	generate()
 
 

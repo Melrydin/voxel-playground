@@ -49,3 +49,18 @@ func test_finish_adds_streaming_counts_and_face_cull() -> void:
 	assert_eq(report.first_visible_ms, 1200)
 	assert_eq(report.region_stats.loaded_regions, 7)
 	assert_eq(report.face_cull.mode, &"x")
+
+
+## The padding a run really used must be in the metadata: a stale native library falls back to the script one.
+func test_run_metadata_names_the_effective_padding() -> void:
+	var camera := OrbitCamera.new()
+	var params := OverworldParams.new()
+	for requested in [true, false]:
+		params.native_padding = requested
+		var metadata := PerfReport.run_metadata({}, params, Vector2i(64, 48), null, camera, {})
+		assert_eq(metadata.padding, String(VoxelMesher.effective_padding(requested)))
+	params.native_padding = false
+	assert_eq(
+		PerfReport.run_metadata({}, params, Vector2i(64, 48), null, camera, {}).padding, "script"
+	)
+	camera.free()
