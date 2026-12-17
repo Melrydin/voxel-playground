@@ -61,17 +61,18 @@ func test_generate_creates_terrain_and_asset_instances() -> void:
 	assert_gte(_instance_count(generator), stats.placements)
 
 
-func test_streaming_start_skips_folder_digest() -> void:
+func test_streaming_start_writes_no_terrain_cache() -> void:
 	var generator := WorldGenerator.new()
 	var params := OverworldParams.new()
 	params.map_size = 128
 	generator.params = params
 	generator.asset_cache_root = ASSET_CACHE
 	generator.obsolete_cache_roots = []
-	var calls_before := AssetLibrary.cache_key_calls
+	generator.terrain_cache_base = TERRAIN_CACHE
 	add_child_autofree(generator)
 	assert_true(generator.has_node("WorldStreamer"))
-	assert_eq(AssetLibrary.cache_key_calls - calls_before, 0)
+	var terrain_root := TERRAIN_CACHE + params.cache_suffix()
+	assert_false(DirAccess.dir_exists_absolute(terrain_root), "streaming builds no terrain cache")
 
 
 func test_regenerate_with_empty_placement_clears_asset_layers() -> void:

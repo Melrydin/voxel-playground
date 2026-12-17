@@ -25,9 +25,11 @@ class SlabParams:
 
 
 const ASSET_CACHE := "user://voxel_cache_test_assets_blueprint"
+const TERRAIN_CACHE := "user://voxel_cache_test_terrain_blueprint"
 
 
 func after_all() -> void:
+	MeshCache.clear_all(TERRAIN_CACHE)
 	MeshCache.clear_all(ASSET_CACHE)
 	MeshCache.clear_all(ASSET_CACHE + AssetLibrary.LOD_CACHE_SUFFIX)
 
@@ -59,7 +61,7 @@ func test_empty_placement_loads_no_meshes() -> void:
 	generator.use_cache = false
 	generator.asset_cache_root = ASSET_CACHE
 	generator.obsolete_cache_roots = []
-	var calls_before := AssetLibrary.cache_key_calls
+	generator.terrain_cache_base = TERRAIN_CACHE
 	add_child_autofree(generator)
 	for cache_root in [ASSET_CACHE, lod_cache]:
 		assert_true(
@@ -69,7 +71,7 @@ func test_empty_placement_loads_no_meshes() -> void:
 			),
 			cache_root
 		)
-	assert_eq(AssetLibrary.cache_key_calls - calls_before, 0, "terrain cache is disabled")
+	assert_false(DirAccess.dir_exists_absolute(TERRAIN_CACHE), "terrain cache is disabled")
 
 
 func test_cache_key_changes_with_params() -> void:
