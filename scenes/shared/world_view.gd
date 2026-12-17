@@ -366,8 +366,7 @@ func _finish_measurement(delta: float) -> void:
 
 
 func _capture_endpoint() -> void:
-	var summary := _sampler.summary()
-	_endpoint = PerfEndpoint.capture(summary, _report_line(summary), _streamer())
+	_endpoint = PerfEndpoint.capture(_streamer(), _director)
 
 
 func _poll_reload() -> void:
@@ -379,9 +378,10 @@ func _poll_reload() -> void:
 
 func _report_and_quit() -> void:
 	_save_frame_trace()
-	Log.info(_endpoint.line + RouteRide.reload_text(_ride), "Perf")
+	var summary := _sampler.summary()
+	Log.info(_report_line(summary) + RouteRide.reload_text(_ride), "Perf")
 	if _render_samples != null:
-		var detail := _detail_report(_endpoint.summary)
+		var detail := _detail_report(summary)
 		if _ride != null:
 			detail.reload_ms = _ride.reload_ms
 		Log.info(JSON.stringify(detail), "PerfJSON")
@@ -424,10 +424,8 @@ func _save_frame_trace() -> void:
 
 
 func _report_line(summary: Dictionary) -> String:
-	var video := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / BYTES_PER_MEGABYTE
-	var static_memory := Performance.get_monitor(Performance.MEMORY_STATIC) / BYTES_PER_MEGABYTE
-	var simulation := _director.last_step_ms() if _director != null else 0.0
-	var views := _director.last_view_sync_ms() if _director != null else 0.0
+	var video: float = _endpoint.vram / BYTES_PER_MEGABYTE
+	var static_memory: float = _endpoint.static / BYTES_PER_MEGABYTE
 	return (
 		"%s%s | %s | vram %d MB | static %d MB | sim %.2f ms | views %.2f ms"
 		% [
@@ -436,8 +434,8 @@ func _report_line(summary: Dictionary) -> String:
 			PerfSampler.format(summary),
 			video,
 			static_memory,
-			simulation,
-			views
+			_endpoint.sim,
+			_endpoint.views
 		]
 	)
 
