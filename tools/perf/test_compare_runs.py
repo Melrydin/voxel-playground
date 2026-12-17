@@ -1,4 +1,6 @@
 from argparse import Namespace
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -46,6 +48,48 @@ class CompareRunsTest(unittest.TestCase):
     def test_rejects_missing_field_on_both_sides(self):
         del self.baseline["resolution"]
         self.assertFalse(compare_runs.compatible(self.baseline, self.baseline))
+
+    def test_rejects_each_metadata_change_in_isolation(self):
+        changes = {
+            "schema": 2,
+            "seed": 2,
+            "scene": "res://scenes/asset_preview/asset_preview.tscn",
+            "backend": "gdscript",
+            "device": "Vulkan Mobile",
+            "machine": "laptop",
+            "resolution": [1280, 720],
+            "map_size": 5000,
+            "route": "bounded",
+            "route_seconds": 60,
+            "route_stress": True,
+            "weather": "storm",
+            "session_id": "other",
+            "revision": "def",
+            "spot": "river",
+            "target": [22, 45],
+            "distance": 30,
+            "pitch": -55,
+            "yaw": 20,
+        }
+        for field, value in changes.items():
+            with self.subTest(field=field):
+                self.assertFalse(compare_runs.compatible(self.baseline, self.baseline | {field: value}))
+
+        for field, value in {"sheep": 13, "villagers": 3}.items():
+            with self.subTest(field=f"agents.{field}"):
+                agents = self.baseline["agents"] | {field: value}
+                self.assertFalse(compare_runs.compatible(self.baseline, self.baseline | {"agents": agents}))
+
+    def test_only_declared_setting_can_change(self):
+        cases = (
+            ({"time": "12"}, "time", True),
+            ({"fps-report": "60"}, None, False),
+            ({"time": "12", "fps-report": "60"}, "time", False),
+        )
+        for changes, experiment, expected in cases:
+            with self.subTest(changes=changes, experiment=experiment):
+                candidate = self.baseline | {"settings": self.baseline["settings"] | changes}
+                self.assertEqual(compare_runs.compatible(self.baseline, candidate, experiment), expected)
 
     def test_classifies_unusable_runs(self):
         absent = (2000, "stream", 1)
@@ -117,3 +161,48 @@ class CompareRunsTest(unittest.TestCase):
         self.assertEqual(second, {
             "spot": "stream", "map_size": 5000, "pair": 1, "status": "skipped", "reason": "memory guard",
         })
+
+
+class LadderTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = Path(self.enterContext(TemporaryDirectory()))
+        self.variant = self.directory / "baseline"
+        self.variant.mkdir()
+        self.enterContext(redirect_stdout(StringIO()))
+        self.enterContext(redirect_stderr(StringIO()))
+
+    def write_runs(self, *samples):
+        rows = [
+            {"spot": "stream", "pair": 1, "status": "ok"} | sample
+            for sample in samples
+        ]
+        (self.variant / "expected.tsv").write_text("".join(f"{row['map_size']}\tstream\t1\n" for row in rows))
+        (self.variant / "runs.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+
+    def run_ladder(self, previous, size, next_size):
+        return compare_runs.ladder(Namespace(
+            directory=self.directory, previous=previous, size=size, next_size=next_size,
+        ))
+
+    def test_stops_when_extrapolated_peak_exceeds_five_gib(self):
+        self.write_runs(
+            {"map_size": 2000, "peak_rss_kib": 2048 * 1024, "first_visible_ms": 1000},
+            {"map_size": 5000, "peak_rss_kib": 2048 * 1024, "scope_peak_kib": 3328 * 1024,
+             "first_visible_ms": 2000},
+        )
+        # A 3,000-voxel step forecasts 4.5 GiB. A 5,000-voxel step forecasts about 5.33 GiB.
+        self.assertTrue(self.run_ladder(2000, 5000, 8000))
+        self.assertFalse(self.run_ladder(2000, 5000, 10000))
+
+    def test_stops_when_first_view_reaches_120_seconds(self):
+        self.write_runs({"map_size": 2000, "peak_rss_kib": 1024**2, "first_visible_ms": 120_000})
+        self.assertFalse(self.run_ladder(0, 2000, 5000))
+
+    def test_first_rung_can_advance_without_a_previous_measurement(self):
+        self.write_runs({"map_size": 2000, "peak_rss_kib": 1024**2, "first_visible_ms": 119_999})
+        self.assertTrue(self.run_ladder(0, 2000, 5000))
+
+    def test_rejects_missing_first_view(self):
+        self.write_runs({"map_size": 2000, "peak_rss_kib": 1024**2})
+        with self.assertRaisesRegex(ValueError, "no complete first-view measurement"):
+            self.run_ladder(0, 2000, 5000)
