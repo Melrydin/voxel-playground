@@ -120,11 +120,9 @@ func test_frame_ids_beyond_32_bits_are_not_narrowed() -> void:
 
 
 func _record_with_face(face: int) -> PackedByteArray:
-	var record := PackedByteArray()
-	record.resize(QuadCommands.RECORD_SIZE)
-	record.encode_u32(0, face << 25)
-	record.encode_u32(4, face + 100)
-	return record
+	return QuadCodec.pack(
+		Vector3i.ZERO, Vector2i.ONE, face, face + 100, PackedInt32Array([0, 0, 0, 0]), false
+	)
 
 
 func test_filter_faces_keeps_only_masked_directions() -> void:
@@ -132,9 +130,9 @@ func test_filter_faces_keeps_only_masked_directions() -> void:
 	records.append_array(_record_with_face(2))
 	records.append_array(_record_with_face(5))
 	var kept := Submission.filter_faces(records, (1 << 2) | (1 << 5))
-	assert_eq(kept.size(), 2 * QuadCommands.RECORD_SIZE)
+	assert_eq(kept.size(), 2 * QuadCodec.BYTE_SIZE)
 	assert_eq(kept.decode_u32(4), 102)
-	assert_eq(kept.decode_u32(QuadCommands.RECORD_SIZE + 4), 105)
+	assert_eq(kept.decode_u32(QuadCodec.BYTE_SIZE + 4), 105)
 
 
 func test_filter_faces_with_all_faces_returns_input() -> void:

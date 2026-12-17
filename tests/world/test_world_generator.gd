@@ -95,7 +95,7 @@ func test_stats_count_terrain_and_asset_cubes() -> void:
 	add_child_autofree(generator)
 	var stats: Dictionary = get_signal_parameters(generator, "generated")[0]
 	var plan := WorldGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
-	assert_eq(stats.voxels, WorldGenerator.build_grid(params, plan).voxel_count())
+	assert_eq(stats.voxels, WorldGenerator.build_grid(plan).voxel_count())
 	var asset_voxels := 0
 	for placement in plan.placements:
 		var asset: VoxelAsset = plan.assets[placement.asset]
@@ -149,7 +149,7 @@ func test_terrain_is_merged_into_regions() -> void:
 	add_child_autofree(generator)
 	var plan := WorldGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
 	var regions := {}
-	for key in WorldGenerator.build_grid(params, plan).chunk_keys():
+	for key in WorldGenerator.build_grid(plan).chunk_keys():
 		regions[WorldGenerator.region_of(key, params.terrain_region_chunks)] = true
 	assert_eq(generator.get_node("Chunks").get_child_count(), regions.size())
 	assert_eq(generator.last_stats.terrain_meshes, regions.size())

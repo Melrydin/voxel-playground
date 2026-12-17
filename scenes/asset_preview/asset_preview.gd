@@ -13,19 +13,26 @@ func _ready() -> void:
 	var options := CliOptions.parse(OS.get_cmdline_user_args())
 	var palette := DefaultPalette.build()
 	WorldMaterials.apply_palette(palette)
-	var asset_name := StringName(options.get("asset", "pine_1"))
-	var assets := AssetLibrary.load_folder(AssetLibrary.ASSET_FOLDER, palette)
-	if not assets.has(asset_name):
+	var asset_name := String(options.get("asset", "pine_1"))
+	var asset := _load_asset(asset_name, palette)
+	if asset == null:
 		Log.error("no such asset: %s" % asset_name, "Preview")
 		get_tree().quit(1)
 		return
 	_spawn_plate(palette)
-	_spawn_asset(assets, asset_name)
-	_aim_camera(assets[asset_name], options)
+	_spawn_asset(asset)
+	_aim_camera(asset, options)
 	if options.has("screenshot"):
 		CliOptions.save_screenshot_and_quit.call_deferred(
 			get_tree(), get_viewport(), options.screenshot
 		)
+
+
+func _load_asset(asset_name: String, palette: VoxelPalette) -> VoxelAsset:
+	var path := AssetLibrary.ASSET_FOLDER.path_join(asset_name + ".vxa")
+	if asset_name != asset_name.get_file() or not FileAccess.file_exists(path):
+		return null
+	return VoxelAssetFile.load_file(path, palette)
 
 
 func _spawn_plate(palette: VoxelPalette) -> void:
@@ -42,12 +49,13 @@ func _spawn_plate(palette: VoxelPalette) -> void:
 		add_child(instance)
 
 
-func _spawn_asset(assets: Dictionary[StringName, VoxelAsset], asset_name: StringName) -> void:
+func _spawn_asset(asset: VoxelAsset) -> void:
 	var opaque := WorldMaterials.make_material(0.0, VOXEL_SIZE)
 	var emissive := WorldMaterials.make_material(WorldMaterials.WINDOW_EMISSION, VOXEL_SIZE)
+	var assets: Dictionary[StringName, VoxelAsset] = {asset.name: asset}
 	var meshes := AssetLibrary.load_meshes(assets, VOXEL_SIZE, opaque, emissive)
 	var instance := MeshInstance3D.new()
-	instance.mesh = meshes.get(asset_name)
+	instance.mesh = meshes.get(asset.name)
 	add_child(instance)
 
 

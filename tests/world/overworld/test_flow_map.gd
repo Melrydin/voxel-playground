@@ -10,7 +10,7 @@ var image: Image
 func before_all() -> void:
 	params = OverworldParams.new()
 	layout = OverworldLayout.new(params)
-	image = FlowMap.build(layout, params)
+	image = FlowMap.build(layout)
 
 
 func _texel(x: int, z: int) -> Color:
@@ -71,7 +71,7 @@ func test_flow_image_stays_small_for_large_map() -> void:
 	var large := OverworldParams.new()
 	large.map_size = 20000
 	assert_eq(FlowMap.cell_for(large.map_size), 20)
-	var flow := FlowMap.build(OverworldLayout.new(large), large)
+	var flow := FlowMap.build(OverworldLayout.new(large))
 	assert_lte(flow.get_width(), 1024)
 	assert_lte(flow.get_height(), 1024)
 	assert_gt(flow.get_pixel(220, 500).b, 0.0, "the river still carries flow")

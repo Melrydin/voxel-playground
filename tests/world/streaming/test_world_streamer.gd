@@ -403,15 +403,16 @@ func test_ring_view_keeps_the_visual_layer_out_of_the_heightfield() -> void:
 	var streamer := WorldStreamer.new()
 	streamer.setup(params, AssetTiles.new(), {}, SeasonalAssets.new())
 	add_child_autofree(streamer)
-	var weather := WeatherController.new()
 	var field := GPUParticlesCollisionHeightField3D.new()
-	field.name = "HeightField"
 	field.heightfield_mask = 0xFFFFF
-	weather.add_child(field)
-	autofree(weather)
+	autofree(field)
 	var camera := Camera3D.new()
 	autofree(camera)
-	TerrainRingView.configure(streamer, camera, weather)
+	TerrainRingView.configure(streamer, camera, null)
+	assert_null(streamer.height_field)
+	assert_eq(camera.cull_mask & TerrainRingStream.COLLISION_LAYER, 0)
+	TerrainRingView.configure(streamer, camera, field)
+	assert_eq(streamer.height_field, field)
 	assert_eq(field.heightfield_mask & TerrainRingStream.VISUAL_LAYER, 0)
 	assert_ne(field.heightfield_mask & TerrainRingStream.COLLISION_LAYER, 0)
 

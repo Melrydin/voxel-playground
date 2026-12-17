@@ -111,10 +111,10 @@ static func filter_faces(records: PackedByteArray, face_mask: int) -> PackedByte
 	if face_mask == ALL_FACES:
 		return records
 	var visible := PackedByteArray()
-	for offset in range(0, records.size(), QuadCommands.RECORD_SIZE):
+	for offset in range(0, records.size(), QuadCodec.BYTE_SIZE):
 		var face := (records.decode_u32(offset) >> 25) & 7
 		if face_mask & (1 << face):
-			visible.append_array(records.slice(offset, offset + QuadCommands.RECORD_SIZE))
+			visible.append_array(records.slice(offset, offset + QuadCodec.BYTE_SIZE))
 	return visible
 
 

@@ -187,7 +187,7 @@ func _ensure_materials() -> void:
 
 func _build_meshes(stats: Dictionary, plan: WorldPlan) -> Dictionary[Vector3i, ArrayMesh]:
 	var build_start := Time.get_ticks_msec()
-	var grid := build_grid(params, plan)
+	var grid := build_grid(plan)
 	stats.build_seconds = (Time.get_ticks_msec() - build_start) / 1000.0
 	var mesh_start := Time.get_ticks_msec()
 	var meshes := _mesh_grid(grid, plan.palette)
@@ -195,7 +195,7 @@ func _build_meshes(stats: Dictionary, plan: WorldPlan) -> Dictionary[Vector3i, A
 	return meshes
 
 
-static func build_grid(_world: WorldParams, plan: WorldPlan) -> VoxelGrid:
+static func build_grid(plan: WorldPlan) -> VoxelGrid:
 	var grid := VoxelGrid.new()
 	plan.blueprint.build_terrain(grid, plan.palette, plan.placements)
 	return grid

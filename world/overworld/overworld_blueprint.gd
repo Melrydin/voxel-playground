@@ -60,4 +60,4 @@ func is_walkable_ground(x: int, z: int) -> bool:
 
 
 func flow_map() -> Image:
-	return FlowMap.build(layout, params)
+	return FlowMap.build(layout)

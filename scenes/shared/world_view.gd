@@ -33,6 +33,7 @@ var _experiment_flags: ExperimentFlags
 @onready var _camera: OrbitCamera = $Camera
 @onready var _label: Label = $Hud/FpsLabel
 @onready var _generator: WorldGenerator = $WorldGenerator
+@onready var _lighting := get_node_or_null("Lighting") as OverworldLighting
 @onready var _weather: WeatherController = get_node_or_null("Weather")
 @onready var _director: AgentDirector = get_node_or_null("AgentDirector")
 
@@ -57,7 +58,7 @@ func _ready() -> void:
 		if streamer != null:
 			streamer.measure = true
 	_apply_face_cull()
-	TerrainRingView.configure(_streamer(), _camera, _weather)
+	TerrainRingView.configure(_streamer(), _camera, _weather.height_field if _weather else null)
 	_apply_spawn_budget()
 	_fit_overworld()
 	_apply_camera_options()
@@ -116,9 +117,8 @@ func _start_agents() -> void:
 
 func _apply_time_of_day() -> void:
 	var hour := time_of_day(_options)
-	var lighting := get_node_or_null("Lighting")
-	if hour >= 0.0 and lighting != null and "time_of_day" in lighting:
-		lighting.set("time_of_day", hour)
+	if hour >= 0.0 and _lighting != null:
+		_lighting.time_of_day = hour
 
 
 func _streamer() -> WorldStreamer:
@@ -221,9 +221,8 @@ func _fit_overworld() -> void:
 	if params == null or camera == null:
 		return
 	var size := params.map_size * params.voxel_size
-	var lighting := get_node_or_null("Lighting")
-	if lighting != null and lighting.has_method("fit_to_map"):
-		lighting.call("fit_to_map", size, params.river_x)
+	if _lighting != null:
+		_lighting.fit_to_map(size, params.river_x)
 	if int(String(_options.get("map-size", "0"))) > 0 and not _options.has("target"):
 		camera.target = Vector3(size * 0.5, camera.target.y, size * 0.5)
 	camera.fit_to_map(size)

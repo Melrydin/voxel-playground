@@ -18,9 +18,10 @@ static func cell_for(map_size: int) -> int:
 	return maxi(CELL, ceili(map_size / 1024.0))
 
 
-static func build(layout: OverworldLayout, params: OverworldParams) -> Image:
-	var size := ceili(float(params.map_size) / cell_for(params.map_size))
-	var step := float(params.map_size) / size
+static func build(layout: OverworldLayout) -> Image:
+	var map_size := layout.params.map_size
+	var size := ceili(float(map_size) / cell_for(map_size))
+	var step := float(map_size) / size
 	var image := Image.create_empty(size, size, false, Image.FORMAT_RGBA8)
 	image.fill(STILL)
 	var stones := layout.river_stones()
@@ -46,9 +47,7 @@ static func _paint_row(
 		var x := floori((texel_x + 0.5) * step)
 		if absf(x - center) <= reach:
 			image.set_pixel(
-				texel_x,
-				texel_z,
-				_river_texel(layout, layout.params, direction, Vector2i(x, z), nearby)
+				texel_x, texel_z, _river_texel(layout, direction, Vector2i(x, z), nearby)
 			)
 
 
@@ -59,13 +58,9 @@ static func _downstream(layout: OverworldLayout, z: int, step: int) -> Vector2:
 
 
 static func _river_texel(
-	layout: OverworldLayout,
-	params: OverworldParams,
-	direction: Vector2,
-	cell: Vector2i,
-	stones: Array[Vector2i]
+	layout: OverworldLayout, direction: Vector2, cell: Vector2i, stones: Array[Vector2i]
 ) -> Color:
-	var half := params.river_width / 2.0
+	var half := layout.params.river_width / 2.0
 	var across := minf(absf(layout.river_offset(cell.x, cell.y)) / half, 1.0)
 	var speed := lerpf(1.0, BANK_SPEED, across * across)
 	var foam := clampf((across * half - (half - BANK_FOAM)) / BANK_FOAM, 0.0, 1.0)

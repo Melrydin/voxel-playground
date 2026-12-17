@@ -29,9 +29,9 @@ var _wind_offset := 0.0
 var _applied: Dictionary = {}
 var _refresh_pending := false
 
+@onready var height_field: GPUParticlesCollisionHeightField3D = $HeightField
 @onready var _rain: GPUParticles3D = $Rain
 @onready var _snow: GPUParticles3D = $Snow
-@onready var _height_field: GPUParticlesCollisionHeightField3D = $HeightField
 
 
 func _ready() -> void:
@@ -64,7 +64,7 @@ func set_weather(state_name: StringName, seconds: float) -> void:
 func follow(focus: Vector3) -> void:
 	if global_position != focus:
 		global_position = focus
-		if _height_field.visible:
+		if height_field.visible:
 			_follow_height_field()
 
 
@@ -77,20 +77,20 @@ func _follow_height_field() -> void:
 		focus.y + HEIGHT_FIELD_Y,
 		snappedf(focus.z, HEIGHT_FIELD_SNAP)
 	)
-	if _height_field.global_position != center:
-		_height_field.global_position = center
+	if height_field.global_position != center:
+		height_field.global_position = center
 
 
 func update_height_field(_region: Vector2i) -> void:
-	if _height_field.visible and not _refresh_pending:
+	if height_field.visible and not _refresh_pending:
 		_refresh_pending = true
 		_refresh_height_field.call_deferred()
 
 
 func _refresh_height_field() -> void:
 	_refresh_pending = false
-	if _height_field.visible:
-		RenderingServer.particles_collision_height_field_update(_height_field.get_base())
+	if height_field.visible:
+		RenderingServer.particles_collision_height_field_update(height_field.get_base())
 
 
 func _process(delta: float) -> void:
@@ -162,8 +162,8 @@ func _apply_particles(rain: float, snow: float) -> void:
 	_rain.visible = _rain.emitting
 	_snow.visible = _snow.emitting
 	var collides := _rain.emitting or _snow.emitting
-	if collides != _height_field.visible:
-		_height_field.visible = collides
+	if collides != height_field.visible:
+		height_field.visible = collides
 		if collides:
 			_follow_height_field()
 			update_height_field(Vector2i.ZERO)

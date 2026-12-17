@@ -63,7 +63,7 @@ func test_perf_28_6() -> void:
 
 
 func test_region_matches_full_build() -> void:
-	var grid := WorldGenerator.build_grid(params, plan)
+	var grid := WorldGenerator.build_grid(plan)
 	for region in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
 		var result := _build(region)
 		assert_eq(result.region, region)
