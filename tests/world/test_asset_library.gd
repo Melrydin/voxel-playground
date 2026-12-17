@@ -211,8 +211,8 @@ func test_every_lod_file_is_in_the_catalog() -> void:
 ## any of them must rebuild the cached asset meshes.
 func test_cache_key_covers_every_voxel_script() -> void:
 	var expected := PackedStringArray()
-	for folder in ["data", "formats", "materials", "meshing", "shaders"]:
-		var path := "res://voxel".path_join(folder)
+	for folder in ["", "data", "formats", "materials", "meshing", "shaders"]:
+		var path := "res://voxel".path_join(folder) if folder else "res://voxel"
 		for file in DirAccess.get_files_at(path):
 			if file.ends_with(".gd"):
 				expected.append(path.path_join(file))
