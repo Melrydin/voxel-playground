@@ -137,6 +137,16 @@ func test_code_change_changes_every_asset_key() -> void:
 	)
 
 
+func test_emissive_toggle_changes_asset_key() -> void:
+	_write("a", [Vector3i.ZERO], Vector3i.ZERO)
+	var asset: VoxelAsset = AssetLibrary.load_folder(FOLDER, palette)[&"a"]
+	var digest := AssetLibrary.code_digest()
+	var before := AssetLibrary.asset_key(asset, FOLDER, 0.05, digest)
+	var material := asset.palette.get_def(asset.palette.id_of(&"brick"))
+	material.emissive = not material.emissive
+	assert_ne(AssetLibrary.asset_key(asset, FOLDER, 0.05, digest), before)
+
+
 ## A crash between the .res and the manifest must not leave a folder has_all() accepts.
 func test_folder_without_manifest_rebuilds() -> void:
 	_write("a", [Vector3i.ZERO], Vector3i.ZERO)

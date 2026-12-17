@@ -104,8 +104,8 @@ static func code_digest() -> String:
 	return hashing.finish().hex_encode()
 
 
-## Covers file contents, the voxel code, voxel size and the palette's names, variations and
-## colour columns: all of them end up in the mesh. Colours do not; the shaders look them up.
+## Covers file contents, voxel code, voxel size, and the palette data needed to build the mesh.
+## The shaders look up the palette colours at runtime.
 static func cache_key(
 	folder: String, voxel_size: float, assets: Dictionary[StringName, VoxelAsset]
 ) -> String:
@@ -133,9 +133,13 @@ static func _hash_palette(hashing: HashingContext, palette: VoxelPalette) -> voi
 	hashing.update(var_to_bytes(palette.color_ids))
 	for definition in palette.materials:
 		var values := [
-			definition.name, definition.variation, definition.emission_energy, definition.hidden
+			definition.name,
+			definition.variation,
+			definition.emissive,
+			definition.hidden,
+			definition.liquid
 		]
-		hashing.update(var_to_bytes(values + [definition.liquid]))
+		hashing.update(var_to_bytes(values))
 
 
 static func _asset_files(folder: String) -> PackedStringArray:

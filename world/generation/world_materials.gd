@@ -6,6 +6,7 @@ extends RefCounted
 
 const SHADER := preload("res://voxel/shaders/voxel.gdshader")
 const WATER_SHADER := preload("res://voxel/shaders/water.gdshader")
+## Shared shader energy for all emissive voxel surfaces, including windows and lanterns.
 const WINDOW_EMISSION := 3.0
 
 static var _color8_shaders: Dictionary[Shader, Shader] = {}
