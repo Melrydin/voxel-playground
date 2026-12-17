@@ -258,10 +258,6 @@ static func report_seconds(options: Dictionary) -> float:
 	return float(value) if value.is_valid_float() else DEFAULT_REPORT_SECONDS
 
 
-static func spot_name(options: Dictionary) -> String:
-	return String(options.get("spot", "default"))
-
-
 ## --route puts the camera on the route's first stop (--route-time: at that second), input locked.
 func _apply_route() -> void:
 	var params := _generator.params as OverworldParams
