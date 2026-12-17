@@ -71,3 +71,51 @@ func test_route_clamps_outside_its_duration() -> void:
 func test_route_option_only_accepts_stream() -> void:
 	assert_true(BenchmarkRoute.is_valid_route(&"stream"))
 	assert_false(BenchmarkRoute.is_valid_route(&"static"))
+
+
+func test_route_option_accepts_bounded() -> void:
+	assert_true(BenchmarkRoute.is_valid_route(&"bounded"))
+
+
+## On the reference map no stop is crossed faster than the cap, so the bounded ride is the 30 s ride.
+func test_bounded_times_equal_stream_times_on_the_reference_map() -> void:
+	assert_eq(BenchmarkRoute.times_for(100.0, BenchmarkRoute.BOUNDED_SPEED), BenchmarkRoute.TIMES)
+	assert_eq(BenchmarkRoute.duration_for(100.0, BenchmarkRoute.BOUNDED_SPEED), 30.0)
+
+
+## A stop 284 m away at 10 m/s takes 28.4 s instead of 8 s; the focus never moves faster than 10 m/s.
+func test_bounded_times_stretch_fast_segments_on_a_large_map() -> void:
+	var times := BenchmarkRoute.times_for(1000.0, BenchmarkRoute.BOUNDED_SPEED)
+	assert_almost_eq(times[1], 28.4, 0.1)
+	var step := 0.5
+	var previous := BenchmarkRoute.focus_at(0.0, 1000.0, times)
+	for index in range(1, int(times[-1] / step) + 1):
+		var focus := BenchmarkRoute.focus_at(index * step, 1000.0, times)
+		assert_lte(focus.distance_to(previous) / step, BenchmarkRoute.BOUNDED_SPEED + 0.01)
+		previous = focus
+	assert_eq(BenchmarkRoute.focus_at(times[-1], 1000.0, times), Vector2(500, 500))
+
+
+func test_bounded_ride_keeps_the_stops_of_the_stream_route() -> void:
+	var times := BenchmarkRoute.times_for(1000.0, BenchmarkRoute.BOUNDED_SPEED)
+	assert_eq(BenchmarkRoute.focus_at(times[1], 1000.0, times), Vector2(220, 450))
+	assert_eq(BenchmarkRoute.distance_at(times[2], times), 50.0)
+	assert_eq(BenchmarkRoute.yaw_at(times[3], times), 360.0)
+
+
+func test_stream_route_is_a_stress_test_when_scaled_beyond_the_cap() -> void:
+	assert_false(BenchmarkRoute.is_stress(100.0))
+	assert_true(BenchmarkRoute.is_stress(1000.0))
+
+
+func test_route_time_parses_seconds_within_the_ride() -> void:
+	assert_eq(BenchmarkRoute.parse_time("8", 30.0), 8.0)
+	assert_eq(BenchmarkRoute.parse_time("0", 30.0), 0.0)
+	assert_eq(BenchmarkRoute.parse_time("30", 30.0), 30.0)
+
+
+func test_route_time_rejects_bad_values() -> void:
+	assert_eq(BenchmarkRoute.parse_time("", 30.0), -1.0)
+	assert_eq(BenchmarkRoute.parse_time("soon", 30.0), -1.0)
+	assert_eq(BenchmarkRoute.parse_time("-2", 30.0), -1.0)
+	assert_eq(BenchmarkRoute.parse_time("31", 30.0), -1.0)

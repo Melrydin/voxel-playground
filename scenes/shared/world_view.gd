@@ -26,7 +26,9 @@ var _last_focus := Vector2.INF
 var _render_samples: RenderSamples
 var _measured_viewport := RID()
 var _sampler := PerfSampler.new()
-var _route_started := false
+var _ride: RouteRide
+var _summary := {}
+var _detail := {}
 var _frame_trace := PackedStringArray()
 var _experiment_flags: ExperimentFlags
 
@@ -308,7 +310,10 @@ static func spot_name(options: Dictionary) -> String:
 
 
 func _track_fps(delta: float, duration: float) -> void:
-	if not _route_started and not _view_complete():
+	if _ride != null and _ride.is_reloading():
+		_poll_reload()
+		return
+	if not (_ride != null and _ride.started) and not _view_complete():
 		return
 	if _elapsed == 0.0:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -328,46 +333,58 @@ func _track_fps(delta: float, duration: float) -> void:
 			RenderingServer.viewport_get_measured_render_time_cpu(_measured_viewport),
 			RenderingServer.viewport_get_measured_render_time_gpu(_measured_viewport)
 		)
-	if _elapsed >= FPS_WARMUP_SECONDS + duration:
-		_save_frame_trace()
-		var summary := _sampler.summary()
-		Log.info(_report_line(summary), "Perf")
-		if _render_samples != null:
-			Log.info(JSON.stringify(_detail_report(summary)), "PerfJSON")
-		get_tree().quit()
+	var seconds := duration if _ride == null else _ride.measure_seconds(duration)
+	if _elapsed >= FPS_WARMUP_SECONDS + seconds:
+		_finish_measurement()
 
 
-## --route=stream puts the camera on BenchmarkRoute's first stop with the input locked; the ride
-## starts when the warm-up ends.
+## --route puts the camera on the route's first stop (--route-time: at that second), input locked.
 func _apply_route() -> void:
-	if not _options.has("route"):
-		return
-	if not BenchmarkRoute.is_valid_route(StringName(String(_options["route"]))):
-		Log.warn("ignoring --route=%s (stream)" % _options["route"], "WorldView")
-		return
+	var params := _generator.params as OverworldParams
 	var camera := _camera as OverworldCamera
-	if camera != null:
-		camera.input_locked = true
-		_pose_on_route(0.0)
+	if params == null or camera == null:
+		return
+	_ride = RouteRide.create(_options, params.map_size * params.voxel_size)
+	if _ride == null:
+		return
+	Log.info(RouteRide.suffix(_ride).trim_prefix(" | "), "WorldView")
+	camera.input_locked = true
+	_ride.pose(camera, maxf(_ride.preview_seconds, 0.0))
 
 
 ## Every frame counts during the ride, whether or not the view is complete.
 func _drive_route(seconds: float) -> void:
-	if not _camera.input_locked:
+	if _ride == null or not _ride.is_riding():
 		return
-	_route_started = true
-	_pose_on_route(seconds)
+	_ride.started = true
+	_ride.pose(_camera, seconds)
 
 
-func _pose_on_route(seconds: float) -> void:
-	var params := _generator.params as OverworldParams
-	if params == null:
+func _finish_measurement() -> void:
+	_save_frame_trace()
+	_summary = _sampler.summary()
+	if _render_samples != null:
+		_detail = _detail_report(_summary)
+	if _ride == null or not _ride.is_riding():
+		_report_and_quit()
 		return
-	var focus := BenchmarkRoute.focus_at(seconds, params.map_size * params.voxel_size)
-	_camera.target = Vector3(focus.x, _camera.target.y, focus.y)
-	_camera.yaw_deg = BenchmarkRoute.yaw_at(seconds)
-	_camera.pitch_deg = BenchmarkRoute.pitch_at(seconds)
-	_camera.set_distance(BenchmarkRoute.distance_at(seconds))
+	_ride.begin_reload(Time.get_ticks_msec())
+
+
+func _poll_reload() -> void:
+	var streamer := _streamer()
+	var pending := streamer.pending_visible() if streamer != null else 0
+	if _ride.poll_reload(pending, Time.get_ticks_msec()):
+		_report_and_quit()
+
+
+func _report_and_quit() -> void:
+	Log.info(_report_line(_summary), "Perf")
+	if not _detail.is_empty():
+		if _ride != null:
+			_detail.reload_ms = _ride.reload_ms
+		Log.info(JSON.stringify(_detail), "PerfJSON")
+	get_tree().quit()
 
 
 ## --frame-trace=<path> writes one CSV row per measured frame: its length, the regions spawned and
@@ -411,9 +428,10 @@ func _report_line(summary: Dictionary) -> String:
 	var simulation := _director.last_step_ms() if _director != null else 0.0
 	var views := _director.last_view_sync_ms() if _director != null else 0.0
 	return (
-		"%s | %s | vram %d MB | static %d MB | sim %.2f ms | views %.2f ms"
+		"%s%s | %s | vram %d MB | static %d MB | sim %.2f ms | views %.2f ms"
 		% [
 			spot_name(_options),
+			RouteRide.suffix(_ride),
 			PerfSampler.format(summary),
 			video,
 			static_memory,
@@ -445,7 +463,7 @@ func _detail_report(summary: Dictionary) -> Dictionary:
 
 func _run_metadata() -> Dictionary:
 	var size := get_viewport().get_texture().get_size()
-	return {
+	var metadata := {
 		"schema": 1,
 		"session_id": _options.get("session-id", str(OS.get_process_id())),
 		"revision": _options.get("revision", null),
@@ -464,6 +482,8 @@ func _run_metadata() -> Dictionary:
 		"yaw": _camera.yaw_deg,
 		"vram_unit": "bytes",
 	}
+	metadata.merge(RouteRide.metadata(_ride))
+	return metadata
 
 
 func _agent_metrics() -> Dictionary:
