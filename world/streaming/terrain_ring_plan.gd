@@ -11,7 +11,6 @@ var generation: int
 var params: OverworldParams
 var focus: Vector2
 var area: Rect2
-var lower := false
 var previous: Dictionary[Vector3i, TerrainSeam.Plan]
 var groups: Array[TileTransition] = []
 var planning_us := 0
@@ -30,7 +29,7 @@ func run() -> void:
 	for key in arrangement:
 		leaves[key] = true
 	for key in arrangement:
-		next[key] = TerrainSeam.plan_from_leaves(key, leaves, lower)
+		next[key] = TerrainSeam.plan_from_leaves(key, leaves)
 	groups = group_changes(previous, next, params.map_size)
 	for group in groups:
 		group.generation = generation
@@ -102,7 +101,6 @@ static func _same_seam(before: TerrainSeam.Plan, after: TerrainSeam.Plan) -> boo
 		and after != null
 		and before.coarser == after.coarser
 		and before.finer == after.finer
-		and (before.lower == after.lower or after.coarser.is_empty())
 	)
 
 

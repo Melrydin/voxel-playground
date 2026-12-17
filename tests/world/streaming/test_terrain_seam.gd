@@ -71,11 +71,6 @@ func test_perf_25_2() -> void:
 	assert_eq(TerrainSeam.edge_height(40, 43, true), 41.5)
 
 
-# Wasserspiegel
-func test_perf_25_3() -> void:
-	assert_eq(TerrainSeam.lower(1.95, 0.1, true), 1.95)
-
-
 func _make_params(river_x: float = 0.22, map_size: int = MAP) -> OverworldParams:
 	var params := OverworldParams.new()
 	params.map_size = map_size
@@ -88,13 +83,10 @@ func _make_params(river_x: float = 0.22, map_size: int = MAP) -> OverworldParams
 	return params
 
 
-func _plan(
-	sides: Array[Vector2i], lower_cover: bool = false, finer: Array[Vector2i] = []
-) -> TerrainSeam.Plan:
+func _plan(sides: Array[Vector2i], finer: Array[Vector2i] = []) -> TerrainSeam.Plan:
 	var plan := TerrainSeam.Plan.new()
 	plan.coarser = sides
 	plan.finer = finer
-	plan.lower = lower_cover
 	return plan
 
 
@@ -102,7 +94,7 @@ func _build(
 	key: Vector3i, plan: TerrainSeam.Plan = null, river_x: float = 0.22, map_size: int = MAP
 ) -> Dictionary:
 	var sides := [] if plan == null else [plan.coarser, plan.finer]
-	var cache_key := [key, sides, plan != null and plan.lower, river_x, map_size]
+	var cache_key := [key, sides, river_x, map_size]
 	if not _built.has(cache_key):
 		_built[cache_key] = FarRegionBuild.build(_make_params(river_x, map_size), key, plan)
 	return _built[cache_key]
@@ -126,21 +118,20 @@ func test_plan_for_marks_only_coarser_neighbours() -> void:
 	]
 	for case in cases:
 		var tiles: Array[Vector3i] = [case[0], case[1]]
-		var plan := TerrainSeam.plan_for(case[0], tiles, false)
+		var plan := TerrainSeam.plan_for(case[0], tiles)
 		assert_eq(plan.coarser, [case[2]] as Array[Vector2i], str(case[2]))
 	var same: Array[Vector3i] = [odd, Vector3i(4, 2, 5), Vector3i(5, 2, 4), Vector3i(6, 1, 5)]
-	assert_true(TerrainSeam.plan_for(odd, same, false).coarser.is_empty())
+	assert_true(TerrainSeam.plan_for(odd, same).coarser.is_empty())
 	var corner: Array[Vector3i] = [odd, Vector3i(3, 3, 2), Vector3i(2, 3, 3)]
-	var both := TerrainSeam.plan_for(odd, corner, true)
+	var both := TerrainSeam.plan_for(odd, corner)
 	assert_eq(both.coarser, [Vector2i.RIGHT, Vector2i.DOWN] as Array[Vector2i])
-	assert_true(both.lower)
 
 
 # Ein feinerer Nachbar wird vermerkt, damit die Stufenkachel dort keine eigene Wand baut
 func test_plan_for_marks_finer_neighbours() -> void:
 	var step := Vector3i(2, 1, 1)
 	var tiles: Array[Vector3i] = [step, Vector3i(6, 0, 2), Vector3i(6, 0, 3), Vector3i(1, 1, 1)]
-	var plan := TerrainSeam.plan_for(step, tiles, false)
+	var plan := TerrainSeam.plan_for(step, tiles)
 	assert_eq(plan.finer, [Vector2i.RIGHT] as Array[Vector2i])
 	assert_true(plan.coarser.is_empty())
 
@@ -180,7 +171,7 @@ func test_corner_combinations_close_both_sides_in_3d() -> void:
 		var around := [fine]
 		for neighbour: Array in case[1]:
 			var coarse := _build(
-				neighbour[0], TerrainSeam.plan_for(neighbour[0], keys, false), RIVER_ON_BOTH
+				neighbour[0], TerrainSeam.plan_for(neighbour[0], keys), RIVER_ON_BOTH
 			)
 			around.append(coarse)
 			assert_eq(
@@ -210,39 +201,6 @@ func test_water_stays_on_one_world_height_beside_the_seam() -> void:
 	for uv: Vector2 in joined.terrain.water[Mesh.ARRAY_TEX_UV]:
 		shades[uv] = true
 	assert_gte(shades.size(), 2, "shallow and deep water both present")
-
-
-# --seam=lower senkt nur die trockene Zusatzabdeckung und überdeckt keine Anschlussfläche
-func test_lower_cover_leaves_water_and_surface_alone() -> void:
-	for case in [SIDE_CASES[0], STEP_CASES[0], ZERO_CASES[0]]:
-		var key: Vector3i = case[0]
-		var plan := _plan([case[2]])
-		var joined := _build(key, plan, case[3])
-		var lowered := _build(key, _plan([case[2]], true), case[3])
-		assert_eq(lowered.terrain.water, joined.terrain.water, str(key))
-		assert_gt(
-			lowered.terrain.opaque[Mesh.ARRAY_VERTEX].size(),
-			joined.terrain.opaque[Mesh.ARRAY_VERTEX].size()
-		)
-		assert_eq(_up_facing(lowered), _up_facing(joined))
-		assert_lte(_lowest(lowered), _lowest(joined))
-		assert_eq(_overlap(lowered, case[2]), 0.0, "no faces share the plane area at %s" % key)
-
-
-# Trockene Kante über Wasser: Anschlussfläche 40 -> 39, Abdeckung nur im Rest 39 -> 36
-func test_lower_cover_only_fills_what_the_join_face_leaves() -> void:
-	var border := _border(PackedFloat64Array([0.0, 0.2]), [Vector2i(39, 1)], [Vector2i(38, 2)])
-	border.lower = true
-	TerrainSeam.add_bands(border)
-	var arrays := border.ground.to_arrays()
-	var overlap := SeamChecker.max_overlap(arrays, Vector2i.RIGHT, 0.0, 0.0, 0.2, 16)
-	assert_eq(overlap, 0.0)
-	var heights := PackedFloat64Array()
-	for point: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
-		heights.append(snappedf(point.y / 0.05, 0.001))
-	assert_eq(heights.size(), 8, "two quads")
-	assert_eq(heights.count(40.0) + heights.count(39.0) + heights.count(36.0), 8)
-	assert_eq(heights.count(36.0), 2)
 
 
 # Ein auf 6 Voxel gekürzter letzter Abschnitt wird nach echten Koordinaten (4 von 6) gewichtet
@@ -291,8 +249,8 @@ func test_level_zero_clipped_by_the_map_edge_beside_a_level_one_tile() -> void:
 	var fine_key := Vector3i(3, 0, 16)
 	var coarse_key := Vector3i(2, 1, 8)
 	var tiles: Array[Vector3i] = [fine_key, coarse_key]
-	var fine_plan := TerrainSeam.plan_for(fine_key, tiles, false)
-	var coarse_plan := TerrainSeam.plan_for(coarse_key, tiles, false)
+	var fine_plan := TerrainSeam.plan_for(fine_key, tiles)
+	var coarse_plan := TerrainSeam.plan_for(coarse_key, tiles)
 	assert_eq(fine_plan.coarser, [Vector2i.RIGHT] as Array[Vector2i])
 	assert_eq(coarse_plan.finer, [Vector2i.LEFT] as Array[Vector2i])
 	for river_x in CLIPPED_RIVERS:
@@ -332,7 +290,6 @@ func _border(
 	border.ground = VoxelMeshArrays.SurfaceBuilder.new()
 	border.water = VoxelMeshArrays.SurfaceBuilder.new()
 	border.voxel_size = 0.05
-	border.cover_depth = 4.0
 	return border
 
 
@@ -340,7 +297,7 @@ func _open_edges(case: Array, joined: bool) -> int:
 	var side: Vector2i = case[2]
 	var fine := _build(case[0], _plan([side]) if joined else null, case[3])
 	# The coarse tile knows its finer neighbour, as plan_for tells it, and leaves the border to the band.
-	return _between(fine, _build(case[1], _plan([], false, [-side]), case[3]), side)
+	return _between(fine, _build(case[1], _plan([], [-side]), case[3]), side)
 
 
 ## Open edges in the plane the fine tile shares with `coarse` across `side`.
@@ -394,19 +351,6 @@ func _sources(tiles: Array) -> Array:
 	return sources
 
 
-## The largest height over which two faces that face `side` share the plane of the tile's border,
-## in the tile's local metres.
-func _overlap(tile: Dictionary, side: Vector2i) -> float:
-	var area: Rect2i = tile.area
-	var origin: Vector3 = tile.origin
-	var along_z := side.x != 0
-	var shift: float = origin.z if along_z else origin.x
-	var low: float = (area.position.y if along_z else area.position.x) * 0.05 - shift
-	var high: float = (area.end.y if along_z else area.end.x) * 0.05 - shift
-	var plane: float = _plane_metres(area, side) - (origin.x if along_z else origin.z)
-	return SeamChecker.max_overlap(tile.terrain.opaque, side, plane, low, high, 64)
-
-
 func _water_tops(tile: Dictionary) -> Array:
 	var tops := {}
 	var normals: PackedVector3Array = tile.terrain.water[Mesh.ARRAY_NORMAL]
@@ -417,23 +361,6 @@ func _water_tops(tile: Dictionary) -> Array:
 	var heights := tops.keys()
 	heights.sort()
 	return heights
-
-
-func _up_facing(tile: Dictionary) -> Array:
-	var points := []
-	var normals: PackedVector3Array = tile.terrain.opaque[Mesh.ARRAY_NORMAL]
-	var vertices: PackedVector3Array = tile.terrain.opaque[Mesh.ARRAY_VERTEX]
-	for index in vertices.size():
-		if normals[index] == Vector3.UP:
-			points.append(vertices[index])
-	return points
-
-
-func _lowest(tile: Dictionary) -> float:
-	var lowest := INF
-	for point: Vector3 in tile.terrain.opaque[Mesh.ARRAY_VERTEX]:
-		lowest = minf(lowest, point.y)
-	return lowest
 
 
 # Ein Kind fehlt.

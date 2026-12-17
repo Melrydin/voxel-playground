@@ -32,11 +32,7 @@ func _generator(params: GroveParams, use_cache: bool) -> WorldGenerator:
 	return generator
 
 
-func test_policy_keeps_other_widths_and_limits() -> void:
-	assert_eq(
-		VegetationPolicy.tile_width(&"large_tree", 64), 64, "the region stays the upper limit"
-	)
-	assert_eq(VegetationPolicy.tile_width(&"anything_else", 256), 256)
+func test_policy_sets_shadow_distances() -> void:
 	assert_eq(VegetationPolicy.shadow_distance(&"bush", 90.0), 30.0)
 	assert_eq(VegetationPolicy.shadow_distance(&"large_tree", 90.0), 60.0)
 

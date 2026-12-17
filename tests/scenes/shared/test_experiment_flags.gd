@@ -32,6 +32,16 @@ func test_retired_particles_flag_warns() -> void:
 	assert_push_warning("ignoring --particles=low")
 
 
+func test_retired_region_merge_warns() -> void:
+	var options := CliOptions.parse(["--region-merge=on"])
+	var defaults := ExperimentFlags.parse({})
+	var flags := ExperimentFlags.parse(options)
+	assert_eq(flags.vegetation, defaults.vegetation)
+	assert_eq(flags.terrain_shadow, defaults.terrain_shadow)
+	assert_push_warning("ignoring --region-merge=on")
+	assert_push_warning_count(1)
+
+
 ## The switch copies the generator's params, so the shared resource keeps the default.
 func test_chunk_padding_switch_copies_params() -> void:
 	var generator := WorldGenerator.new()

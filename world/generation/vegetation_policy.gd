@@ -1,15 +1,13 @@
 @tool
 class_name VegetationPolicy
 extends RefCounted
-## Asset groups and their shadow range, used under `--vegetation=shadows`. The tile width per group
-## stays as a tested policy value; no runtime path regroups tiles any more (that trial lost its
-## measurements). Unknown assets belong to no group and keep the regular behaviour.
+## Asset groups and their shadow range under `--vegetation=shadows`. Unknown assets keep the
+## regular shadow range.
 
 const LARGE_TREE := &"large_tree"
 const BUSH := &"bush"
 const BUILDING := &"building"
 const OTHER := &"other"
-const LARGE_TREE_TILE_VOXELS := 128
 const BUSH_SHADOW_METRES := 30.0
 const LARGE_TREE_SHADOW_METRES := 60.0
 const GROUPS: Dictionary[StringName, StringName] = {
@@ -39,13 +37,6 @@ const GROUPS: Dictionary[StringName, StringName] = {
 
 static func group_of(asset_name: StringName) -> StringName:
 	return GROUPS.get(asset_name, OTHER)
-
-
-## Voxels along one tile; `region` is the width the group has today and stays the upper limit.
-static func tile_width(group: StringName, region: int) -> int:
-	if group == LARGE_TREE:
-		return mini(LARGE_TREE_TILE_VOXELS, region)
-	return region
 
 
 ## Metres within which the group's instances cast their shadow; other groups keep `fallback`.

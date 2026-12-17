@@ -9,7 +9,6 @@ const COLLISION_LAYER := 1 << 19
 
 var params: OverworldParams
 var materials: Dictionary
-var lower := false
 var peak_mesh_bytes := 0
 var planning_us := 0
 
@@ -120,7 +119,6 @@ func _request_plan(focus: Vector2, area: Rect2) -> void:
 	_plan.params = params.duplicate()
 	_plan.focus = focus
 	_plan.area = Rect2(Vector2(_request.position) * edge, Vector2(_request.size) * edge)
-	_plan.lower = lower
 	_plan.previous = _seams.duplicate()
 	_planning = WorkerThreadPool.add_task(_plan.run)
 

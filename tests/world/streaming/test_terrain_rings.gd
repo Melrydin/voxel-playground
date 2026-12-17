@@ -208,7 +208,7 @@ func test_level_one_keeps_step_walls_and_exact_water_top() -> void:
 	_assert_river_top(tile, params)
 
 
-func test_heightfield_reuses_grid_indices_and_counts_edges_separately() -> void:
+func test_heightfield_reuses_grid_indices_and_samples_only_the_grid() -> void:
 	var params := OverworldParams.new()
 	params.map_size = 2050
 	var key := Vector3i(0, 3, 0)
@@ -216,10 +216,8 @@ func test_heightfield_reuses_grid_indices_and_counts_edges_separately() -> void:
 	assert_eq(tile.key, key)
 	assert_eq(tile.area, Rect2i(0, 0, 2048, 2048))
 	assert_eq(tile.main_samples, 257 * 257)
-	assert_eq(tile.edge_samples, 4 * 256)
+	assert_eq(tile.edge_samples, 0)
 	assert_eq(tile.layout_queries, tile.main_samples + tile.edge_samples)
-	var edge := Vector2i(2048, 4)
-	assert_eq(tile.edge_columns[edge], FarSurface.sample(params, edge.x, edge.y))
 	var mesh := VoxelMeshArrays.build_mesh(tile.terrain, null, null)
 	assert_not_null(mesh)
 	assert_eq(mesh.surface_get_name(0), &"opaque")

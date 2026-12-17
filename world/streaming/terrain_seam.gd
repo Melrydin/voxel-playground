@@ -8,12 +8,11 @@ extends RefCounted
 const DIRECTIONS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
 
 
-## Which sides of a tile have a coarser neighbour, and whether the dry cover is lowered.
+## The sides of a tile that meet neighbours at a different level.
 class Plan:
 	var coarser: Array[Vector2i] = []
 	## Sides whose neighbours are finer; their owners build the join, so this tile adds no wall there.
 	var finer: Array[Vector2i] = []
-	var lower := false
 
 	func has_coarser(direction: Vector2i) -> bool:
 		return coarser.has(direction)
@@ -39,8 +38,6 @@ class Border:
 	var liquids := PackedByteArray()
 	var uvs := PackedVector2Array()
 	var voxel_size := 0.05
-	var cover_depth := 0.0  # voxel units, one fine cell
-	var lower := false
 	## The coarse neighbour is a step tile: flat cells instead of a sloping height profile.
 	var coarse_steps := false
 
@@ -53,21 +50,15 @@ static func edge_height(a: int, b: int, odd: bool) -> float:
 	return float(a)
 
 
-## The dry cover's lower edge. Water keeps its world height.
-static func lower(y: float, depth: float, water: bool) -> float:
-	return y if water else y - depth
-
-
-static func plan_for(key: Vector3i, tiles: Array[Vector3i], lower_cover: bool) -> Plan:
+static func plan_for(key: Vector3i, tiles: Array[Vector3i]) -> Plan:
 	var leaves := {}
 	for tile in tiles:
 		leaves[tile] = true
-	return plan_from_leaves(key, leaves, lower_cover)
+	return plan_from_leaves(key, leaves)
 
 
-static func plan_from_leaves(key: Vector3i, leaves: Dictionary, lower_cover: bool) -> Plan:
+static func plan_from_leaves(key: Vector3i, leaves: Dictionary) -> Plan:
 	var plan := Plan.new()
-	plan.lower = lower_cover
 	var edge := TerrainRings.BASE_TILE_VOXELS << key.y
 	var centre := Vector2i(key.x, key.z) * edge + Vector2i.ONE * (edge >> 1)
 	for direction in DIRECTIONS:
@@ -136,8 +127,6 @@ static func add_bands(border: Border) -> void:
 			continue
 		var fine := _fine_heights(border, segment)
 		_add_band(border, segment, span, fine, coarse)
-		if border.lower:
-			_add_cover(border, segment, span, fine, coarse)
 
 
 static func _plane_voxels(area: Rect2i, direction: Vector2i) -> int:
@@ -257,54 +246,6 @@ static func _add_crossing_band(
 	var second_outward := gap.y > 0.0
 	var second_column := fine_column if second_outward else coarse_column
 	_emit(border, Vector2(along, span.y), second_high, second_low, second_outward, second_column)
-
-
-## The extra dry cover under `--seam=lower`: a skirt hanging one fine cell below the joined edge.
-## It only fills what the join face does not already cover, so no two faces share a plane area.
-static func _add_cover(
-	border: Border,
-	segment: int,
-	span: Vector2,
-	fine: PackedFloat64Array,
-	coarse: PackedFloat64Array
-) -> void:
-	var column := border.cell_columns[segment]
-	var water := _is_liquid(border, column)
-	var depth := border.cover_depth
-	var drop := Vector2(lower(fine[0], depth, water), lower(fine[1], depth, water))
-	var shares := PackedFloat64Array([0.0, 1.0])
-	for profile: Variant in [fine, drop]:
-		var gap0: float = profile[0] - coarse[0]
-		var gap1: float = profile[1] - coarse[1]
-		if gap0 * gap1 < 0.0:
-			shares.append(gap0 / (gap0 - gap1))
-	shares.sort()
-	for index in shares.size() - 1:
-		_add_cover_piece(
-			border, span, fine, coarse, drop, Vector2(shares[index], shares[index + 1]), column
-		)
-
-
-static func _add_cover_piece(
-	border: Border,
-	span: Vector2,
-	fine: PackedFloat64Array,
-	coarse: PackedFloat64Array,
-	drop: Vector2,
-	shares: Vector2,
-	column: Vector2i
-) -> void:
-	if shares.y - shares.x <= 0.0:
-		return
-	var high := Vector2()
-	var low := Vector2()
-	for end in 2:
-		var share := shares[end]
-		var top := minf(lerpf(fine[0], fine[1], share), lerpf(coarse[0], coarse[1], share))
-		high[end] = top
-		low[end] = minf(lerpf(drop.x, drop.y, share), top)
-	var part := Vector2(lerpf(span.x, span.y, shares.x), lerpf(span.x, span.y, shares.y))
-	_emit(border, part, high, low, true, column)
 
 
 ## A vertical face in the border plane between two height profiles (voxel units), facing the

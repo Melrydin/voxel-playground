@@ -60,7 +60,6 @@ static func _make_result(params: OverworldParams, key: Vector3i) -> Dictionary:
 		"main_samples": 0,
 		"edge_samples": 0,
 		"layout_queries": 0,
-		"edge_columns": {},
 	}
 
 
@@ -82,7 +81,6 @@ static func _build_coarse(
 		_sample_step_edges(tile, sampler)
 		_build_steps(tile)
 	else:
-		_sample_midpoints(tile, sampler)
 		_build_heightfield(tile)
 	_store_result(tile, sampler, result)
 
@@ -92,7 +90,6 @@ static func _store_result(tile: Tile, sampler: FarSurface, result: Dictionary) -
 		TerrainSeam.add_bands(border)
 	result.layout_queries = sampler.layout_queries
 	result.edge_samples = sampler.layout_queries - result.main_samples
-	result.edge_columns = tile.edges
 	if not tile.ground.indices.is_empty():
 		result.terrain.opaque = tile.ground.to_arrays()
 	result.terrain.water = tile.water.to_arrays()
@@ -152,8 +149,6 @@ static func _make_border(tile: Tile, direction: Vector2i) -> TerrainSeam.Border:
 	border.liquids = tile.liquids
 	border.uvs = tile.uvs
 	border.voxel_size = tile.voxel_size
-	border.cover_depth = tile.stride
-	border.lower = tile.seam.lower
 	border.plane = _get_border_plane(tile, direction)
 	_fill_border(tile, border)
 	return border
@@ -229,27 +224,10 @@ static func _sample_step_edges(tile: Tile, sampler: FarSurface) -> void:
 		_sample_edge(tile, sampler, Vector2i(end.x, z))
 
 
-## Points halfway between grid vertices for the next, finer ring to meet on this border.
-static func _sample_midpoints(tile: Tile, sampler: FarSurface) -> void:
-	var start := tile.area.position
-	var end := tile.area.end
-	var half := tile.stride >> 1
-	for x in range(start.x + half, end.x, tile.stride):
-		_sample_edge(tile, sampler, Vector2i(x, start.y))
-		_sample_edge(tile, sampler, Vector2i(x, end.y))
-	for z in range(start.y + half, end.y, tile.stride):
-		_sample_edge(tile, sampler, Vector2i(start.x, z))
-		_sample_edge(tile, sampler, Vector2i(end.x, z))
-
-
 static func _sample_edge(tile: Tile, sampler: FarSurface, point: Vector2i) -> void:
 	if tile.edges.has(point):
 		return
-	var last := sampler.get_map_size() - 1
-	var probe := point
-	if tile.stride > 2:
-		probe = point.clamp(Vector2i.ZERO, Vector2i(last, last))
-	var column := sampler.sample_column(probe.x, probe.y)
+	var column := sampler.sample_column(point.x, point.y)
 	if column.y != 0:
 		tile.edges[point] = column
 

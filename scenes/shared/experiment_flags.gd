@@ -5,6 +5,7 @@ extends RefCounted
 
 const RETIRED := {
 	"seam": "--seam=lower brought no visible gain; terrain rings always join exactly",
+	"region-merge": "the region merge trial was dropped",
 	"particles": "the precipitation capacity trial was dropped",
 }
 const MAX_TERRAIN_SHADOW := 10000.0

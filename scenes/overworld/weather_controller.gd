@@ -13,8 +13,6 @@ const TRANSITION_SECONDS := 6.0
 const FLASH_INTERVAL := 14.0
 const HEIGHT_FIELD_SNAP := 2.0
 const HEIGHT_FIELD_Y := 13.0
-const DEFAULT_CAPACITY := Vector2i(6000, 4000)
-const LOW_CAPACITY := Vector2i(3000, 2000)
 
 @export var auto_change_seconds: float = 0.0
 @export var world_seed: int = 1
@@ -39,12 +37,6 @@ var _refresh_pending := false
 func _ready() -> void:
 	set_weather_seed(world_seed)
 	_apply_weather()
-
-
-## Fixed drop and flake capacity (x rain, y snow). Only a documented trial value: no runtime switch uses
-## the low one, as it measured no fps gain (see the plan 26 protocol).
-static func particle_capacity(low: bool) -> Vector2i:
-	return LOW_CAPACITY if low else DEFAULT_CAPACITY
 
 
 func set_weather_seed(value: int) -> void:

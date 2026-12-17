@@ -57,8 +57,6 @@ func test_box_follows_focus() -> void:
 		)
 	assert_false(rain.local_coords)
 	assert_false(snow.local_coords)
-	assert_lte(rain.amount, 6000)
-	assert_lte(snow.amount, 4000)
 	var material := rain.process_material as ParticleProcessMaterial
 	assert_eq(material.collision_mode, ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT)
 
@@ -97,9 +95,14 @@ func test_weather_snow_combines_with_the_season() -> void:
 	assert_eq(clock.snow_cover(), seasonal_cover)
 
 
-func test_perf_26_6() -> void:
-	assert_eq(WeatherController.particle_capacity(false), Vector2i(6000, 4000))
-	assert_eq(WeatherController.particle_capacity(true), Vector2i(3000, 2000))
+func test_precipitation_uses_the_scene_particle_capacities() -> void:
+	var weather := _controller()
+	if weather == null:
+		return
+	var rain := weather.get_node("Rain") as GPUParticles3D
+	var snow := weather.get_node("Snow") as GPUParticles3D
+	assert_eq(rain.amount, 6000)
+	assert_eq(snow.amount, 4000)
 
 
 func test_clear_weather_leaves_both_emitters_and_height_field_inactive() -> void:

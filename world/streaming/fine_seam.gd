@@ -22,7 +22,7 @@ static func join(
 	var water := VoxelMeshArrays.SurfaceBuilder.new()
 	var kept := terrain.duplicate()
 	for direction in plan.coarser:
-		var border := _make_border(params, palette, area, direction, plan.lower)
+		var border := _make_border(params, palette, area, direction)
 		border.ground = ground
 		border.water = water
 		_fill_columns(border, sampler, area)
@@ -49,18 +49,12 @@ static func _merge_all(
 
 
 static func _make_border(
-	params: OverworldParams,
-	palette: VoxelPalette,
-	area: Rect2i,
-	direction: Vector2i,
-	lower_cover: bool
+	params: OverworldParams, palette: VoxelPalette, area: Rect2i, direction: Vector2i
 ) -> TerrainSeam.Border:
 	var border := TerrainSeam.Border.new()
 	border.direction = direction
 	border.coarse_steps = true
 	border.voxel_size = params.voxel_size
-	border.cover_depth = 1.0
-	border.lower = lower_cover
 	border.liquids.resize(palette.materials.size() + 1)
 	border.uvs.resize(palette.materials.size() + 1)
 	for id in range(1, border.uvs.size()):

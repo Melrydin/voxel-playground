@@ -135,7 +135,7 @@ func _install(keys: Array[Vector3i]) -> int:
 func _plans(keys: Array[Vector3i]) -> Dictionary[Vector3i, TerrainSeam.Plan]:
 	var result: Dictionary[Vector3i, TerrainSeam.Plan] = {}
 	for key in keys:
-		result[key] = TerrainSeam.plan_for(key, keys, false)
+		result[key] = TerrainSeam.plan_for(key, keys)
 	return result
 
 

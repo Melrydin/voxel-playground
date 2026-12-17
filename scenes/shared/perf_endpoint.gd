@@ -1,8 +1,8 @@
 class_name PerfEndpoint
 extends RefCounted
 ## The live values a perf report needs, read when frame sampling stops. A camera ride keeps the
-## streamer running afterwards (the reload), and that must not leak into the report. Only cheap
-## reads belong here: the reload clock is running while this is captured.
+## streamer running afterwards to measure reload time. Opt-in face counts walk the visible
+## regions before the camera moves, so they describe the same frame as the other values.
 
 
 static func capture(

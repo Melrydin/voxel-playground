@@ -6,12 +6,7 @@ extends RefCounted
 ## the height field see the terrain from elsewhere and always get every direction.
 
 const MODE_COUNT := &"count"
-const MODE_SPLIT := &"split"
 const DIRECTIONS := 6
-
-
-static func is_valid_mode(mode: StringName) -> bool:
-	return mode == MODE_COUNT or mode == MODE_SPLIT
 
 
 ## The directions the camera can see on this terrain mesh; every direction without a camera or a mesh.

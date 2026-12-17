@@ -8,7 +8,6 @@ const CORNER := Vector2i(4096, 10240)
 
 var _params := OverworldParams.new()
 var _palette := DefaultPalette.build()
-var _flags := ExperimentFlags.new()
 
 
 func _initialize() -> void:
@@ -121,7 +120,7 @@ func _save_experiment(options: Dictionary) -> void:
 		quit(1)
 		return
 	_params.terrain_rings = int(level)
-	_flags = ExperimentFlags.parse(options)
+	ExperimentFlags.parse(options)
 	_apply_season(options)
 	var focus := _focus_of(options)
 	var camera := _install_camera(focus * _params.voxel_size, options)
@@ -173,7 +172,7 @@ func _spawn_plan(keys: Array[Vector3i]) -> void:
 	var terrain := Node3D.new()
 	root.add_child(terrain)
 	for key in keys:
-		var plan := TerrainSeam.plan_for(key, keys, false)
+		var plan := TerrainSeam.plan_for(key, keys)
 		var tile := FarRegionBuild.build(_params, key, plan)
 		var built_key: Vector3i = tile.key
 		var instance := WorldStreamer.make_terrain_instance(tile.terrain, tile.origin, materials)

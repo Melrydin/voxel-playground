@@ -401,16 +401,6 @@ func test_set_leafless_swaps_oak_tiles_only() -> void:
 		assert_same(spring[path], summer[path], path)
 
 
-# Kleine Gruppen für große Bäume
-func test_perf_26_1() -> void:
-	assert_eq(VegetationPolicy.tile_width(&"large_tree", 256), 128)
-
-
-# Büsche bleiben in ihrer Region
-func test_perf_26_2() -> void:
-	assert_eq(VegetationPolicy.tile_width(&"bush", 256), 256)
-
-
 # Hütte behält eigene Schatten
 func test_perf_26_3() -> void:
 	assert_eq(VegetationPolicy.shadow_distance(&"building", 90.0), 90.0)

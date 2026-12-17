@@ -354,7 +354,7 @@ func _tiles_at_end(case: Array, end: int, joined: bool) -> Array:
 			)
 	var tiles := []
 	for key in keys:
-		var plan := TerrainSeam.plan_for(key, keys, false)
+		var plan := TerrainSeam.plan_for(key, keys)
 		tiles.append(_build(key, plan if joined or key != keys[1] else null, case[3]))
 	return tiles
 

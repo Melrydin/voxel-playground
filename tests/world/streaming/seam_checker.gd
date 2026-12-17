@@ -130,28 +130,6 @@ static func underside_problems(edges: Array, low: float, high: float) -> int:
 	return problems
 
 
-## Largest height (metres) over which two faces facing `direction` share the plane at some point
-## along it, sampled at `samples` positions inside [low, high].
-static func max_overlap(
-	arrays: Array, direction: Vector2i, plane: float, low: float, high: float, samples: int
-) -> float:
-	var along_z := direction.x != 0
-	var triangles := _facing_triangles(arrays, direction, plane, along_z)
-	var worst := 0.0
-	for step in samples:
-		var along := lerpf(low, high, (step + 0.37) / samples)
-		var spans := []
-		for triangle: Array in triangles:
-			var span := _span_at(triangle, along)
-			if not span.is_empty():
-				spans.append(span)
-		for first in spans.size():
-			for second in range(first + 1, spans.size()):
-				var top := minf(spans[first][1], spans[second][1])
-				worst = maxf(worst, top - maxf(spans[first][0], spans[second][0]))
-	return worst
-
-
 static func _across(point: Vector3, along_z: bool) -> float:
 	return point.x if along_z else point.z
 
@@ -223,40 +201,6 @@ static func _count_pieces(edges: Array, low: float, high: float, ends: bool) -> 
 			result.counts[key] = result.counts.get(key, 0) + 1
 			result.ends[key] = [cuts[index], cuts[index + 1]]
 	return result
-
-
-static func _facing_triangles(
-	arrays: Array, direction: Vector2i, plane: float, along_z: bool
-) -> Array:
-	var result := []
-	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	var facing := Vector3(direction.x, 0, direction.y)
-	for first in range(0, indices.size(), 3):
-		var corners := []
-		for slot in 3:
-			var index := indices[first + slot]
-			if (
-				normals[index] == facing
-				and absf(_across(vertices[index], along_z) - plane) < EPSILON * 10.0
-			):
-				corners.append(_along(vertices[index], along_z))
-		if corners.size() == 3:
-			result.append(corners)
-	return result
-
-
-static func _span_at(triangle: Array, along: float) -> Array:
-	var heights: Array[float] = []
-	for edge in 3:
-		var from: Vector2 = triangle[edge]
-		var to: Vector2 = triangle[(edge + 1) % 3]
-		if (from.x - along) * (to.x - along) < 0.0:
-			heights.append(lerpf(from.y, to.y, (along - from.x) / (to.x - from.x)))
-	if heights.size() < 2:
-		return []
-	return [minf(heights[0], heights[1]), maxf(heights[0], heights[1])]
 
 
 static func _triangle_edges(source: Array) -> Array:
