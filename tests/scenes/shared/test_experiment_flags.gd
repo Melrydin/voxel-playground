@@ -47,7 +47,10 @@ func test_chunk_padding_switch_copies_params() -> void:
 
 func test_invalid_chunk_padding_is_ignored() -> void:
 	var generator := WorldGenerator.new()
-	generator.params = OverworldParams.new()
+	var params := OverworldParams.new()
+	params.native_padding = true
+	generator.params = params
 	ExperimentFlags.apply_chunk_padding({"chunk-padding": "fast"}, generator)
-	assert_false((generator.params as WorldParams).native_padding)
+	assert_true((generator.params as WorldParams).native_padding)
+	assert_push_warning("ignoring --chunk-padding=fast")
 	generator.free()

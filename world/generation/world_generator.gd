@@ -203,9 +203,12 @@ func _mesh_grid(grid: VoxelGrid, palette: VoxelPalette) -> Dictionary[Vector3i, 
 	results.resize(keys.size())
 	var voxel_size := params.voxel_size
 	var region_chunks := params.terrain_region_chunks
+	var native_padding := params.native_padding
 	var mesh_one := func(index: int) -> void:
 		var chunks: Array[Vector3i] = regions[keys[index]]
-		results[index] = mesh_region(grid, palette, keys[index], chunks, region_chunks, voxel_size)
+		results[index] = mesh_region(
+			grid, palette, keys[index], chunks, region_chunks, voxel_size, native_padding
+		)
 	var task := WorkerThreadPool.add_group_task(mesh_one, keys.size())
 	WorkerThreadPool.wait_for_group_task_completion(task)
 	var meshes: Dictionary[Vector3i, ArrayMesh] = {}

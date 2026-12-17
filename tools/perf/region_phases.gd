@@ -22,11 +22,33 @@ func _initialize() -> void:
 		quit(1)
 		return
 	_params.terrain_color8 = false
-	_params.native_padding = OS.get_cmdline_user_args().has("--chunk-padding=native")
+	if not _select_padding():
+		quit(1)
+		return
 	_palette_dict = VoxelMesher.PaletteTable.new(_palette).to_dictionaries()
 	_face_dict = VoxelMesher.make_face_table_copy().to_dictionaries()
 	_run()
 	quit()
+
+
+## `--chunk-padding=native|script`; other values are warned about and ignored, like in the game.
+## A native trial needs the library's neighbour method, otherwise it would time the script padding.
+func _select_padding() -> bool:
+	for argument in OS.get_cmdline_user_args():
+		if not argument.begins_with("--chunk-padding="):
+			continue
+		var mode := argument.trim_prefix("--chunk-padding=")
+		if not ["native", "script"].has(mode):
+			Log.warn("ignoring --chunk-padding=%s (native or script)" % mode, CATEGORY)
+		else:
+			_params.native_padding = mode == "native"
+	if (
+		VoxelMesher.effective_padding(_params.native_padding) == &"native"
+		or not _params.native_padding
+	):
+		return true
+	Log.error("--chunk-padding=native needs build_arrays_from_neighbours in the library", CATEGORY)
+	return false
 
 
 func _run() -> void:
@@ -42,7 +64,7 @@ func _run() -> void:
 		(
 			"phases padding=%s padded_ms=%.1f native_ms=%.1f merge_ms=%.1f total_ms=%.1f hash=%s"
 			% [
-				"native" if _params.native_padding else "script",
+				VoxelMesher.effective_padding(_params.native_padding),
 				best.padded,
 				best.native,
 				best.merge,
