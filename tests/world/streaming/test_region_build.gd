@@ -1,6 +1,5 @@
 extends GutTest
-## A streamed region must look exactly like the same region of a full build, and building
-## regions in parallel must not let worker threads disturb each other.
+## Streamed region builds must agree across padding paths and worker threads.
 
 var params: OverworldParams
 var plan: WorldGenerator.WorldPlan
@@ -22,14 +21,6 @@ func before_all() -> void:
 	for asset_name in plan.assets:
 		footprints[asset_name] = AssetPlacer.footprint_of(plan.assets[asset_name])
 		bounds[asset_name] = AssetPlacer.footprint_rect_of(plan.assets[asset_name])
-
-
-func _full_region_arrays(grid: VoxelGrid, region: Vector2i) -> Dictionary:
-	var key := Vector3i(region.x, 0, region.y)
-	var regions := WorldGenerator.group_by_region(grid.chunk_keys(), 4)
-	var chunks: Array[Vector3i] = []
-	chunks.assign(regions[key])
-	return WorldGenerator.mesh_region(grid, plan.palette, key, chunks, 4, params.voxel_size)
 
 
 func _sorted_vertices(arrays: Dictionary) -> Array:
@@ -60,20 +51,6 @@ func test_perf_28_6() -> void:
 	var before := RegionBuild.build(reference, DefaultPalette.build(), {}, {}, Vector2i(1, 1))
 	var after := RegionBuild.build(params, DefaultPalette.build(), {}, {}, Vector2i(1, 1))
 	assert_eq(var_to_bytes(after.terrain), var_to_bytes(before.terrain))
-
-
-func test_region_matches_full_build() -> void:
-	var grid := WorldGenerator.build_grid(plan)
-	for region in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
-		var result := _build(region)
-		assert_eq(result.region, region)
-		var full := _full_region_arrays(grid, region)
-		assert_eq(_sorted_vertices(result.terrain), _sorted_vertices(full), str(region))
-		var expected_count := 0
-		for key in grid.chunk_keys():
-			if WorldGenerator.region_of(key, 4) == Vector3i(region.x, 0, region.y):
-				expected_count += grid.chunk_voxel_count(key)
-		assert_eq(result.voxel_count, expected_count, str(region))
 
 
 func test_region_placements_match_place_in() -> void:

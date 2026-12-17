@@ -56,7 +56,7 @@ func test_cabin_in_meadow_away_from_river() -> void:
 
 
 func test_path_leaves_from_the_door_and_avoids_the_river() -> void:
-	var door := layout.cabin_position() + WorldGenerator.CABIN_DOOR_OFFSET
+	var door := layout.cabin_position() + OverworldLayout.CABIN_DOOR_OFFSET
 	assert_true(layout.is_on_path(door.x, door.z))
 	assert_false(layout.is_on_path(door.x, door.z - 5), "nothing behind the door")
 	for z in range(door.z, params.map_size):
@@ -69,7 +69,7 @@ func test_path_leaves_from_the_door_and_avoids_the_river() -> void:
 
 
 func test_puddles_lie_on_the_path() -> void:
-	var door := layout.cabin_position() + WorldGenerator.CABIN_DOOR_OFFSET
+	var door := layout.cabin_position() + OverworldLayout.CABIN_DOOR_OFFSET
 	var puddles := layout.puddle_centres()
 	assert_eq(puddles.size(), params.puddle_count)
 	for puddle in puddles:

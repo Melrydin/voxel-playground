@@ -5,6 +5,9 @@ extends RefCounted
 ## along all four edges, a meandering river on the left running from back to front, and a
 ## footpath leaving the cabin door towards the front edge.
 
+## From the cabin pivot to the ground in front of its door (CabinRecipe.DOOR_CENTER, front
+## wall plus step); the footpath starts there.
+const CABIN_DOOR_OFFSET := Vector3i(-12, 0, 35)
 const PATH_WIDTH := 30
 const PATH_ENTRANCE_WIDTH := 18
 const PATH_WIDTH_VARIATION := 7.0
@@ -84,7 +87,7 @@ func clearing_radius() -> int:
 
 
 func door() -> Vector3i:
-	return cabin_position() + WorldGenerator.CABIN_DOOR_OFFSET
+	return cabin_position() + CABIN_DOOR_OFFSET
 
 
 ## X of the path's middle at depth z: straight out of the door, then wandering.

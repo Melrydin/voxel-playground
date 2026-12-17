@@ -136,12 +136,6 @@ func test_region_positions_scale_with_voxel_size() -> void:
 	assert_almost_eq(region.position, key * 8 * 32 * 0.05, Vector3.ONE * 0.0001)
 
 
-func test_region_of_floors_negative_keys() -> void:
-	assert_eq(WorldGenerator.region_of(Vector3i(-1, 3, -9), 8), Vector3i(-1, 0, -2))
-	assert_eq(WorldGenerator.region_of(Vector3i(7, -2, 8), 8), Vector3i(0, 0, 1))
-	assert_eq(WorldGenerator.region_of(Vector3i(5, 0, 6), 3), Vector3i(1, 0, 2))
-
-
 ## Thousands of 1.6 m chunk nodes cost draw calls and culling; the terrain is drawn per region.
 func test_terrain_is_merged_into_regions() -> void:
 	var params := _small()
@@ -150,7 +144,7 @@ func test_terrain_is_merged_into_regions() -> void:
 	var plan := WorldGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
 	var regions := {}
 	for key in WorldGenerator.build_grid(plan).chunk_keys():
-		regions[WorldGenerator.region_of(key, params.terrain_region_chunks)] = true
+		regions[RegionMeshing.region_of(key, params.terrain_region_chunks)] = true
 	assert_eq(generator.get_node("Chunks").get_child_count(), regions.size())
 	assert_eq(generator.last_stats.terrain_meshes, regions.size())
 

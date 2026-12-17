@@ -62,7 +62,7 @@ static func build_base_tile(
 static func _mesh_terrain(
 	params: WorldParams, grid: VoxelGrid, palette: VoxelPalette, key: Vector3i, own: Array[Vector3i]
 ) -> Dictionary:
-	var terrain := WorldGenerator.mesh_region(
+	var terrain := RegionMeshing.mesh_region(
 		grid,
 		palette,
 		key,
@@ -87,6 +87,6 @@ static func _record_metrics(result: RegionResult, started: int, built: int) -> v
 static func own_chunks(grid: VoxelGrid, region: Vector3i, region_chunks: int) -> Array[Vector3i]:
 	var own: Array[Vector3i] = []
 	for chunk in grid.chunk_keys():
-		if WorldGenerator.region_of(chunk, region_chunks) == region:
+		if RegionMeshing.region_of(chunk, region_chunks) == region:
 			own.append(chunk)
 	return own

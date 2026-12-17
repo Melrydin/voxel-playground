@@ -110,7 +110,7 @@ func _build_chunk(packed: bool, grid: VoxelGrid, key: Vector3i) -> Dictionary:
 
 func _build_region(packed: bool) -> Dictionary:
 	if not packed:
-		return WorldGenerator.mesh_region(
+		return RegionMeshing.mesh_region(
 			_terrain, _palette, REGION, _keys, REGION_CHUNKS, VOXEL_SIZE, NATIVE_PADDING
 		)
 	var chunks: Array[Dictionary] = []

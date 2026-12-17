@@ -143,7 +143,7 @@ func test_nothing_but_roof_above_the_eave_outside_the_walls() -> void:
 ## The world starts the footpath at the door; it keeps its own copy of the offset because
 ## recipes are not a runtime dependency.
 func test_world_path_starts_at_the_door() -> void:
-	var offset := WorldGenerator.CABIN_DOOR_OFFSET
+	var offset := OverworldLayout.CABIN_DOOR_OFFSET
 	assert_eq(offset.x, CabinRecipe.DOOR_CENTER)
 	assert_between(offset.z, CabinRecipe.HALF.y, CabinRecipe.HALF.y + 10)
 

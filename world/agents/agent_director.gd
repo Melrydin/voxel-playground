@@ -229,7 +229,7 @@ func _house_points(
 		if placement.asset == &"cabin":
 			var pivot := Vector2(placement.position.x, placement.position.z) * size
 			cabin = WalkMap.turned_rect(bounds[&"cabin"], placement.quarter_turns, pivot, size)
-			var offset := WorldGenerator.CABIN_DOOR_OFFSET
+			var offset := OverworldLayout.CABIN_DOOR_OFFSET
 			door = pivot + Vector2(offset.x, offset.z) * size
 	if not cabin.has_area():
 		return []
