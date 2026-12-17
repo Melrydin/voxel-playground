@@ -42,10 +42,7 @@ func _enter_tree() -> void:
 	_started_at = Time.get_ticks_msec()
 	_options = CliOptions.parse(OS.get_cmdline_user_args())
 	_experiment_flags = ExperimentFlags.parse(_options)
-	_apply_map_size()
-	_apply_terrain_format()
-	ExperimentFlags.apply_chunk_padding(_options, $WorldGenerator)
-	_apply_terrain_rings()
+	$WorldGenerator.params = StartupOverrides.resolve($WorldGenerator.params, _options)
 	VegetationView.configure($WorldGenerator, _experiment_flags)
 
 
@@ -146,45 +143,6 @@ func _screenshot_when_ready() -> void:
 	CliOptions.save_screenshot_and_quit(get_tree(), get_viewport(), _options.screenshot)
 
 
-func _apply_map_size() -> void:
-	var size := int(String(_options.get("map-size", "0")))
-	var generator: WorldGenerator = $WorldGenerator
-	if size > 0 and generator.params is OverworldParams:
-		var params := generator.params.duplicate() as OverworldParams
-		params.map_size = size
-		generator.params = params
-
-
-## --terrain-format=uv brings back the UV stream of streamed terrain for comparisons, color8 is the
-## default; any other value is refused. The generator's parameters are copied first, so the shared
-## resource stays untouched.
-func _apply_terrain_format() -> void:
-	if not _options.has("terrain-format"):
-		return
-	var format := String(_options["terrain-format"])
-	var generator: WorldGenerator = $WorldGenerator
-	if not ["color8", "uv"].has(format) or generator.params == null:
-		Log.warn("ignoring --terrain-format=%s (color8 or uv)" % format, "WorldView")
-		return
-	var params := generator.params.duplicate() as WorldParams
-	params.terrain_color8 = format == "color8"
-	generator.params = params
-
-
-## --terrain-rings=<0..5> selects the maximum detail-ring level. 0 keeps the regular streamer.
-func _apply_terrain_rings() -> void:
-	if not _options.has("terrain-rings"):
-		return
-	var value := String(_options["terrain-rings"])
-	var generator: WorldGenerator = $WorldGenerator
-	if not value.is_valid_int() or int(value) < 0 or int(value) > 5 or generator.params == null:
-		Log.warn("ignoring --terrain-rings=%s (0 to 5)" % value, "WorldView")
-		return
-	var params := generator.params.duplicate() as WorldParams
-	params.terrain_rings = int(value)
-	generator.params = params
-
-
 ## --face-cull=count reports how many terrain rectangles face away from the camera; it needs
 ## --perf-detail, which turns the region metrics on.
 func _apply_face_cull() -> void:
@@ -223,7 +181,7 @@ func _fit_overworld() -> void:
 	var size := params.map_size * params.voxel_size
 	if _lighting != null:
 		_lighting.fit_to_map(size, params.river_x)
-	if int(String(_options.get("map-size", "0"))) > 0 and not _options.has("target"):
+	if StartupOverrides.has_map_size(_options) and not _options.has("target"):
 		camera.target = Vector3(size * 0.5, camera.target.y, size * 0.5)
 	camera.fit_to_map(size)
 
