@@ -30,7 +30,7 @@ extends Resource
 ## Highest detail level (1..5) of the experimental terrain rings, which plan coarser distant tiles;
 ## 0 keeps the regular streamer alone.
 @export_range(0, 5) var terrain_rings: int = 0
-## Pad each chunk from its 27 neighbours inside the native mesher; without the library
+## Pad each terrain chunk from its 27 neighbours inside the native mesher; without the library
 ## (or its neighbour method) the GDScript padding runs instead.
 @export var native_padding: bool = true
 

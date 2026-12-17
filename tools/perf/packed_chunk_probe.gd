@@ -8,6 +8,8 @@ const SAMPLE_CHUNK := Vector3i(8, 1, 24)
 const SEED := 1
 const VOXEL_SIZE := 0.05
 const PAIRS := 5
+## The CPU side times the path the streamed overworld uses (WorldParams.native_padding).
+const NATIVE_PADDING := true
 
 var _palette := DefaultPalette.build()
 var _terrain := VoxelGrid.new()
@@ -103,13 +105,13 @@ func _sweep_chunks(packed: bool) -> void:
 func _build_chunk(packed: bool, grid: VoxelGrid, key: Vector3i) -> Dictionary:
 	if packed:
 		return PackedChunk.build(grid, _palette, key)
-	return VoxelMesher.build_chunk_arrays(grid, _palette, key, VOXEL_SIZE)
+	return VoxelMesher.build_chunk_arrays(grid, _palette, key, VOXEL_SIZE, NATIVE_PADDING)
 
 
 func _build_region(packed: bool) -> Dictionary:
 	if not packed:
 		return WorldGenerator.mesh_region(
-			_terrain, _palette, REGION, _keys, REGION_CHUNKS, VOXEL_SIZE
+			_terrain, _palette, REGION, _keys, REGION_CHUNKS, VOXEL_SIZE, NATIVE_PADDING
 		)
 	var chunks: Array[Dictionary] = []
 	var table := PackedFloat32Array()
