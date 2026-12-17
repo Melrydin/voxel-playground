@@ -1,8 +1,8 @@
-# gdlint: disable=max-file-lines
 extends GutTest
 
-const NATIVE_CLASS := &"VoxelMesherNative"
-const VOXEL_SIZE := 0.05
+const Support = preload("res://tests/voxel/native_mesher_test_support.gd")
+const NATIVE_CLASS := Support.NATIVE_CLASS
+const VOXEL_SIZE := Support.VOXEL_SIZE
 
 
 func test_perf_21_4() -> void:
@@ -31,7 +31,8 @@ func test_packed_expansion_matches_classic_arrays() -> void:
 	assert_true(first.flip)
 	assert_false(packed.emissive.is_empty())
 	assert_false(packed.water.is_empty())
-	_assert_same_arrays(
+	Support.assert_same_arrays(
+		self,
 		PackedChunk.expand(packed, VOXEL_SIZE),
 		VoxelMesher.build_chunk_arrays_gdscript(grid, palette, key, VOXEL_SIZE),
 		"packed mixed chunk"
@@ -75,7 +76,7 @@ func test_packed_expand_rejects_malformed_record() -> void:
 
 
 func test_packed_native_bytes_match_script() -> void:
-	if not _require_native_build_arrays():
+	if not Support.require_native_build_arrays(self):
 		return
 	var available := ClassDB.class_has_method(NATIVE_CLASS, &"build_packed")
 	assert_true(available, "The native extension must expose build_packed.")
@@ -89,7 +90,9 @@ func test_packed_native_bytes_match_script() -> void:
 	_assert_same_packed(_make_packed_fixture(palette, key), palette, key)
 	_assert_same_packed(VoxelGrid.new(), palette, key)
 	for index in 12:
-		_assert_same_packed(_make_random_grid(palette, random, index), palette, Vector3i.ZERO)
+		_assert_same_packed(
+			Support.make_random_grid(palette, random, index), palette, Vector3i.ZERO
+		)
 
 
 func _assert_same_packed(grid: VoxelGrid, palette: VoxelPalette, key: Vector3i) -> void:
@@ -100,7 +103,8 @@ func _assert_same_packed(grid: VoxelGrid, palette: VoxelPalette, key: Vector3i) 
 	assert_eq_deep(actual.variations, expected.variations)
 	assert_false(actual.requires_classic)
 	assert_false(expected.requires_classic)
-	_assert_same_arrays(
+	Support.assert_same_arrays(
+		self,
 		PackedChunk.expand(actual, VOXEL_SIZE),
 		VoxelMesher.build_chunk_arrays_gdscript(grid, palette, key, VOXEL_SIZE),
 		"packed expansion at %s" % key
@@ -137,22 +141,23 @@ func test_extension_loads() -> void:
 
 
 func test_parity_random_chunks() -> void:
-	if not _require_native_build_arrays():
+	if not Support.require_native_build_arrays(self):
 		return
 	var palette := DefaultPalette.build()
 	var random := RandomNumberGenerator.new()
 	random.seed = 93227
 	for sample in 50:
-		var grid := _make_random_grid(palette, random, sample)
-		_assert_same_arrays(
-			_build_native(grid, palette, Vector3i.ZERO),
+		var grid := Support.make_random_grid(palette, random, sample)
+		Support.assert_same_arrays(
+			self,
+			Support.build_native(grid, palette, Vector3i.ZERO),
 			VoxelMesher.build_chunk_arrays_gdscript(grid, palette, Vector3i.ZERO, VOXEL_SIZE),
 			"random chunk %d" % sample
 		)
 
 
 func test_parity_overworld_chunks() -> void:
-	if not _require_native_build_arrays():
+	if not Support.require_native_build_arrays(self):
 		return
 	var palette := DefaultPalette.build()
 	var params := OverworldParams.new()
@@ -170,15 +175,16 @@ func test_parity_overworld_chunks() -> void:
 		var path := floori(blueprint.layout.path_center(depth) / VoxelGrid.CHUNK_SIZE)
 		for column in [river, path]:
 			var key := Vector3i(column, 0, row)
-			_assert_same_arrays(
-				_build_native(grid, palette, key),
+			Support.assert_same_arrays(
+				self,
+				Support.build_native(grid, palette, key),
 				VoxelMesher.build_chunk_arrays_gdscript(grid, palette, key, VOXEL_SIZE),
 				"overworld chunk %s" % key
 			)
 
 
 func test_parity_empty_border() -> void:
-	if not _require_native_build_arrays():
+	if not Support.require_native_build_arrays(self):
 		return
 	var palette := DefaultPalette.build()
 	var grid := VoxelGrid.new()
@@ -187,22 +193,24 @@ func test_parity_empty_border() -> void:
 	grid.fill_box(origin, origin + Vector3i(31, 0, 31), palette.id_of(&"brick"))
 	grid.set_voxel(origin + Vector3i(0, 1, 0), palette.id_of(&"window_glow"))
 	grid.set_voxel(origin + Vector3i(31, 1, 31), palette.id_of(&"water"))
-	_assert_same_arrays(
-		_build_native(grid, palette, key),
+	Support.assert_same_arrays(
+		self,
+		Support.build_native(grid, palette, key),
 		VoxelMesher.build_chunk_arrays_gdscript(grid, palette, key, VOXEL_SIZE),
 		"map edge with empty neighbours"
 	)
 
 	var empty := VoxelGrid.new()
-	_assert_same_arrays(
-		_build_native(empty, palette, key),
+	Support.assert_same_arrays(
+		self,
+		Support.build_native(empty, palette, key),
 		VoxelMesher.build_chunk_arrays_gdscript(empty, palette, key, VOXEL_SIZE),
 		"empty chunk"
 	)
 
 
 func test_parallel_calls_equal_serial() -> void:
-	if not _require_native_build_arrays():
+	if not Support.require_native_build_arrays(self):
 		return
 	var jobs: Array[Callable] = []
 	var expected: Array[Dictionary] = []
@@ -212,27 +220,29 @@ func test_parallel_calls_equal_serial() -> void:
 	random.seed = 21853
 	for index in results.size():
 		var palette := DefaultPalette.build()
-		var grid := _make_random_grid(palette, random, index)
-		expected.append(_build_native(grid, palette, Vector3i.ZERO))
-		jobs.append(_build_native.bind(grid, palette, Vector3i.ZERO))
+		var grid := Support.make_random_grid(palette, random, index)
+		expected.append(Support.build_native(grid, palette, Vector3i.ZERO))
+		jobs.append(Support.build_native.bind(grid, palette, Vector3i.ZERO))
 	var run_one := func(index: int) -> void: results[index] = jobs[index].call()
 	var task := WorkerThreadPool.add_group_task(run_one, jobs.size(), jobs.size())
 	WorkerThreadPool.wait_for_group_task_completion(task)
 	for index in results.size():
-		_assert_same_arrays(results[index], expected[index], "parallel chunk %d" % index)
+		Support.assert_same_arrays(
+			self, results[index], expected[index], "parallel chunk %d" % index
+		)
 
 
 func test_benchmark_200_chunks() -> void:
-	if not _require_native_build_arrays():
+	if not Support.require_native_build_arrays(self):
 		return
 	var random := RandomNumberGenerator.new()
 	random.seed = 8369
 	var palette := DefaultPalette.build()
 	var grids: Array[VoxelGrid] = []
 	for index in 20:
-		grids.append(_make_random_grid(palette, random, index))
+		grids.append(Support.make_random_grid(palette, random, index))
 	VoxelMesher.build_chunk_arrays_gdscript(grids[0], palette, Vector3i.ZERO, VOXEL_SIZE)
-	_build_native(grids[0], palette, Vector3i.ZERO)
+	Support.build_native(grids[0], palette, Vector3i.ZERO)
 	var start := Time.get_ticks_usec()
 	for index in 200:
 		VoxelMesher.build_chunk_arrays_gdscript(
@@ -241,7 +251,7 @@ func test_benchmark_200_chunks() -> void:
 	var script_time := Time.get_ticks_usec() - start
 	start = Time.get_ticks_usec()
 	for index in 200:
-		_build_native(grids[index % grids.size()], palette, Vector3i.ZERO)
+		Support.build_native(grids[index % grids.size()], palette, Vector3i.ZERO)
 	var native_time := Time.get_ticks_usec() - start
 	Log.info(
 		(
@@ -255,29 +265,31 @@ func test_benchmark_200_chunks() -> void:
 
 ## Pins the native output on shapes that stress every bit of a row and every border of the padding.
 func test_parity_edge_fixtures() -> void:
-	if not _require_native_build_arrays():
+	if not Support.require_native_build_arrays(self):
 		return
 	var palette := DefaultPalette.build()
 	var grids := _fixture_grids(palette)
 	for fixture: String in grids:
 		var grid: VoxelGrid = grids[fixture]
-		_assert_same_arrays(
-			_build_native(grid, palette, Vector3i.ZERO),
+		Support.assert_same_arrays(
+			self,
+			Support.build_native(grid, palette, Vector3i.ZERO),
 			VoxelMesher.build_chunk_arrays_gdscript(grid, palette, Vector3i.ZERO, VOXEL_SIZE),
 			fixture
 		)
 
 
 func test_parity_32_seeds() -> void:
-	if not _require_native_build_arrays():
+	if not Support.require_native_build_arrays(self):
 		return
 	var palette := DefaultPalette.build()
 	var random := RandomNumberGenerator.new()
 	for seed_value in 32:
 		random.seed = 7000 + seed_value
-		var grid := _make_random_grid(palette, random, seed_value % 7)
-		_assert_same_arrays(
-			_build_native(grid, palette, Vector3i.ZERO),
+		var grid := Support.make_random_grid(palette, random, seed_value % 7)
+		Support.assert_same_arrays(
+			self,
+			Support.build_native(grid, palette, Vector3i.ZERO),
 			VoxelMesher.build_chunk_arrays_gdscript(grid, palette, Vector3i.ZERO, VOXEL_SIZE),
 			"seed %d" % seed_value
 		)
@@ -325,62 +337,8 @@ func _padding_layer(material: int, face: int) -> VoxelGrid:
 	return grid
 
 
-func _require_native_build_arrays() -> bool:
-	if not VoxelMesher.has_native_binary() and not OS.has_environment("VOXEL_REQUIRE_NATIVE"):
-		pending("Build voxel_native to exercise the native backend.")
-		return false
-	var available := ClassDB.class_has_method(NATIVE_CLASS, &"build_arrays")
-	assert_true(available, "The native extension must expose build_arrays.")
-	return available
-
-
-func _make_random_grid(
-	palette: VoxelPalette, random: RandomNumberGenerator, sample: int
-) -> VoxelGrid:
-	var grid := VoxelGrid.new()
-	var count := palette.materials.size()
-	for id in range(1, count + 1):
-		grid.set_voxel(VoxelGrid.position_of_index(id * 19), id)
-	for index in 300 + sample * 25:
-		var position := Vector3i(
-			random.randi_range(-1, 32), random.randi_range(-1, 32), random.randi_range(-1, 32)
-		)
-		grid.set_voxel(position, random.randi_range(0, count))
-	return grid
-
-
-static func _build_native(grid: VoxelGrid, palette: VoxelPalette, key: Vector3i) -> Dictionary:
-	var materials := VoxelMesher.PaletteTable.new(palette)
-	var table := VoxelMesher._face_table.duplicate_for_thread()
-	var result: Dictionary = ClassDB.class_call_static(
-		NATIVE_CLASS,
-		&"build_arrays",
-		VoxelMesher.build_padded(grid, key),
-		grid.get_chunk(key),
-		materials.to_dictionaries(),
-		table.to_dictionaries(),
-		VOXEL_SIZE
-	)
-	return result
-
-
-func _assert_same_arrays(actual: Dictionary, expected: Dictionary, fixture: String) -> void:
-	for surface in ["opaque", "emissive", "water"]:
-		assert_true(actual.has(surface), "%s has surface %s" % [fixture, surface])
-		if not actual.has(surface):
-			continue
-		var arrays: Array = actual[surface]
-		var reference: Array = expected[surface]
-		assert_eq(arrays.size(), reference.size(), "%s %s slots" % [fixture, surface])
-		for index in mini(arrays.size(), reference.size()):
-			assert_true(
-				var_to_bytes(arrays[index]) == var_to_bytes(reference[index]),
-				"%s %s array %d is byte-identical" % [fixture, surface, index]
-			)
-
-
 func test_native_defaults_to_enabled() -> void:
-	if not _require_native_build_arrays():
+	if not Support.require_native_build_arrays(self):
 		return
 	assert_true(VoxelMesher.use_native)
 
@@ -402,7 +360,7 @@ func test_fallback_when_native_disabled() -> void:
 
 
 func test_backend_id_in_cache_key() -> void:
-	if not _require_native_build_arrays():
+	if not Support.require_native_build_arrays(self):
 		return
 	var enabled: bool = VoxelMesher.use_native
 	var params := OverworldParams.new()
@@ -421,7 +379,7 @@ func test_backend_id_in_cache_key() -> void:
 
 
 func test_native_overworld_columns_match_gdscript() -> void:
-	if not _require_native_build_arrays():
+	if not Support.require_native_build_arrays(self):
 		return
 	var has_columns := ClassDB.class_has_method(NATIVE_CLASS, &"build_overworld_columns")
 	assert_true(has_columns, "The native extension must build Overworld columns.")
@@ -468,139 +426,3 @@ func test_native_overworld_columns_match_gdscript() -> void:
 					"ground %d, area %s, chunk %s" % [ground, area, key]
 				)
 	VoxelMesher.use_native = enabled
-
-
-# Reihenfolge der 27 Nachbarn (ohne native Bibliothek lauffähig)
-func test_perf_28_1() -> void:
-	var grid := _make_random_grid(DefaultPalette.build(), RandomNumberGenerator.new(), 3)
-	var key := Vector3i(0, 0, 0)
-	var chunks := VoxelMesher.neighbour_chunks(grid, key)
-	assert_eq(chunks.size(), 27)
-	assert_eq(chunks[13], grid.get_chunk(key))
-	assert_eq(chunks[0], grid.get_chunk(key + Vector3i(-1, -1, -1)))
-	assert_eq(chunks[14], grid.get_chunk(key + Vector3i(1, 0, 0)))
-	assert_eq(chunks[16], grid.get_chunk(key + Vector3i(0, 1, 0)))
-	assert_eq(chunks[22], grid.get_chunk(key + Vector3i(0, 0, 1)))
-	assert_eq(chunks[26], grid.get_chunk(key + Vector3i(1, 1, 1)))
-
-
-# Leere Nachbarn am Kartenrand
-func test_perf_28_2() -> void:
-	if not _require_neighbour_build():
-		return
-	var palette := DefaultPalette.build()
-	var grid := VoxelGrid.new()
-	var key := Vector3i(-1, 0, -1)
-	var origin := key * VoxelGrid.CHUNK_SIZE
-	grid.fill_box(origin, origin + Vector3i(31, 0, 31), palette.id_of(&"brick"))
-	_assert_same_arrays(
-		_neighbour_native(grid, palette, key), _reference(grid, palette, key), "edge"
-	)
-	_assert_same_arrays(
-		_neighbour_native(VoxelGrid.new(), palette, key),
-		_reference(VoxelGrid.new(), palette, key),
-		"empty"
-	)
-
-
-# Nur der Eck-Nachbar ist belegt: sein Voxel (0,0,0) ist die diagonale AO-Probe des Eckvoxels
-func test_perf_28_3() -> void:
-	if not _require_neighbour_build():
-		return
-	var palette := DefaultPalette.build()
-	var grid := VoxelGrid.new()
-	grid.set_voxel(Vector3i(31, 31, 31), palette.id_of(&"brick"))
-	var without := _neighbour_native(grid, palette, Vector3i.ZERO)
-	grid.set_voxel(Vector3i(32, 32, 32), palette.id_of(&"brick"))
-	var with_corner := _neighbour_native(grid, palette, Vector3i.ZERO)
-	_assert_same_arrays(with_corner, _reference(grid, palette, Vector3i.ZERO), "corner neighbour")
-	assert_ne(
-		var_to_bytes(with_corner.opaque[Mesh.ARRAY_COLOR]),
-		var_to_bytes(without.opaque[Mesh.ARRAY_COLOR])
-	)
-
-
-# Parallele Aufrufe auf einem geteilten Grid
-func test_perf_28_4() -> void:
-	if not _require_neighbour_build():
-		return
-	var palette := DefaultPalette.build()
-	var random := RandomNumberGenerator.new()
-	random.seed = 28
-	var grid := _make_random_grid(palette, random, 5)
-	var expected := _neighbour_native(grid, palette, Vector3i.ZERO)
-	var results: Array[Dictionary] = []
-	results.resize(16)
-	var run_one := func(index: int) -> void:
-		results[index] = _neighbour_native(grid, palette, Vector3i.ZERO)
-	WorkerThreadPool.wait_for_group_task_completion(
-		WorkerThreadPool.add_group_task(run_one, 16, 16)
-	)
-	for index in 16:
-		_assert_same_arrays(results[index], expected, "parallel %d" % index)
-
-
-# Veraltete Bibliothek: ohne die Methode gleiche Arrays über den alten Pfad
-func test_perf_28_5() -> void:
-	var palette := DefaultPalette.build()
-	var random := RandomNumberGenerator.new()
-	random.seed = 29
-	var grid := _make_random_grid(palette, random, 4)
-	var had_method: bool = VoxelMesher._has_neighbour_build
-	VoxelMesher._has_neighbour_build = false
-	var fallback := _neighbour_native(grid, palette, Vector3i.ZERO)
-	VoxelMesher._has_neighbour_build = had_method
-	_assert_same_arrays(fallback, _reference(grid, palette, Vector3i.ZERO), "stale library")
-
-
-func test_neighbour_parity_32_seeds() -> void:
-	if not _require_neighbour_build():
-		return
-	var palette := DefaultPalette.build()
-	var random := RandomNumberGenerator.new()
-	for seed_value in range(7000, 7032):
-		random.seed = seed_value
-		var grid := _make_random_grid(palette, random, seed_value % 7)
-		_assert_same_arrays(
-			_neighbour_native(grid, palette, Vector3i.ZERO),
-			_reference(grid, palette, Vector3i.ZERO),
-			"neighbour seed %d" % seed_value
-		)
-
-
-func test_neighbour_parity_overworld_region() -> void:
-	if not _require_neighbour_build():
-		return
-	var palette := DefaultPalette.build()
-	var params := OverworldParams.new()
-	var blueprint := params.create_blueprint() as OverworldBlueprint
-	var grid := VoxelGrid.new()
-	var region := Vector3i(1, 0, 1)
-	var size := params.terrain_region_chunks * VoxelGrid.CHUNK_SIZE
-	blueprint.build_terrain_region(grid, palette, Rect2i(size, size, size, size).grow(1))
-	var keys := RegionBuild.own_chunks(grid, region, params.terrain_region_chunks)
-	assert_gte(keys.size(), params.terrain_region_chunks * params.terrain_region_chunks)
-	for key in keys:
-		_assert_same_arrays(
-			_neighbour_native(grid, palette, key),
-			_reference(grid, palette, key),
-			"overworld region %s chunk %s" % [region, key]
-		)
-
-
-func _require_neighbour_build() -> bool:
-	if not _require_native_build_arrays():
-		return false
-	var available := ClassDB.class_has_method(NATIVE_CLASS, &"build_arrays_from_neighbours")
-	assert_true(available, "The native extension must expose build_arrays_from_neighbours.")
-	return available
-
-
-static func _reference(grid: VoxelGrid, palette: VoxelPalette, key: Vector3i) -> Dictionary:
-	if ClassDB.class_exists(NATIVE_CLASS):
-		return _build_native(grid, palette, key)
-	return VoxelMesher.build_chunk_arrays_gdscript(grid, palette, key, VOXEL_SIZE)
-
-
-static func _neighbour_native(grid: VoxelGrid, palette: VoxelPalette, key: Vector3i) -> Dictionary:
-	return VoxelMesher.build_chunk_arrays(grid, palette, key, VOXEL_SIZE, true)
