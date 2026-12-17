@@ -1,7 +1,13 @@
 extends GutTest
 
 const ENDPOINT := {
-	"vram": 2097152, "static": 1048576, "sim": 0.25, "views": 0.5, "records": [], "counts": {}
+	"vram": 2097152,
+	"static": 1048576,
+	"sim": 0.25,
+	"views": 0.5,
+	"records": [],
+	"counts": {},
+	"face_counts": {},
 }
 
 
@@ -19,10 +25,17 @@ func test_line_reads_memory_and_agent_times_from_the_endpoint() -> void:
 	assert_string_contains(text, "vram 2 MB | static 1 MB | sim 0.25 ms | views 0.50 ms")
 
 
-## The director keeps ticking during a ride's reload, so its live values must not reach the JSON.
-func test_agent_metrics_use_the_endpoint_snapshot() -> void:
+## The director keeps ticking during a ride's reload.
+func test_reports_use_endpoint_agent_values() -> void:
 	var director := AgentDirector.new()
-	var metrics := PerfReport.agent_metrics(director, ENDPOINT)
+	director._step_ms = 0.25
+	director._view_sync_ms = 0.5
+	var endpoint := PerfEndpoint.capture(null, director)
+	director._step_ms = 1.0
+	director._view_sync_ms = 2.0
+	var text := PerfReport.line("cabin", PerfSampler.new().summary(), endpoint)
+	assert_string_contains(text, "sim 0.25 ms | views 0.50 ms")
+	var metrics := PerfReport.agent_metrics(director, endpoint)
 	assert_eq(metrics.smoothed_tick_ms, {"simulation": 0.25, "views": 0.5})
 	assert_eq(metrics.sheep, director.sheep_count)
 	director.free()
@@ -31,7 +44,7 @@ func test_agent_metrics_use_the_endpoint_snapshot() -> void:
 
 func test_finish_marks_a_static_world_without_region_stats() -> void:
 	var report := {"avg_draw_calls": 10, "avg_primitives": 99}
-	PerfReport.finish(report, ENDPOINT, -1, false, {})
+	PerfReport.finish(report, ENDPOINT, -1)
 	assert_eq(report.draws, 10)
 	assert_eq(report.vram, 2097152)
 	assert_null(report.first_visible_ms)
@@ -45,10 +58,15 @@ func test_finish_adds_streaming_counts_and_face_cull() -> void:
 	endpoint.counts = {"loaded_regions": 7}
 	var no_records: Array[Dictionary] = []
 	endpoint.records = no_records
-	PerfReport.finish(report, endpoint, 1200, true, {"mode": &"x"})
+	endpoint.face_counts = {
+		"mode": &"count", "regions": 4, "rects": 100, "culled": 20, "extra_draws": 8
+	}
+	PerfReport.finish(report, endpoint, 1200)
 	assert_eq(report.first_visible_ms, 1200)
 	assert_eq(report.region_stats.loaded_regions, 7)
-	assert_eq(report.face_cull.mode, &"x")
+	assert_eq(report.get("face_cull"), endpoint.face_counts)
+	var text := PerfReport.line("cabin", PerfSampler.new().summary(), endpoint)
+	assert_string_contains(text, "face cull 20/100 rects across 4 regions, 8 extra draws")
 
 
 ## The padding a run really used must be in the metadata: a stale native library falls back to the script one.

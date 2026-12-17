@@ -334,6 +334,10 @@ func test_face_cull_count_mode_reports_dropped_rectangles() -> void:
 	assert_gt(stats.culled, 0, "a camera far to +x drops the -x faces")
 	assert_lt(stats.culled, stats.rects)
 	assert_eq(String(stats.mode), "count")
+	var endpoint := PerfEndpoint.capture(streamer, null, camera)
+	streamer.visible_area = Rect2(0.5, 0.5, 1.0, 1.0)
+	assert_eq(streamer.face_cull_stats(camera).regions, 1)
+	assert_eq(endpoint.face_counts, stats)
 
 
 ## One expensive region must not starve the queue: the first spawn of a frame is always allowed.

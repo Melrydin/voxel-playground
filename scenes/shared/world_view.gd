@@ -366,7 +366,7 @@ func _finish_measurement(delta: float) -> void:
 
 
 func _capture_endpoint() -> void:
-	_endpoint = PerfEndpoint.capture(_streamer(), _director)
+	_endpoint = PerfEndpoint.capture(_streamer(), _director, get_viewport().get_camera_3d())
 
 
 func _poll_reload() -> void:
@@ -421,11 +421,7 @@ func _detail_report(summary: Dictionary) -> Dictionary:
 		PerfReport.agent_metrics(_director, _endpoint)
 	)
 	metadata.merge(RouteRide.metadata(_ride))
-	var streamer := _streamer()
-	var face_cull := {}
-	if streamer != null and streamer.face_cull != &"":
-		face_cull = streamer.face_cull_stats(get_viewport().get_camera_3d())
 	var report := _render_samples.summary()
 	report.merge(summary)
 	report.merge(metadata)
-	return PerfReport.finish(report, _endpoint, _first_visible_ms, streamer != null, face_cull)
+	return PerfReport.finish(report, _endpoint, _first_visible_ms)

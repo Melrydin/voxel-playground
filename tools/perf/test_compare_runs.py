@@ -3,6 +3,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
 from pathlib import Path
+from shutil import copyfile
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -188,6 +189,22 @@ class CompareRunsTest(unittest.TestCase):
         )
         self.assertEqual(groups[2000, "stream"], [(baseline, candidate)])
         self.assertEqual(len(problems), 1)
+
+    def test_capture_reads_emitted_route_log(self):
+        fixture = Path(__file__).with_name("fixtures") / "stream-route"
+        with TemporaryDirectory() as directory:
+            prefix = Path(directory) / fixture.name
+            for suffix in (".log", ".csv"):
+                copyfile(fixture.with_suffix(suffix), prefix.with_suffix(suffix))
+            prefix.with_suffix(".rss").write_text("1295940\n")
+            row = compare_runs.capture(Namespace(
+                prefix=prefix, pair=1, spot="stream", size=20000, exit_code=0,
+                scene="res://scenes/overworld/overworld.tscn", settings=["--route=stream"],
+            ))
+        self.assertEqual(row["status"], "ok", row)
+        self.assertEqual((row["route"], row["route_seconds"], row["route_stress"]), ("stream", 30, True))
+        self.assertEqual(row["reload_ms"], 0)
+        self.assertEqual(row["missing_visible_max"], 1)
 
     def test_nonzero_process_exit_overrides_a_perf_report(self):
         with TemporaryDirectory() as directory:
