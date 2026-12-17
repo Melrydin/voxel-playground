@@ -104,6 +104,27 @@ class CompareRunsTest(unittest.TestCase):
         self.assertFalse(compare_runs.compatible(self.baseline, silent, "chunk-padding"))
         self.assertFalse(compare_runs.valid_metadata({k: v for k, v in self.baseline.items() if k != "padding"}))
 
+    def test_meshing_percentiles_are_reported_and_tolerate_static_runs(self):
+        by_name = {name: (path, scale) for name, path, scale in compare_runs.METRICS}
+        row = self.baseline | {"region_stats": {"meshing_ms": {"p50": 3.5, "p95": 7.0}}}
+        for name, expected in (("Meshing p50 (ms)", 3.5), ("Meshing p95 (ms)", 7.0)):
+            self.assertEqual(compare_runs.metric(row, *by_name[name]), expected)
+            self.assertIsNone(compare_runs.metric(self.baseline | {"region_stats": None}, *by_name[name]))
+            self.assertIsNone(compare_runs.metric(self.baseline, *by_name[name]))
+        groups = {(2000, "cabin"): [(row, row | {"region_stats": {"meshing_ms": {"p50": 1.75, "p95": 3.5}}})]}
+        table = "\n".join(compare_runs.comparison_table(groups))
+        self.assertIn("| Meshing p50 (ms) | 3.5 | 1.75 | 0.5 | 0.5–0.5 | 1 |", table)
+
+    def test_warm_up_pair_is_left_out_of_the_comparison(self):
+        warm = self.baseline | {"pair": 0, "spot": "cabin"}
+        measured = self.baseline | {"pair": 1, "spot": "cabin"}
+        expected = {(2000, "cabin", 0), (2000, "cabin", 1)}
+        rows = {key: [{"status": "ok"} | (warm if key[2] == 0 else measured)] for key in expected}
+        groups, problems = compare_runs.compare(expected, rows, rows, None)
+        self.assertEqual(problems, [])
+        self.assertEqual(len(groups[2000, "cabin"]), 1)
+        self.assertIs(groups[2000, "cabin"][0][0], rows[2000, "cabin", 1][0])
+
     def test_classifies_unusable_runs(self):
         absent = (2000, "stream", 1)
         repeated = (2000, "stream", 2)

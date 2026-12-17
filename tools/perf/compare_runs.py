@@ -27,6 +27,8 @@ PADDING_EXPERIMENT = "chunk-padding"
 METRICS = (
     ("P99 frame (ms)", ("frame_ms", "p99"), 1),
     ("1% low (FPS)", ("low_1_percent_fps",), 1),
+    ("Meshing p50 (ms)", ("region_stats", "meshing_ms", "p50"), 1),
+    ("Meshing p95 (ms)", ("region_stats", "meshing_ms", "p95"), 1),
     ("First full view (ms)", ("first_visible_ms",), 1),
     ("Reload (ms)", ("reload_ms",), 1),
     ("Peak RSS (MiB)", ("peak_rss_kib",), 1024),
