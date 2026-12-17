@@ -92,17 +92,40 @@ class CompareRunsTest(unittest.TestCase):
                 candidate = self.baseline | {"settings": self.baseline["settings"] | changes}
                 self.assertEqual(compare_runs.compatible(self.baseline, candidate, experiment), expected)
 
-    def test_only_a_declared_chunk_padding_experiment_may_change_the_padding(self):
-        candidate = self.baseline | {
-            "padding": "script", "settings": self.baseline["settings"] | {"chunk-padding": "script"},
-        }
-        self.assertTrue(compare_runs.compatible(self.baseline, candidate, "chunk-padding"))
-        self.assertFalse(compare_runs.compatible(self.baseline, candidate))
-        self.assertFalse(compare_runs.compatible(self.baseline, candidate, "time"))
-        silent = self.baseline | {"padding": "script"}
-        self.assertFalse(compare_runs.compatible(self.baseline, silent))
-        self.assertFalse(compare_runs.compatible(self.baseline, silent, "chunk-padding"))
-        self.assertFalse(compare_runs.valid_metadata({k: v for k, v in self.baseline.items() if k != "padding"}))
+    def test_chunk_padding_experiment_needs_differing_effective_paddings(self):
+        def side(padding, mode=None):
+            settings = self.baseline["settings"] | ({"chunk-padding": mode} if mode else {})
+            return self.baseline | {"padding": padding, "settings": settings}
+
+        compatible = compare_runs.compatible
+        self.assertTrue(compatible(side("native"), side("script", "script"), "chunk-padding"))
+        self.assertFalse(compatible(side("native"), side("script", "script")))
+        self.assertFalse(compatible(side("script"), side("script", "script"), "chunk-padding"))
+        self.assertFalse(compatible(side("native"), side("script", "native"), "chunk-padding"))
+        self.assertFalse(compatible(side("native"), side("script"), "time"))
+        self.assertFalse(compatible(side("native"), side("script", "script"), "time"))
+
+    def test_missing_padding_only_passes_when_unrelated_and_on_both_sides(self):
+        legacy = {k: v for k, v in self.baseline.items() if k != "padding"}
+        later = legacy | {"settings": {"time": "12", "fps-report": "30"}}
+        self.assertTrue(compare_runs.compatible(legacy, later, "time"))
+        self.assertFalse(compare_runs.compatible(legacy, self.baseline | {"settings": later["settings"]}, "time"))
+        self.assertFalse(compare_runs.compatible(self.baseline | {"settings": later["settings"]}, later, "time"))
+        script = self.baseline | {"padding": "script", "settings": {**self.baseline["settings"], "chunk-padding": "script"}}
+        self.assertFalse(compare_runs.compatible(legacy, script, "chunk-padding"))
+        self.assertFalse(compare_runs.compatible(script, legacy, "chunk-padding"))
+        self.assertFalse(compare_runs.valid_metadata(self.baseline | {"padding": ""}))
+
+    def test_each_experiment_may_change_only_its_own_reported_fields(self):
+        clear = self.baseline["settings"]
+        storm = self.baseline | {"weather": "storm", "settings": clear | {"weather": "storm"}}
+        crowd = self.baseline | {"agents": {"sheep": 500, "villagers": 1000}, "settings": clear | {"agents": "500,1000"}}
+        self.assertTrue(compare_runs.compatible(self.baseline, storm, "weather"))
+        self.assertFalse(compare_runs.compatible(self.baseline, storm, "time"))
+        self.assertFalse(compare_runs.compatible(self.baseline, storm | {"agents": crowd["agents"]}, "weather"))
+        self.assertTrue(compare_runs.compatible(self.baseline, crowd, "agents"))
+        self.assertFalse(compare_runs.compatible(self.baseline, crowd | {"weather": "storm"}, "agents"))
+        self.assertFalse(compare_runs.compatible(self.baseline, crowd, "weather"))
 
     def test_meshing_percentiles_are_reported_and_tolerate_static_runs(self):
         by_name = {name: (path, scale) for name, path, scale in compare_runs.METRICS}
