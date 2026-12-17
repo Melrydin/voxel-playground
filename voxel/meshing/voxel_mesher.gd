@@ -110,10 +110,8 @@ class PaletteTable:
 
 class ChunkContext:
 	var padded: PackedByteArray
-	var origin: Vector3i
 	var faces: FaceTable
 	var palette: PaletteTable
-	var voxel_size: float
 	var opaque: VoxelMeshArrays.SurfaceBuilder
 	var emissive: VoxelMeshArrays.SurfaceBuilder
 	var water: VoxelMeshArrays.SurfaceBuilder
@@ -208,10 +206,8 @@ static func build_chunk_arrays_gdscript(
 	grid: VoxelGrid, palette: VoxelPalette, key: Vector3i, voxel_size: float
 ) -> Dictionary:
 	var context := ChunkContext.new()
-	context.origin = key * SIZE
 	context.palette = PaletteTable.new(palette)
 	context.faces = _face_table.duplicate_for_thread()
-	context.voxel_size = voxel_size
 	var chunk := grid.get_chunk(key)
 	if not chunk.is_empty():
 		context.padded = build_padded(grid, key)
@@ -225,12 +221,6 @@ static func build_chunk_arrays_gdscript(
 
 static func make_face_table_copy() -> FaceTable:
 	return _face_table.duplicate_for_thread()
-
-
-static func ao_level(side1: bool, side2: bool, corner: bool) -> int:
-	if side1 and side2:
-		return 0
-	return 3 - int(side1) - int(side2) - int(corner)
 
 
 static func _make_face_table() -> FaceTable:

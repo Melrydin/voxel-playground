@@ -40,11 +40,29 @@ func test_no_face_between_chunks() -> void:
 	assert_eq(_count_faces(_mesh(grid, Vector3i(1, 0, 0)).opaque), 5)
 
 
-func test_ao_levels() -> void:
-	assert_eq(VoxelMesher.ao_level(false, false, false), 3)
-	assert_eq(VoxelMesher.ao_level(true, false, false), 2)
-	assert_eq(VoxelMesher.ao_level(true, false, true), 1)
-	assert_eq(VoxelMesher.ao_level(true, true, false), 0)
+## Hidden occluders give the one visible top face a different AO level at each corner.
+func test_ao_shades_on_emitted_corners() -> void:
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i.ONE, palette.id_of(&"brick"))
+	var hidden := palette.id_of(&"hidden")
+	grid.set_voxel(Vector3i(0, 2, 1), hidden)
+	grid.set_voxel(Vector3i(1, 2, 0), hidden)
+	grid.set_voxel(Vector3i(2, 2, 0), hidden)
+	var surface: Array = (
+		VoxelMesher.build_chunk_arrays_gdscript(grid, palette, Vector3i.ZERO, 1.0).opaque
+	)
+	var vertices: PackedVector3Array = surface[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = surface[Mesh.ARRAY_NORMAL]
+	var colors: PackedColorArray = surface[Mesh.ARRAY_COLOR]
+	var top_shades: Dictionary[Vector3, float] = {}
+	for index in vertices.size():
+		if normals[index] == Vector3.UP:
+			top_shades[vertices[index]] = colors[index].r
+	assert_eq(top_shades.size(), 4)
+	assert_almost_eq(top_shades.get(Vector3(1, 2, 1), -1.0), 0.45, 0.0001)
+	assert_almost_eq(top_shades.get(Vector3(2, 2, 1), -1.0), 0.65, 0.0001)
+	assert_almost_eq(top_shades.get(Vector3(1, 2, 2), -1.0), 0.83, 0.0001)
+	assert_almost_eq(top_shades.get(Vector3(2, 2, 2), -1.0), 1.0, 0.0001)
 
 
 ## A wall standing in the next chunk must darken the floor's top face at the border.

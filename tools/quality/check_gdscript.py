@@ -14,6 +14,7 @@ CONSOLE_REPORTERS = {
 }
 CONSOLE_CALLS = {
     "print", "printerr", "prints", "printt", "print_debug", "printraw", "print_rich",
+    "push_error", "push_warning",
 }
 
 
