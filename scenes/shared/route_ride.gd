@@ -40,8 +40,12 @@ static func create(options: Dictionary, map_size_m: float) -> RouteRide:
 static func suffix(ride: RouteRide) -> String:
 	if ride == null:
 		return ""
-	var text := " | route=%s, %.0f s" % [ride.label(), ride.duration()]
-	return text + (" | reload %d ms" % ride.reload_ms if ride.is_reloading() else "")
+	return " | route=%s, %.0f s" % [ride.label(), ride.duration()]
+
+
+## " | reload <ms> ms" once the reload settled or timed out; empty without a ride.
+static func reload_text(ride: RouteRide) -> String:
+	return "" if ride == null else " | reload %d ms" % ride.reload_ms
 
 
 ## Report fields: a plain "static" for runs without an accepted route, no route fields.
@@ -79,6 +83,13 @@ func pose(camera: OrbitCamera, seconds: float) -> void:
 	camera.yaw_deg = BenchmarkRoute.yaw_at(seconds, times)
 	camera.pitch_deg = BenchmarkRoute.pitch_at(seconds, times)
 	camera.set_distance(BenchmarkRoute.distance_at(seconds, times))
+
+
+## Every frame counts during the ride, whether or not the view is complete.
+func drive(camera: OrbitCamera, seconds: float) -> void:
+	if is_riding():
+		started = true
+		pose(camera, seconds)
 
 
 func is_riding() -> bool:

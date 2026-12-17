@@ -27,6 +27,7 @@ var _render_samples: RenderSamples
 var _measured_viewport := RID()
 var _sampler := PerfSampler.new()
 var _ride: RouteRide
+var _endpoint := {}
 var _frame_trace := PackedStringArray()
 var _experiment_flags: ExperimentFlags
 
@@ -318,7 +319,8 @@ func _track_fps(delta: float, duration: float) -> void:
 	_elapsed += delta
 	if _elapsed < FPS_WARMUP_SECONDS:
 		return
-	_drive_route(_elapsed - FPS_WARMUP_SECONDS)
+	if _ride != null:
+		_ride.drive(_camera, _elapsed - FPS_WARMUP_SECONDS)
 	_trace_frame(delta)
 	_sampler.add_frame(
 		delta,
@@ -349,24 +351,23 @@ func _apply_route() -> void:
 	_ride.pose(camera, maxf(_ride.preview_seconds, 0.0))
 
 
-## Every frame counts during the ride, whether or not the view is complete.
-func _drive_route(seconds: float) -> void:
-	if _ride == null or not _ride.is_riding():
-		return
-	_ride.started = true
-	_ride.pose(_camera, seconds)
-
-
 ## A ride's reload clock starts at the final pose; the report is built once the view is complete.
 func _finish_measurement(delta: float) -> void:
 	if _ride == null:
+		_capture_endpoint()
 		_report_and_quit()
 		return
 	_ride.begin_reload(Time.get_ticks_msec())
 	var streamer := _streamer()
 	if streamer != null:
 		_update_streamer(streamer, delta)
+	_capture_endpoint()
 	_poll_reload()
+
+
+func _capture_endpoint() -> void:
+	var summary := _sampler.summary()
+	_endpoint = PerfEndpoint.capture(summary, _report_line(summary), _streamer())
 
 
 func _poll_reload() -> void:
@@ -378,10 +379,9 @@ func _poll_reload() -> void:
 
 func _report_and_quit() -> void:
 	_save_frame_trace()
-	var summary := _sampler.summary()
-	Log.info(_report_line(summary), "Perf")
+	Log.info(_endpoint.line + RouteRide.reload_text(_ride), "Perf")
 	if _render_samples != null:
-		var detail := _detail_report(summary)
+		var detail := _detail_report(_endpoint.summary)
 		if _ride != null:
 			detail.reload_ms = _ride.reload_ms
 		Log.info(JSON.stringify(detail), "PerfJSON")
@@ -448,12 +448,12 @@ func _detail_report(summary: Dictionary) -> Dictionary:
 	report.merge(_run_metadata())
 	report.draws = summary.avg_draw_calls
 	report.primitives = summary.avg_primitives
-	report.vram = int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED))
+	report.vram = _endpoint.vram
 	report.first_visible_ms = _first_visible_ms if _first_visible_ms >= 0 else null
 	var streamer := _streamer()
 	if streamer != null:
-		var regions := RegionMetrics.summarize(streamer.take_metrics())
-		regions.merge(streamer.region_counts())
+		var regions := RegionMetrics.summarize(_endpoint.records)
+		regions.merge(_endpoint.counts)
 		report.region_stats = regions
 		if streamer.face_cull != &"":
 			report.face_cull = streamer.face_cull_stats(get_viewport().get_camera_3d())

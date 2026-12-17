@@ -447,3 +447,20 @@ func test_rings_use_fine_terrain_for_precipitation_only() -> void:
 	await get_tree().process_frame
 	assert_null(streamer.get_node_or_null("region_0_0/Terrain"))
 	assert_true(visual.is_visible_in_tree())
+
+
+## A camera ride keeps streaming after the sampling stops; the report must hold only what the ride built.
+func test_endpoint_capture_keeps_only_records_up_to_the_endpoint() -> void:
+	var streamer := _streamer()
+	streamer.measure = true
+	streamer.focus = Vector2(6.4, 6.4)
+	streamer.visible_area = Rect2(1, 1, 2, 2)
+	add_child_autofree(streamer)
+	await _settle(streamer)
+	var endpoint := PerfEndpoint.capture({}, "line", streamer)
+	assert_eq(endpoint.records.size(), 4)
+	streamer.focus = Vector2(0.0, 0.0)
+	streamer.visible_area = Rect2(0, 0, 1, 1)
+	await _settle(streamer)
+	assert_eq(endpoint.records.size(), 4, "records after the endpoint do not join the snapshot")
+	assert_eq(endpoint.line, "line")
