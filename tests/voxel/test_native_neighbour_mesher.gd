@@ -130,6 +130,29 @@ func test_neighbour_parity_overworld_region() -> void:
 		)
 
 
+## A bad neighbour list must come back as an empty result and not read out of bounds.
+func test_native_rejects_malformed_neighbour_lists() -> void:
+	if not _require_neighbour_build():
+		return
+	var palette := DefaultPalette.build()
+	var materials := VoxelMesher.PaletteTable.new(palette).to_dictionaries()
+	var faces := VoxelMesher._face_table.duplicate_for_thread().to_dictionaries()
+	var valid: Array = []
+	for index in 27:
+		valid.append(PackedByteArray())
+	var wrong_count := valid.slice(0, 26)
+	var wrong_size := valid.duplicate()
+	wrong_size[13] = PackedByteArray([1, 2, 3])
+	var wrong_type := valid.duplicate()
+	wrong_type[5] = 7
+	for neighbours: Array in [wrong_count, wrong_size, wrong_type]:
+		var result: Dictionary = ClassDB.class_call_static(
+			NATIVE_CLASS, &"build_arrays_from_neighbours", neighbours, materials, faces, VOXEL_SIZE
+		)
+		assert_true(result.is_empty())
+	assert_engine_error_count(3)
+
+
 func _require_neighbour_build() -> bool:
 	if not Support.require_native_build_arrays(self):
 		return false
