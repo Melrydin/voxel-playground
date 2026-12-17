@@ -30,3 +30,24 @@ func test_malformed_terrain_shadow_is_ignored_with_a_warning() -> void:
 func test_retired_particles_flag_warns() -> void:
 	ExperimentFlags.parse({"particles": "low"})
 	assert_push_warning("ignoring --particles=low")
+
+
+## The switch copies the generator's params, so the shared resource keeps the default.
+func test_chunk_padding_switch_copies_params() -> void:
+	var generator := WorldGenerator.new()
+	var shared := OverworldParams.new()
+	generator.params = shared
+	ExperimentFlags.apply_chunk_padding({"chunk-padding": "native"}, generator)
+	assert_true((generator.params as WorldParams).native_padding)
+	assert_false(shared.native_padding)
+	ExperimentFlags.apply_chunk_padding({"chunk-padding": "script"}, generator)
+	assert_false((generator.params as WorldParams).native_padding)
+	generator.free()
+
+
+func test_invalid_chunk_padding_is_ignored() -> void:
+	var generator := WorldGenerator.new()
+	generator.params = OverworldParams.new()
+	ExperimentFlags.apply_chunk_padding({"chunk-padding": "fast"}, generator)
+	assert_false((generator.params as WorldParams).native_padding)
+	generator.free()

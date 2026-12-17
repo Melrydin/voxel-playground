@@ -44,6 +44,7 @@ func _enter_tree() -> void:
 	_experiment_flags = ExperimentFlags.parse(_options)
 	_apply_map_size()
 	_apply_terrain_format()
+	ExperimentFlags.apply_chunk_padding(_options, $WorldGenerator)
 	_apply_terrain_rings()
 	VegetationView.configure($WorldGenerator, _experiment_flags)
 

@@ -47,6 +47,21 @@ func _build(region: Vector2i) -> RegionResult:
 	return RegionBuild.build(params, DefaultPalette.build(), footprints, bounds, region)
 
 
+## Both padding paths must produce the same region bytes.
+func test_perf_28_6() -> void:
+	if (
+		not VoxelMesher.is_native_enabled()
+		or not ClassDB.class_has_method(VoxelMesher.NATIVE_CLASS, &"build_arrays_from_neighbours")
+	):
+		pending("needs the native library with build_arrays_from_neighbours")
+		return
+	var trial := params.duplicate() as OverworldParams
+	trial.native_padding = true
+	var before := RegionBuild.build(params, DefaultPalette.build(), {}, {}, Vector2i(1, 1))
+	var after := RegionBuild.build(trial, DefaultPalette.build(), {}, {}, Vector2i(1, 1))
+	assert_eq(var_to_bytes(after.terrain), var_to_bytes(before.terrain))
+
+
 func test_region_matches_full_build() -> void:
 	var grid := WorldGenerator.build_grid(params, plan)
 	for region in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:

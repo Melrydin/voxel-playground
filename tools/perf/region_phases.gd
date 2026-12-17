@@ -1,6 +1,8 @@
 extends SceneTree
 ## Splits the meshing time of 16 overworld regions into padding, native meshing and merging,
-## next to the total of RegionBuild. Prints one `phases` line; the hash covers every region array.
+## next to the total of RegionBuild. The padded, native and merge phases always time the script
+## path; `-- --chunk-padding=native` switches only the total and the hash to the native padding.
+## Prints one `phases` line; the hash covers every region array.
 
 const CATEGORY := "RegionPhases"
 const REGIONS_PER_SIDE := 4
@@ -20,6 +22,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	_params.terrain_color8 = false
+	_params.native_padding = OS.get_cmdline_user_args().has("--chunk-padding=native")
 	_palette_dict = VoxelMesher.PaletteTable.new(_palette).to_dictionaries()
 	_face_dict = VoxelMesher.make_face_table_copy().to_dictionaries()
 	_run()
@@ -37,8 +40,9 @@ func _run() -> void:
 				best[phase] += region_best[phase]
 	Log.info(
 		(
-			"phases padded_ms=%.1f native_ms=%.1f merge_ms=%.1f total_ms=%.1f hash=%s"
+			"phases padding=%s padded_ms=%.1f native_ms=%.1f merge_ms=%.1f total_ms=%.1f hash=%s"
 			% [
+				"native" if _params.native_padding else "script",
 				best.padded,
 				best.native,
 				best.merge,

@@ -63,7 +63,13 @@ static func _mesh_terrain(
 	params: WorldParams, grid: VoxelGrid, palette: VoxelPalette, key: Vector3i, own: Array[Vector3i]
 ) -> Dictionary:
 	var terrain := WorldGenerator.mesh_region(
-		grid, palette, key, own, params.terrain_region_chunks, params.voxel_size
+		grid,
+		palette,
+		key,
+		own,
+		params.terrain_region_chunks,
+		params.voxel_size,
+		params.native_padding
 	)
 	if params.uses_color8_terrain():
 		return TerrainAttributes.convert_all(terrain)

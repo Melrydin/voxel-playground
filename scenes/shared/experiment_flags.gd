@@ -46,3 +46,17 @@ static func _parse_terrain_shadow(flags: ExperimentFlags, text: String) -> void:
 		flags.terrain_shadow = float(text)
 	else:
 		Log.warn("ignoring --terrain-shadow=%s (metres, 0 to 10000)" % text, "ExperimentFlags")
+
+
+## `--chunk-padding=native` pads chunks inside the native mesher, `script` keeps the GDScript
+## padding. The generator's parameters are copied first, so the shared resource stays untouched.
+static func apply_chunk_padding(options: Dictionary, generator: WorldGenerator) -> void:
+	if not options.has("chunk-padding"):
+		return
+	var mode := String(options["chunk-padding"])
+	if not ["native", "script"].has(mode) or generator.params == null:
+		Log.warn("ignoring --chunk-padding=%s (native or script)" % mode, "ExperimentFlags")
+		return
+	var params := generator.params.duplicate() as WorldParams
+	params.native_padding = mode == "native"
+	generator.params = params

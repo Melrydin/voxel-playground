@@ -244,13 +244,14 @@ static func mesh_region(
 	region: Vector3i,
 	chunk_keys: Array[Vector3i],
 	region_chunks: int,
-	voxel_size: float
+	voxel_size: float,
+	native_padding: bool = false
 ) -> Dictionary:
 	var origin := region * region_chunks * VoxelGrid.CHUNK_SIZE
 	var parts: Array[Dictionary] = []
 	var offsets := PackedVector3Array()
 	for key in chunk_keys:
-		parts.append(VoxelMesher.build_chunk_arrays(grid, palette, key, voxel_size))
+		parts.append(VoxelMesher.build_chunk_arrays(grid, palette, key, voxel_size, native_padding))
 		offsets.append(Vector3(key * VoxelGrid.CHUNK_SIZE - origin) * voxel_size)
 	return VoxelMeshArrays.merge_arrays(parts, offsets)
 
