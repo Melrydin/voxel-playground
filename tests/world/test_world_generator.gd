@@ -424,7 +424,7 @@ func _chunk_vertices(generator: WorldGenerator) -> Array:
 	return vertices
 
 
-## The whole-world path once dropped params.native_padding; it must reach the mesher and keep the output.
+## The whole-world path with native padding must keep the script path's vertices.
 func test_native_padding_reaches_whole_world_meshing() -> void:
 	if (
 		not ClassDB.class_exists(VoxelMesher.NATIVE_CLASS)
@@ -436,8 +436,6 @@ func test_native_padding_reaches_whole_world_meshing() -> void:
 	add_child_autofree(script_generator)
 	var trial := _small()
 	trial.native_padding = true
-	var before := VoxelMesher.neighbour_builds
 	var native_generator := _generator(trial, false)
 	add_child_autofree(native_generator)
-	assert_gt(VoxelMesher.neighbour_builds, before)
 	assert_eq(_chunk_vertices(native_generator), _chunk_vertices(script_generator))

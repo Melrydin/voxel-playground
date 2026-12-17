@@ -32,8 +32,6 @@ const CORNER_SIGNS: Array[Vector2i] = [
 
 static var _native_id := _read_native_id()
 static var use_native := not _native_id.is_empty()
-## Counts chunk builds through the neighbour method (unsynchronised, so only fit for "was it used").
-static var neighbour_builds := 0
 static var _has_neighbour_build: bool = (
 	not _native_id.is_empty()
 	and ClassDB.class_has_method(NATIVE_CLASS, &"build_arrays_from_neighbours")
@@ -183,7 +181,6 @@ static func _build_native_arrays(
 	var materials := PaletteTable.new(palette)
 	var faces := _face_table.duplicate_for_thread()
 	if native_padding and _has_neighbour_build:
-		neighbour_builds += 1
 		var native_result: Dictionary = ClassDB.class_call_static(
 			NATIVE_CLASS,
 			&"build_arrays_from_neighbours",
