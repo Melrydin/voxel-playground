@@ -3,15 +3,14 @@ extends RefCounted
 ## Command-line switches of the performance experiments. Each one changes behaviour only when it
 ## is given; an unknown value is logged and the default stays.
 
-const SEAM_JOIN := &"join"
-const SEAM_LOWER := &"lower"
+const RETIRED := {
+	"seam": "--seam=lower brought no visible gain; terrain rings always join exactly",
+	"particles": "the precipitation capacity trial was dropped",
+}
 const MAX_TERRAIN_SHADOW := 10000.0
 const VEGETATION_SHADOWS := &"shadows"
 const VEGETATION_FOREST := &"forest"
 
-## `--seam=join` joins terrain rings exactly (the default); `lower` adds a dry cover that hangs one
-## fine cell below the border. It only matters while `--terrain-rings` is above zero.
-var seam_mode: StringName = SEAM_JOIN
 ## `--vegetation=shadows` shortens the shadow range of bushes and large trees. Empty keeps the
 ## reference layout. `forest` is a separate trial with the reference shadow settings.
 var vegetation: StringName = &""
@@ -22,12 +21,7 @@ var terrain_shadow := -1.0
 
 static func parse(options: Dictionary) -> ExperimentFlags:
 	var flags := ExperimentFlags.new()
-	if options.has("seam"):
-		var value := StringName(String(options["seam"]))
-		if value == SEAM_JOIN or value == SEAM_LOWER:
-			flags.seam_mode = value
-		else:
-			Log.warn("ignoring --seam=%s (join or lower)" % value, "ExperimentFlags")
+	_warn_retired(options)
 	if options.has("vegetation"):
 		var group := StringName(String(options["vegetation"]))
 		if group == VEGETATION_SHADOWS or group == VEGETATION_FOREST:
@@ -37,6 +31,12 @@ static func parse(options: Dictionary) -> ExperimentFlags:
 	if options.has("terrain-shadow"):
 		_parse_terrain_shadow(flags, String(options["terrain-shadow"]))
 	return flags
+
+
+static func _warn_retired(options: Dictionary) -> void:
+	for key: String in RETIRED:
+		if options.has(key):
+			Log.warn("ignoring --%s=%s (%s)" % [key, options[key], RETIRED[key]], "ExperimentFlags")
 
 
 ## is_valid_float accepts "45e" and "1e999" (infinity), so the token is matched by hand.

@@ -7,6 +7,11 @@ const START_DISTANCE := 100.0
 const TRANSFORMS_META := &"tree_transforms"
 const LEAFLESS_META := &"leafless_proxy"
 const LEAFED_META := &"leafed_proxy"
+const SHADER_PATCHES := {
+	"instance_origin = MODEL_MATRIX[3].xyz;":
+	"instance_origin = (MODEL_MATRIX * vec4(CUSTOM0.xyz, 1.0)).xyz;",
+	"max(VERTEX.y, 0.0)": "max(VERTEX.y - CUSTOM0.y, 0.0)",
+}
 
 
 ## Snapshot of one tree tile. The worker only reads copied transforms and value types.
@@ -29,17 +34,24 @@ static func accepts(tree: bool, building: bool) -> bool:
 
 static func make_material(tiles: AssetTiles) -> ShaderMaterial:
 	var shader := Shader.new()
-	# The proxy has many tree pivots in one mesh, so each vertex carries its own.
-	var source := WorldMaterials.SHADER.code.replace(
-		"instance_origin = MODEL_MATRIX[3].xyz;",
-		"instance_origin = (MODEL_MATRIX * vec4(CUSTOM0.xyz, 1.0)).xyz;"
-	)
-	shader.code = source.replace("max(VERTEX.y, 0.0)", "max(VERTEX.y - CUSTOM0.y, 0.0)")
+	shader.code = patch_shader(WorldMaterials.SHADER.code)
 	var material := ShaderMaterial.new()
 	material.shader = shader
 	material.set_shader_parameter(&"voxel_size", tiles.voxel_size * 2.0)
 	material.set_shader_parameter(&"wind_sway", tiles.wind_sway)
 	return material
+
+
+## The proxy has many tree pivots in one mesh, so each vertex carries its own. A replace that finds
+## no anchor would leave the wind on the identity model origin, so it is logged.
+static func patch_shader(source: String) -> String:
+	var patched := source
+	for anchor in SHADER_PATCHES:
+		if not patched.contains(anchor):
+			Log.error("forest proxy shader anchor missing: %s" % anchor, "ForestProxy")
+			continue
+		patched = patched.replace(anchor, SHADER_PATCHES[anchor])
+	return patched
 
 
 static func build_arrays(tiles: Array[TreeTile]) -> Array[Array]:

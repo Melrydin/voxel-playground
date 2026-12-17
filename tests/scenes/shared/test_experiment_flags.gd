@@ -24,3 +24,9 @@ func test_malformed_terrain_shadow_is_ignored_with_a_warning() -> void:
 	for value in ["45e", "1e999", "inf", "nan", "-3", "", "1.2.3", "10001", "far", "4 5", "1e2"]:
 		assert_eq(ExperimentFlags.parse({"terrain-shadow": value}).terrain_shadow, -1.0, value)
 		assert_push_warning("ignoring --terrain-shadow=%s" % value)
+
+
+## An old benchmark command line must not run the reference silently.
+func test_retired_particles_flag_warns() -> void:
+	ExperimentFlags.parse({"particles": "low"})
+	assert_push_warning("ignoring --particles=low")

@@ -196,6 +196,7 @@ func pending_visible() -> int:
 	return _count_missing(_regions.covering(visible_area))
 
 
+# With rings a region only counts once the ring tiles cover it (rings.covers), not when its assets spawn.
 func _count_missing(regions: Array[Vector2i]) -> int:
 	var missing := 0
 	for region in regions:
@@ -285,6 +286,8 @@ func _submit(wanted: Array[Vector2i]) -> void:
 		var job := RegionJob.new()
 		job.region = region
 		job.measure = measure and rings == null
+		# With rings the ring tiles own the visible terrain, so regions carry assets only. The fine terrain
+		# comes back later through _load_collision, and region_shown fires from there, not from _spawn.
 		job.assets_only = rings != null
 		job.footprints = _footprints.duplicate()
 		job.bounds = _bounds.duplicate()

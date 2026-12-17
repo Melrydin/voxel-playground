@@ -1,7 +1,7 @@
 extends GutTest
 ## The opt-in `--vegetation=shadows` experiment on a small diorama: group lookup, exactly one
-## shadow caster per tile and distance, one drawn layer at the lod handoff, wind bounds, winter swap,
-## and an untouched default layout.
+## shadow caster per tile and distance, both layers drawn at exactly the lod boundary (continuity over
+## exclusivity), wind bounds, winter swap, and an untouched default layout.
 
 const ASSET_CACHE := "user://voxel_cache_test_assets"
 
@@ -338,3 +338,15 @@ func test_full_only_tree_keeps_the_wind_padding() -> void:
 	var swayed := (transform * mesh.get_aabb()).grow(2.0 * 0.07 * ratio * ratio)
 	assert_true(near.custom_aabb.grow(0.0001).encloses(swayed))
 	assert_eq(near.cast_shadow, AssetTiles.SHADOW_ON)
+
+
+## The proxy shader is the default one patched by literal replacement; a changed voxel.gdshader
+## must fail here instead of silently swaying the proxy around the identity origin.
+func test_proxy_shader_patch_finds_both_anchors_in_the_default_shader() -> void:
+	var source: String = WorldMaterials.SHADER.code
+	for anchor: String in ForestProxy.SHADER_PATCHES:
+		assert_true(source.contains(anchor), anchor)
+	var patched := ForestProxy.patch_shader(source)
+	assert_ne(patched, source)
+	assert_true(patched.contains("CUSTOM0.xyz"))
+	assert_true(patched.contains("VERTEX.y - CUSTOM0.y"))

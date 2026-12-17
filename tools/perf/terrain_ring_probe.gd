@@ -173,7 +173,7 @@ func _spawn_plan(keys: Array[Vector3i]) -> void:
 	var terrain := Node3D.new()
 	root.add_child(terrain)
 	for key in keys:
-		var plan := TerrainSeam.plan_for(key, keys, _flags.seam_mode == ExperimentFlags.SEAM_LOWER)
+		var plan := TerrainSeam.plan_for(key, keys, false)
 		var tile := FarRegionBuild.build(_params, key, plan)
 		var built_key: Vector3i = tile.key
 		var instance := WorldStreamer.make_terrain_instance(tile.terrain, tile.origin, materials)

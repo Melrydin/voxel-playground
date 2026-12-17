@@ -56,7 +56,7 @@ func _ready() -> void:
 		if streamer != null:
 			streamer.measure = true
 	_apply_face_cull()
-	TerrainRingView.configure(_streamer(), _camera, _weather, _experiment_flags)
+	TerrainRingView.configure(_streamer(), _camera, _weather)
 	_apply_spawn_budget()
 	_fit_overworld()
 	_apply_camera_options()

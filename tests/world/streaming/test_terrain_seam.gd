@@ -311,13 +311,11 @@ func test_level_zero_clipped_by_the_map_edge_beside_a_level_one_tile() -> void:
 		)
 
 
-# --seam kennt join und lower; alles andere bleibt beim Standard und wird gewarnt
-func test_experiment_flag_seam_accepts_join_and_lower_only() -> void:
-	assert_eq(ExperimentFlags.parse({}).seam_mode, ExperimentFlags.SEAM_JOIN)
-	assert_eq(ExperimentFlags.parse({"seam": "join"}).seam_mode, ExperimentFlags.SEAM_JOIN)
-	assert_eq(ExperimentFlags.parse({"seam": "lower"}).seam_mode, ExperimentFlags.SEAM_LOWER)
-	assert_eq(ExperimentFlags.parse({"seam": "bogus"}).seam_mode, ExperimentFlags.SEAM_JOIN)
-	assert_push_warning("ignoring --seam=bogus (join or lower)")
+# --seam=lower is retired (no visible gain): every value warns and the join stays
+func test_experiment_flag_seam_is_retired() -> void:
+	for value in ["join", "lower", "bogus"]:
+		ExperimentFlags.parse({"seam": value})
+		assert_push_warning("ignoring --seam=%s" % value)
 
 
 func _border(

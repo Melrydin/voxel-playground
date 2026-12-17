@@ -395,6 +395,27 @@ func test_rings_require_regions_that_match_the_quadtree_base() -> void:
 	assert_null(streamer.rings)
 
 
+## A scene edit back to the default heightfield mask must not let the coarse ring tiles in.
+func test_ring_view_keeps_the_visual_layer_out_of_the_heightfield() -> void:
+	var params := _params()
+	params.terrain_region_chunks = 8
+	params.terrain_rings = 1
+	var streamer := WorldStreamer.new()
+	streamer.setup(params, AssetTiles.new(), {}, SeasonalAssets.new())
+	add_child_autofree(streamer)
+	var weather := WeatherController.new()
+	var field := GPUParticlesCollisionHeightField3D.new()
+	field.name = "HeightField"
+	field.heightfield_mask = 0xFFFFF
+	weather.add_child(field)
+	autofree(weather)
+	var camera := Camera3D.new()
+	autofree(camera)
+	TerrainRingView.configure(streamer, camera, weather)
+	assert_eq(field.heightfield_mask & TerrainRingStream.VISUAL_LAYER, 0)
+	assert_ne(field.heightfield_mask & TerrainRingStream.COLLISION_LAYER, 0)
+
+
 func test_rings_use_fine_terrain_for_precipitation_only() -> void:
 	var params := _params()
 	params.terrain_region_chunks = 8
