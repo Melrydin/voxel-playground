@@ -5,7 +5,7 @@ const VOXEL_SIZE := 0.05
 
 
 static func require_native_build_arrays(test: GutTest) -> bool:
-	if not VoxelMesher.has_native_binary() and not OS.has_environment("VOXEL_REQUIRE_NATIVE"):
+	if not NativeExtension.has_binary() and not OS.has_environment("VOXEL_REQUIRE_NATIVE"):
 		test.pending("Build voxel_native to exercise the native backend.")
 		return false
 	var available := ClassDB.class_has_method(NATIVE_CLASS, &"build_arrays")

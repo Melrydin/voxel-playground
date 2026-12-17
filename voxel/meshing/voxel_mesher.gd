@@ -12,9 +12,7 @@ const SIZE := VoxelGrid.CHUNK_SIZE
 const PADDED := SIZE + 2
 const STRIDE_Y := PADDED
 const STRIDE_Z := PADDED * PADDED
-const NATIVE_CLASS := &"VoxelMesherNative"
-const NATIVE_DESCRIPTOR := "res://native/bin/voxel_native.gdextension.cfg"
-const NATIVE_LIBRARY := "res://native/bin/libvoxel_native.linux.template_%s.x86_64.so"
+const NATIVE_CLASS := NativeExtension.MESHER_CLASS
 
 # normal, u, v, shade per face; u × v = −normal, so the corner order below winds
 # clockwise seen from outside, which is Godot's front face.
@@ -30,11 +28,10 @@ const CORNER_SIGNS: Array[Vector2i] = [
 	Vector2i(-1, -1), Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1)
 ]
 
-static var _native_id := _read_native_id()
-static var use_native := not _native_id.is_empty()
-static var _has_neighbour_build: bool = (
-	not _native_id.is_empty()
-	and ClassDB.class_has_method(NATIVE_CLASS, &"build_arrays_from_neighbours")
+## The one writable switch, for tests that compare both paths.
+static var use_native := NativeExtension.is_loaded()
+static var _has_neighbour_build: bool = NativeExtension.has_native_method(
+	NATIVE_CLASS, &"build_arrays_from_neighbours"
 )
 
 # Built once at class load, before any worker thread reads it. Each chunk works on its
@@ -127,7 +124,7 @@ class ChunkContext:
 
 
 static func backend_id() -> String:
-	return _native_id if is_native_enabled() else "gdscript"
+	return NativeExtension.backend_id() if use_native else "gdscript"
 
 
 ## The padding a build really uses when `requested` asks for the native one: the neighbour method
@@ -137,28 +134,7 @@ static func effective_padding(requested: bool) -> StringName:
 
 
 static func is_native_enabled() -> bool:
-	return use_native and not _native_id.is_empty()
-
-
-static func has_native_binary() -> bool:
-	if not OS.has_feature("linux") or not OS.has_feature("x86_64"):
-		return false
-	var mode := "debug" if OS.is_debug_build() else "release"
-	return (
-		FileAccess.file_exists(NATIVE_DESCRIPTOR) and FileAccess.file_exists(NATIVE_LIBRARY % mode)
-	)
-
-
-static func _read_native_id() -> String:
-	# Autodiscovery attempts to open missing libraries before the script can fall back.
-	if not ClassDB.class_exists(NATIVE_CLASS) and has_native_binary():
-		GDExtensionManager.load_extension(NATIVE_DESCRIPTOR)
-	if (
-		not ClassDB.class_exists(NATIVE_CLASS)
-		or not ClassDB.class_has_method(NATIVE_CLASS, &"build_arrays")
-	):
-		return ""
-	return "native-%s" % ClassDB.class_call_static(NATIVE_CLASS, &"version")
+	return use_native and NativeExtension.is_loaded()
 
 
 static func build_chunk_arrays(

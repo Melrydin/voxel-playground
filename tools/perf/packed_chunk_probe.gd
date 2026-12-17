@@ -21,7 +21,7 @@ func _initialize() -> void:
 	Log.min_level = Log.Level.INFO
 	if (
 		not VoxelMesher.is_native_enabled()
-		or not ClassDB.class_has_method(VoxelMesher.NATIVE_CLASS, &"build_packed")
+		or not NativeExtension.has_native_method(VoxelMesher.NATIVE_CLASS, &"build_packed")
 	):
 		Log.error("the paired CPU probe requires the native mesher", CATEGORY)
 		quit(1)

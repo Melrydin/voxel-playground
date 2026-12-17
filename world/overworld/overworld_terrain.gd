@@ -65,7 +65,7 @@ static func _build_columns(context: OverworldContext) -> void:
 	if (
 		grid.chunk_keys().is_empty()
 		and VoxelMesher.is_native_enabled()
-		and ClassDB.class_has_method(VoxelMesher.NATIVE_CLASS, &"build_overworld_columns")
+		and NativeExtension.has_native_method(VoxelMesher.NATIVE_CLASS, &"build_overworld_columns")
 	):
 		var chunks := _build_native_columns(context)
 		if not chunks.is_empty():

@@ -14,7 +14,7 @@ const NATIVE_CLASS := &"VoxelDownsamplerNative"
 static func downsample(asset: VoxelAsset) -> VoxelAsset:
 	if (
 		VoxelMesher.is_native_enabled()
-		and ClassDB.class_has_method(NATIVE_CLASS, &"downsample_chunks")
+		and NativeExtension.has_native_method(NATIVE_CLASS, &"downsample_chunks")
 	):
 		return downsample_native(asset)
 	return downsample_gdscript(asset)

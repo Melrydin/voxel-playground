@@ -134,7 +134,7 @@ static func _make_packed_fixture(palette: VoxelPalette, key: Vector3i) -> VoxelG
 
 
 func test_extension_loads() -> void:
-	if not VoxelMesher.has_native_binary() and not OS.has_environment("VOXEL_REQUIRE_NATIVE"):
+	if not NativeExtension.has_binary() and not OS.has_environment("VOXEL_REQUIRE_NATIVE"):
 		pending("Build voxel_native to exercise the native backend.")
 		return
 	assert_true(ClassDB.class_exists(NATIVE_CLASS), "The native mesher must register.")

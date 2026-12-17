@@ -42,7 +42,9 @@ func _build(region: Vector2i) -> RegionResult:
 func test_perf_28_6() -> void:
 	if (
 		not VoxelMesher.is_native_enabled()
-		or not ClassDB.class_has_method(VoxelMesher.NATIVE_CLASS, &"build_arrays_from_neighbours")
+		or not NativeExtension.has_native_method(
+			VoxelMesher.NATIVE_CLASS, &"build_arrays_from_neighbours"
+		)
 	):
 		pending("needs the native library with build_arrays_from_neighbours")
 		return

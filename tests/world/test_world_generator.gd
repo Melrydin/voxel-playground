@@ -435,7 +435,9 @@ func _chunk_vertices(generator: WorldGenerator) -> Array:
 func test_native_padding_reaches_whole_world_meshing() -> void:
 	if (
 		not ClassDB.class_exists(VoxelMesher.NATIVE_CLASS)
-		or not ClassDB.class_has_method(VoxelMesher.NATIVE_CLASS, &"build_arrays_from_neighbours")
+		or not NativeExtension.has_native_method(
+			VoxelMesher.NATIVE_CLASS, &"build_arrays_from_neighbours"
+		)
 	):
 		pending("needs the native library with build_arrays_from_neighbours")
 		return

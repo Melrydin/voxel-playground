@@ -8,7 +8,7 @@ extends RefCounted
 static func build(grid: VoxelGrid, palette: VoxelPalette, key: Vector3i) -> Dictionary:
 	if (
 		VoxelMesher.is_native_enabled()
-		and ClassDB.class_has_method(VoxelMesher.NATIVE_CLASS, &"build_packed")
+		and NativeExtension.has_native_method(VoxelMesher.NATIVE_CLASS, &"build_packed")
 	):
 		return _build_native(grid, palette, key)
 	return build_gdscript(grid, palette, key)
