@@ -2,30 +2,26 @@ extends GutTest
 ## An empty build (e.g. scripts not running in the editor) once got cached as a valid
 ## result, and every later start showed an empty world.
 
-
-func before_all() -> void:
-	MeshCache.root = "user://voxel_cache_test"
+const CACHE_ROOT := "user://voxel_cache_test"
 
 
 func after_all() -> void:
-	MeshCache.clear_all()
 	MeshCache.remove_obsolete_roots(["user://test_obsolete_a", "user://test_keep"])
-	MeshCache.root = MeshCache.DEFAULT_ROOT
 
 
 func after_each() -> void:
-	MeshCache.clear_all()
+	MeshCache.clear_all(CACHE_ROOT)
 
 
 func test_empty_result_is_not_cached() -> void:
-	var cache := MeshCache.new("empty_test")
+	var cache := MeshCache.new("empty_test", CACHE_ROOT)
 	var nothing: Dictionary[String, ArrayMesh] = {}
 	cache.save_all(nothing)
 	assert_false(cache.has_all())
 
 
 func test_saved_meshes_load_back() -> void:
-	var cache := MeshCache.new("roundtrip_test")
+	var cache := MeshCache.new("roundtrip_test", CACHE_ROOT)
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _triangle())
 	var meshes: Dictionary[String, ArrayMesh] = {"chunk_-1_2_3": mesh}
@@ -59,6 +55,9 @@ func test_obsolete_roots_cover_every_old_root() -> void:
 	]:
 		assert_has(MeshCache.OBSOLETE_ROOTS, old_root)
 	assert_does_not_have(MeshCache.OBSOLETE_ROOTS, MeshCache.DEFAULT_ROOT)
+	assert_does_not_have(
+		MeshCache.OBSOLETE_ROOTS, MeshCache.DEFAULT_ROOT + OverworldParams.new().cache_suffix()
+	)
 
 
 func _triangle() -> Array:
@@ -68,26 +67,22 @@ func _triangle() -> Array:
 	return arrays
 
 
-func test_root_can_be_redirected() -> void:
-	assert_eq(MeshCache.root, "user://voxel_cache_test", "tests must never touch the real cache")
-
-
 ## Each key is about 1 GB; old keys piled up to 7 GB within minutes.
 func test_saving_removes_older_cache_folders() -> void:
-	var old := MeshCache.new("old_key")
+	var old := MeshCache.new("old_key", CACHE_ROOT)
 	old.save_all(_one_mesh())
-	var current := MeshCache.new("new_key")
+	var current := MeshCache.new("new_key", CACHE_ROOT)
 	current.save_all(_one_mesh())
-	assert_false(DirAccess.dir_exists_absolute(MeshCache.root.path_join("old_key")))
+	assert_false(DirAccess.dir_exists_absolute(CACHE_ROOT.path_join("old_key")))
 	assert_true(current.has_all())
 
 
 func test_missing_chunk_file_is_a_cache_miss() -> void:
-	var cache := MeshCache.new("broken_key")
+	var cache := MeshCache.new("broken_key", CACHE_ROOT)
 	var meshes := _one_mesh()
 	meshes["chunk_1_1_1"] = meshes["chunk_-1_2_3"]
 	cache.save_all(meshes)
-	DirAccess.remove_absolute(MeshCache.root.path_join("broken_key").path_join("chunk_1_1_1.res"))
+	DirAccess.remove_absolute(CACHE_ROOT.path_join("broken_key").path_join("chunk_1_1_1.res"))
 	assert_true(cache.load_all().is_empty())
 
 
@@ -103,7 +98,7 @@ func test_two_roots_do_not_remove_each_other() -> void:
 	var other_root := "user://voxel_cache_test_other"
 	var assets := MeshCache.new("asset_key", other_root)
 	assets.save_all(_one_mesh())
-	MeshCache.new("world_key").save_all(_one_mesh())
+	MeshCache.new("world_key", CACHE_ROOT).save_all(_one_mesh())
 	assert_true(assets.has_all())
 	assert_eq(assets.load_all().size(), 1)
 	MeshCache.clear_all(other_root)
@@ -111,3 +106,36 @@ func test_two_roots_do_not_remove_each_other() -> void:
 
 func test_name_and_key_convert_both_ways() -> void:
 	assert_eq(MeshCache.key_from_name(MeshCache.chunk_name(Vector3i(-4, 0, 7))), Vector3i(-4, 0, 7))
+
+
+## A whole-map overworld must still read its terrain cache after startup cleanup.
+func test_cleanup_keeps_active_root() -> void:
+	var prefix := "user://voxel_cache_cleanup_test"
+	var obsolete := prefix + "_overworld"
+	var sibling := prefix + "_keep"
+	var assets := "user://cache_cleanup_test_empty_assets"
+	DirAccess.make_dir_absolute(assets)
+	for root_path in [obsolete, sibling]:
+		DirAccess.make_dir_recursive_absolute(root_path.path_join("key"))
+		FileAccess.open(root_path.path_join("key/x.res"), FileAccess.WRITE).close()
+
+	var params := OverworldParams.new()
+	params.streaming = false
+	params.map_size = 128
+	params.forest_band = 20
+	params.river_width = 12
+	params.river_meander = 6
+	params.bush_count = 0
+
+	for expected_hit: bool in [false, true]:
+		var generator := WorldGenerator.new()
+		generator.params = params
+		generator.asset_folder = assets
+		generator.terrain_cache_base = prefix
+		generator.obsolete_cache_roots = [obsolete]
+		add_child_autofree(generator)
+		assert_eq(generator.last_stats.get("from_cache"), expected_hit)
+	assert_false(DirAccess.dir_exists_absolute(obsolete))
+	assert_true(FileAccess.file_exists(sibling.path_join("key/x.res")))
+	MeshCache.remove_obsolete_roots([obsolete, prefix + "_overworld_full", sibling])
+	DirAccess.remove_absolute(assets)

@@ -29,18 +29,9 @@ class SlabParams:
 const ASSET_CACHE := "user://voxel_cache_test_assets_blueprint"
 
 
-func before_all() -> void:
-	MeshCache.root = "user://voxel_cache_test"
-	MeshCache.obsolete_roots = []
-
-
 func after_all() -> void:
-	MeshCache.clear_all()
-	MeshCache.clear_all(MeshCache.root + "_slab")
 	MeshCache.clear_all(ASSET_CACHE)
 	MeshCache.clear_all(ASSET_CACHE + AssetLibrary.LOD_CACHE_SUFFIX)
-	MeshCache.root = MeshCache.DEFAULT_ROOT
-	MeshCache.obsolete_roots = MeshCache.OBSOLETE_ROOTS.duplicate()
 
 
 func test_generator_builds_what_the_blueprint_builds() -> void:
@@ -48,6 +39,7 @@ func test_generator_builds_what_the_blueprint_builds() -> void:
 	generator.params = SlabParams.new()
 	generator.use_cache = false
 	generator.asset_cache_root = ASSET_CACHE
+	generator.obsolete_cache_roots = []
 	watch_signals(generator)
 	add_child_autofree(generator)
 	var stats: Dictionary = get_signal_parameters(generator, "generated")[0]
@@ -68,6 +60,7 @@ func test_empty_placement_loads_no_meshes() -> void:
 	generator.params = SlabParams.new()
 	generator.use_cache = false
 	generator.asset_cache_root = ASSET_CACHE
+	generator.obsolete_cache_roots = []
 	var calls_before := AssetLibrary.cache_key_calls
 	add_child_autofree(generator)
 	for cache_root in [ASSET_CACHE, lod_cache]:

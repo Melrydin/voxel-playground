@@ -33,7 +33,7 @@ func world_size() -> int:
 
 
 func cache_suffix() -> String:
-	return "_overworld"
+	return "_overworld_full"
 
 
 func create_blueprint() -> WorldBlueprint:

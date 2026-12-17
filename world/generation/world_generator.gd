@@ -35,6 +35,9 @@ const VILLAGE_SIZE_METRES := 100.0
 @export var asset_cache_root: String = AssetLibrary.CACHE_ROOT
 @export_tool_button("Neu generieren") var regenerate_action: Callable = regenerate
 
+var terrain_cache_base: String = MeshCache.DEFAULT_ROOT
+var obsolete_cache_roots: Array[String] = MeshCache.OBSOLETE_ROOTS.duplicate()
+
 ## The stats of the last generate(); the main scene reads them after the signal has fired.
 var last_stats: Dictionary = {}
 ## The plan of the last generate(), for nodes that place more on the same world.
@@ -70,7 +73,7 @@ func regenerate() -> void:
 
 
 func generate(force: bool = false) -> void:
-	MeshCache.remove_obsolete_roots(MeshCache.obsolete_roots)
+	MeshCache.remove_obsolete_roots(obsolete_cache_roots)
 	_ensure_materials()
 	var start := Time.get_ticks_msec()
 	var stats := {"voxels": 0, "from_cache": false}
@@ -147,7 +150,7 @@ func _load_or_build(
 		return _build_meshes(stats, plan)
 	var asset_key := AssetLibrary.cache_key(asset_folder, params.voxel_size, plan.assets)
 	var cache := MeshCache.new(
-		cache_key_for(params, asset_key), MeshCache.root + params.cache_suffix()
+		cache_key_for(params, asset_key), terrain_cache_base + params.cache_suffix()
 	)
 	if not force and cache.has_all():
 		var cached := cache.load_all()

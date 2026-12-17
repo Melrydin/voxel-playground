@@ -1,32 +1,25 @@
 extends GutTest
 
+const TERRAIN_CACHE := "user://voxel_cache_test"
 const ASSET_CACHE := "user://voxel_cache_test_assets"
 const GroveParams := preload("res://tests/world/grove_params.gd")
 const SLAB_PARAMS := preload("res://tests/world/test_world_blueprint.gd").SlabParams
 
 
-func before_all() -> void:
-	MeshCache.root = "user://voxel_cache_test"
-	MeshCache.obsolete_roots = []
-
-
 func after_all() -> void:
-	MeshCache.clear_all()
+	MeshCache.clear_all(TERRAIN_CACHE)
 	MeshCache.clear_all(ASSET_CACHE)
 	MeshCache.clear_all(ASSET_CACHE + AssetLibrary.LOD_CACHE_SUFFIX)
-	MeshCache.root = MeshCache.DEFAULT_ROOT
-	MeshCache.obsolete_roots = MeshCache.OBSOLETE_ROOTS.duplicate()
 
 
 func test_generate_removes_obsolete_roots() -> void:
 	var stale := "user://test_obsolete_generate"
 	DirAccess.make_dir_recursive_absolute(stale.path_join("key"))
 	FileAccess.open(stale.path_join("key/x.res"), FileAccess.WRITE).close()
-	MeshCache.obsolete_roots = [stale] as Array[String]
 	var generator := _generator(_small(), false)
+	generator.obsolete_cache_roots = [stale]
 	add_child_autofree(generator)
 	assert_false(DirAccess.dir_exists_absolute(stale))
-	MeshCache.obsolete_roots = []
 
 
 func _small() -> GroveParams:
@@ -38,6 +31,8 @@ func _generator(params: GroveParams, use_cache: bool) -> WorldGenerator:
 	generator.params = params
 	generator.use_cache = use_cache
 	generator.asset_cache_root = ASSET_CACHE
+	generator.obsolete_cache_roots = []
+	generator.terrain_cache_base = TERRAIN_CACHE
 	return generator
 
 
@@ -72,6 +67,7 @@ func test_streaming_start_skips_folder_digest() -> void:
 	params.map_size = 128
 	generator.params = params
 	generator.asset_cache_root = ASSET_CACHE
+	generator.obsolete_cache_roots = []
 	var calls_before := AssetLibrary.cache_key_calls
 	add_child_autofree(generator)
 	assert_true(generator.has_node("WorldStreamer"))
@@ -189,7 +185,7 @@ func test_region_sits_at_its_origin() -> void:
 
 
 func test_cache_roundtrip() -> void:
-	MeshCache.clear_all()
+	MeshCache.clear_all(TERRAIN_CACHE)
 	var params := _small()
 	var first := _generator(params, true)
 	watch_signals(first)
@@ -213,11 +209,11 @@ func test_cache_roundtrip() -> void:
 		first.get_node("Assets").get_child_count(),
 		"asset instances come from placement, not from the terrain cache"
 	)
-	MeshCache.clear_all()
+	MeshCache.clear_all(TERRAIN_CACHE)
 
 
 func test_cache_ignored_after_param_change() -> void:
-	MeshCache.clear_all()
+	MeshCache.clear_all(TERRAIN_CACHE)
 	var params := _small()
 	add_child_autofree(_generator(params, true))
 	var changed := _small()
@@ -226,7 +222,7 @@ func test_cache_ignored_after_param_change() -> void:
 	watch_signals(second)
 	add_child_autofree(second)
 	assert_false(get_signal_parameters(second, "generated")[0].from_cache)
-	MeshCache.clear_all()
+	MeshCache.clear_all(TERRAIN_CACHE)
 
 
 ## Editing a builder must invalidate cached meshes, not only changing parameters.
@@ -263,27 +259,29 @@ func test_code_sources_skip_agent_scripts() -> void:
 ## Each world keeps its own cache root: MeshCache keeps only the newest key per root, so a
 ## shared root would rebuild one world after every start of the other.
 func test_two_worlds_keep_their_own_terrain_cache() -> void:
-	MeshCache.clear_all()
+	MeshCache.clear_all(TERRAIN_CACHE)
 	var params := _small()
 	add_child_autofree(_generator(params, true))
 	var other: WorldParams = SLAB_PARAMS.new()
 	var slab := WorldGenerator.new()
 	slab.params = other
 	slab.asset_cache_root = ASSET_CACHE
+	slab.terrain_cache_base = TERRAIN_CACHE
+	slab.obsolete_cache_roots = []
 	add_child_autofree(slab)
 	var again := _generator(params, true)
 	watch_signals(again)
 	add_child_autofree(again)
 	assert_true(get_signal_parameters(again, "generated")[0].from_cache)
-	MeshCache.clear_all()
-	MeshCache.clear_all(MeshCache.root + other.cache_suffix())
+	MeshCache.clear_all(TERRAIN_CACHE)
+	MeshCache.clear_all(TERRAIN_CACHE + other.cache_suffix())
 
 
 ## A cache folder with a chunk missing must rebuild, not show a hole forever.
 func test_incomplete_cache_rebuilds() -> void:
 	var params := _small()
 	add_child_autofree(_generator(params, true))
-	var folder := MeshCache.root.path_join(generator_key(params))
+	var folder := TERRAIN_CACHE.path_join(generator_key(params))
 	DirAccess.remove_absolute(folder.path_join(MeshCache.chunk_name(Vector3i.ZERO) + ".res"))
 	var second := _generator(params, true)
 	watch_signals(second)

@@ -3,21 +3,15 @@ extends GutTest
 ## shadow caster per tile and distance, both layers drawn at exactly the lod boundary (continuity over
 ## exclusivity), wind bounds, winter swap, and an untouched default layout.
 
+const TERRAIN_CACHE := "user://voxel_cache_test"
 const ASSET_CACHE := "user://voxel_cache_test_assets"
 const GroveParams := preload("res://tests/world/grove_params.gd")
 
 
-func before_all() -> void:
-	MeshCache.root = "user://voxel_cache_test"
-	MeshCache.obsolete_roots = []
-
-
 func after_all() -> void:
-	MeshCache.clear_all()
+	MeshCache.clear_all(TERRAIN_CACHE)
 	MeshCache.clear_all(ASSET_CACHE)
 	MeshCache.clear_all(ASSET_CACHE + AssetLibrary.LOD_CACHE_SUFFIX)
-	MeshCache.root = MeshCache.DEFAULT_ROOT
-	MeshCache.obsolete_roots = MeshCache.OBSOLETE_ROOTS.duplicate()
 
 
 func _small() -> GroveParams:
@@ -29,6 +23,8 @@ func _generator(params: GroveParams, use_cache: bool) -> WorldGenerator:
 	generator.params = params
 	generator.use_cache = use_cache
 	generator.asset_cache_root = ASSET_CACHE
+	generator.obsolete_cache_roots = []
+	generator.terrain_cache_base = TERRAIN_CACHE
 	return generator
 
 

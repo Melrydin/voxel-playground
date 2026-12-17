@@ -18,22 +18,17 @@ const OBSOLETE_ROOTS: Array[String] = [
 	"user://voxel_cache_agents_lod",
 ]
 
-## Tests empty this so generating a world never deletes the real folders.
-static var obsolete_roots: Array[String] = OBSOLETE_ROOTS.duplicate()
-## Tests point this elsewhere so they never wipe the real cache.
-static var root: String = DEFAULT_ROOT
-
 var _root: String
 var _folder: String
 
 
 func _init(cache_key: String, cache_root: String = "") -> void:
-	_root = cache_root if not cache_root.is_empty() else root
+	_root = cache_root if not cache_root.is_empty() else DEFAULT_ROOT
 	_folder = _root.path_join(cache_key)
 
 
 static func clear_all(cache_root: String = "") -> void:
-	var folder_root := cache_root if not cache_root.is_empty() else root
+	var folder_root := cache_root if not cache_root.is_empty() else DEFAULT_ROOT
 	if not DirAccess.dir_exists_absolute(folder_root):
 		return
 	for folder in DirAccess.get_directories_at(folder_root):
