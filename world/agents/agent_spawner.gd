@@ -34,6 +34,33 @@ static func pen_home(
 	return Rect2()
 
 
+## The zone round the pen the house loop keeps out of; empty without a pen, so the loop gets no
+## pen stops (growing an empty rect would invent one).
+static func pen_keepout(home: Rect2) -> Rect2:
+	return home.grow(PEN_INSET) if home.has_area() else Rect2()
+
+
+## How many of `total` villagers each of `bodies` body types gets: the remainder goes to the
+## first bodies.
+static func split_counts(total: int, bodies: int) -> Array[int]:
+	var counts: Array[int] = []
+	for body in bodies:
+		counts.append(total / bodies + (1 if body < total % bodies else 0))
+	return counts
+
+
+## The house loop as one body walks it: reversed and from the other end, so two bodies meet.
+static func loop_order(points: Array[Vector2], reversed: bool) -> Array[Vector2]:
+	if not reversed:
+		return points
+	var turned := points.duplicate()
+	turned.reverse()
+	var half := turned.size() / 2
+	var ordered: Array[Vector2] = []
+	ordered.assign(turned.slice(half) + turned.slice(0, half))
+	return ordered
+
+
 static func spawn_sheep(
 	herd: Herd, count: int, home: Rect2, walk: WalkMap, world_seed: int
 ) -> void:

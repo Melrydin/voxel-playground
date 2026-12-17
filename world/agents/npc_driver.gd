@@ -26,7 +26,7 @@ static func step(
 	if herd.waits[index] > 0.0:
 		herd.waits[index] -= delta
 		return
-	herd.actions[index] = VillagerCrowd.ACTION_NONE
+	herd.actions[index] = Herd.Action.NONE
 	if walker.waiting:
 		# The next stop, not the same: a walkable stop can still be closed in, like the pen.
 		if walker.retry_due(delta):
@@ -65,4 +65,4 @@ static func _walk(herd: Herd, index: int, walker: NpcWalker, delta: float) -> vo
 	if walker.arrived():
 		var unit := WorldHash.unit(index, walker.stop_index, 0, SALT_PAUSE)
 		herd.waits[index] = lerpf(PAUSE_MIN, PAUSE_MAX, unit)
-		herd.actions[index] = VillagerCrowd.ACTION_WORK
+		herd.actions[index] = Herd.Action.WORK

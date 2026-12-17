@@ -4,17 +4,15 @@ extends SceneTree
 ##   <GODOT> --headless --path <PROJ> -s tools/assets/bake_villagers.gd
 
 const SOURCE_FOLDER := "res://assets/characters"
-const BAKED_FOLDER := "res://assets/characters/baked"
-const NAMES: Array[String] = ["villager_man", "villager_woman"]
 const FPS := 30
 
 
 func _initialize() -> void:
-	DirAccess.make_dir_recursive_absolute(BAKED_FOLDER)
-	for villager in NAMES:
-		var scene: PackedScene = load(SOURCE_FOLDER.path_join(villager + ".glb"))
+	DirAccess.make_dir_recursive_absolute(BakedVillager.FOLDER)
+	for villager in BakedVillager.BODIES:
+		var scene: PackedScene = load(SOURCE_FOLDER.path_join(String(villager) + ".glb"))
 		var baked := BoneBake.bake(scene, FPS)
-		var path := BAKED_FOLDER.path_join(villager + ".res")
+		var path := BakedVillager.path_of(villager)
 		var error := ResourceSaver.save(baked, path, ResourceSaver.FLAG_COMPRESS)
 		if error != OK:
 			Log.error("%s: %s" % [path, error_string(error)], "Bake")

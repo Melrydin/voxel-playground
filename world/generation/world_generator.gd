@@ -48,6 +48,8 @@ var _seasonal := SeasonalAssets.new()
 
 ## Everything the terrain and the asset instances are derived from.
 class WorldPlan:
+	## The folder `assets` were loaded from; its .vxa bytes key their meshes.
+	var asset_folder: String
 	var palette: VoxelPalette
 	var blueprint: WorldBlueprint
 	var assets: Dictionary[StringName, VoxelAsset]
@@ -116,6 +118,7 @@ static func cache_key_for(world: WorldParams, asset_key: String) -> String:
 
 static func plan_world(world: WorldParams, folder: String) -> WorldPlan:
 	var plan := WorldPlan.new()
+	plan.asset_folder = folder
 	plan.palette = DefaultPalette.build()
 	plan.blueprint = world.create_blueprint()
 	plan.assets = AssetLibrary.load_folder(folder, plan.palette)

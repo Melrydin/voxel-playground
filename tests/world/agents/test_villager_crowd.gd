@@ -32,7 +32,7 @@ func test_crowd_picks_clip_by_speed() -> void:
 		var index := herd.add(Vector2(1, 1), 0.0)
 		herd.speeds[index] = speed
 	var working := herd.add(Vector2(2, 2), 0.0)
-	herd.actions[working] = VillagerCrowd.ACTION_WORK
+	herd.actions[working] = Herd.Action.WORK
 	var crowd := _crowd(herd)
 	crowd.sync()
 	var buffer := crowd.buffer()

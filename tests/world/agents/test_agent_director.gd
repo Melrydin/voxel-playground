@@ -9,12 +9,12 @@ var params: OverworldParams
 
 
 func before_all() -> void:
-	AgentDirector.cache_root = CACHE
 	var scene := (load("res://scenes/overworld/overworld.tscn") as PackedScene).instantiate()
 	params = (scene.get_node("WorldGenerator") as WorldGenerator).params
 	scene.free()
 	var plan := WorldGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
 	director = AgentDirector.new()
+	director.cache_root = CACHE
 	add_child(director)
 	director.start(plan, params)
 
@@ -23,7 +23,6 @@ func after_all() -> void:
 	director.free()
 	MeshCache.clear_all(CACHE)
 	MeshCache.clear_all(CACHE + AssetLibrary.LOD_CACHE_SUFFIX)
-	AgentDirector.cache_root = AgentDirector.DEFAULT_CACHE_ROOT
 
 
 func test_twelve_sheep_in_the_pen() -> void:
@@ -84,3 +83,33 @@ func test_large_streaming_map_keeps_agent_navigation_local() -> void:
 	var step := walker.advance(0.5)
 	assert_lt(step.distance_to(Vector2(500.0, 501.0)), 0.51)
 	assert_gt(step.x, 500.0)
+
+
+func _sheep_folder(root: String, depth: int) -> WorldGenerator.WorldPlan:
+	var palette := DefaultPalette.build()
+	var lod := root.path_join(AssetLibrary.LOD_SUBFOLDER)
+	DirAccess.make_dir_recursive_absolute(lod)
+	var plan := WorldGenerator.WorldPlan.new()
+	plan.asset_folder = root
+	plan.palette = palette
+	for target in [root, lod]:
+		var asset := VoxelAsset.new()
+		asset.name = &"sheep"
+		asset.palette = palette
+		asset.grid = VoxelGrid.new()
+		asset.grid.fill_box(Vector3i.ZERO, Vector3i(4, 4, depth), palette.id_of(&"moss"))
+		assert_eq(VoxelAssetFile.save_file(asset, target.path_join("sheep.vxa")), OK)
+		plan.assets[&"sheep"] = asset
+	return plan
+
+
+## The sheep meshes were keyed by the default folder's bytes, so a plan from another folder
+## got the default sheep back from the cache.
+func test_custom_sheep_folder_keys_both_meshes() -> void:
+	var root := "user://test_sheep_folders"
+	var cache := root.path_join("cache")
+	var short := AgentDirector.sheep_meshes(_sheep_folder(root.path_join("a"), 6), 0.05, cache)
+	var long := AgentDirector.sheep_meshes(_sheep_folder(root.path_join("b"), 12), 0.05, cache)
+	assert_ne(short[0].get_aabb(), long[0].get_aabb(), "full mesh")
+	assert_ne(short[1].get_aabb(), long[1].get_aabb(), "half-resolution mesh")
+	OS.move_to_trash(ProjectSettings.globalize_path(root))

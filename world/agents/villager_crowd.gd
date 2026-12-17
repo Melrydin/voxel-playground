@@ -4,9 +4,6 @@ extends Node3D
 ## bone texture. Allocated once at capacity like HerdView; only visible_instance_count moves.
 
 const SHADER := preload("res://voxel/shaders/villager.gdshader")
-const ACTION_NONE := 0
-const ACTION_WORK := 1
-const ACTION_WAVE := 2
 const IDLE_BELOW := 0.1
 const RUN_FROM := 2.5
 ## Metres per second at which the walk clip's feet do not slide.
@@ -101,9 +98,9 @@ func _write(slot: int, index: int) -> void:
 
 static func clip_for(speed: float, action: int) -> String:
 	if speed < IDLE_BELOW:
-		if action == ACTION_WORK:
+		if action == Herd.Action.WORK:
 			return "work"
-		return "wave" if action == ACTION_WAVE else "idle"
+		return "wave" if action == Herd.Action.WAVE else "idle"
 	return "walk" if speed < RUN_FROM else "run"
 
 

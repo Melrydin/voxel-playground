@@ -98,3 +98,23 @@ func test_far_npc_stands_without_a_path() -> void:
 	NpcDriver.step(herd, 0, walker, schedule, walk, walk.to_astar(), 0.1, 19.0)
 	assert_true(walker.arrived(), "stands, ready to head for the next stop")
 	assert_eq(walker.position, Vector2(7, 8))
+
+
+## The driver only writes the action byte; mapping it to a clip belongs to the renderer.
+func test_npc_actions_without_renderer() -> void:
+	var source := FileAccess.get_file_as_string("res://world/agents/npc_driver.gd")
+	assert_false(source.contains("VillagerCrowd"), "driver does not reach into the view")
+	var herd := Herd.new(&"villager_man")
+	herd.add(Vector2(2, 2), 0.0)
+	var schedule := NpcSchedule.new()
+	schedule.stops = [Vector3(2, 2, 0.0), Vector3(3, 2, 12.0)]
+	var walker := NpcWalker.new()
+	var walk := WalkMap.new(0.5, 20.0)
+	var astar := walk.to_astar()
+	var worked := false
+	for step in 200:
+		NpcDriver.step(herd, 0, walker, schedule, walk, astar, 0.05, 1.0)
+		worked = worked or herd.actions[0] == Herd.Action.WORK
+	assert_true(worked, "works at the stop")
+	assert_eq(Herd.Action.WORK, 1)
+	assert_eq(Herd.Action.WAVE, 2)

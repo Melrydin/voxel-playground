@@ -99,3 +99,32 @@ func test_scattered_sheep_stay_out_of_closed_areas() -> void:
 	AgentSpawner.spawn_sheep(herd, 60, Rect2(), walk, 1)
 	for position in herd.positions:
 		assert_true(walk.in_main_region(position), str(position))
+
+
+func test_counts_split_by_quotient_and_remainder() -> void:
+	assert_eq(AgentSpawner.split_counts(12, 3), [4, 4, 4] as Array[int])
+	assert_eq(AgentSpawner.split_counts(13, 2), [7, 6] as Array[int])
+	assert_eq(AgentSpawner.split_counts(1, 2), [1, 0] as Array[int])
+	assert_eq(AgentSpawner.split_counts(0, 2), [0, 0] as Array[int])
+
+
+func test_missing_pen_adds_no_pen_stops() -> void:
+	var cabin := Rect2(13, 8, 4, 4)
+	var door := Vector2(14, 12.2)
+	var walk := WalkMap.new(0.5, 40.0)
+	walk.block_rect(cabin)
+	var without := AgentSpawner.pen_keepout(AgentSpawner.pen_home([], _bounds(), VOXEL))
+	assert_false(without.has_area())
+	var bare := AgentSpawner.house_points(cabin, door, PackedVector2Array(), Rect2(), walk)
+	assert_eq(AgentSpawner.house_points(cabin, door, PackedVector2Array(), without, walk), bare)
+	var home := AgentSpawner.pen_home([_pen()], _bounds(), VOXEL)
+	assert_true(AgentSpawner.pen_keepout(home).encloses(home))
+
+
+func test_loop_order_reverses_and_starts_from_the_other_end() -> void:
+	var points: Array[Vector2] = [Vector2(0, 0), Vector2(1, 0), Vector2(2, 0), Vector2(3, 0)]
+	assert_eq(AgentSpawner.loop_order(points, false), points)
+	var reversed := AgentSpawner.loop_order(points, true)
+	assert_eq(
+		reversed, [Vector2(1, 0), Vector2(0, 0), Vector2(3, 0), Vector2(2, 0)] as Array[Vector2]
+	)

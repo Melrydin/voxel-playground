@@ -2,6 +2,9 @@ class_name Herd
 extends RefCounted
 ## All agents of one species as parallel packed arrays: index i is one agent in every array.
 
+## What an agent does besides walking; the renderer maps it to a clip.
+enum Action { NONE = 0, WORK = 1, WAVE = 2 }
+
 var species: StringName
 ## Metres on the ground plane (x, z).
 var positions := PackedVector2Array()
@@ -17,7 +20,7 @@ var tiers := PackedByteArray()
 var waits := PackedFloat32Array()
 ## Seconds not yet simulated: mid and far agents collect them until they are stepped.
 var pending := PackedFloat32Array()
-## What an agent does besides walking; villagers play VillagerCrowd.ACTION_WORK at a stop.
+## What an agent does besides walking; villagers work at a stop (Action.WORK).
 var actions := PackedByteArray()
 ## Where the herd may roam, in metres; an empty rect means the whole map.
 var home := Rect2()
