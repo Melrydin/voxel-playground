@@ -233,6 +233,28 @@ After changing a villager `.glb`, bake again and commit the `.res` files.
   `Log.warn`, `Log.error`. Direct console output is restricted to `Log` itself;
   `tools/quality/check_gdscript.py` enforces this.
 
+## Design principles
+
+- **KISS.** Choose the simplest design that solves today's problem. No speculative
+  abstraction, no base class or interface for a single implementation, no configuration
+  nobody sets. A plain static function beats a class; a `const` table beats a registry.
+  When KISS and SOLID pull apart, KISS wins until a second real use case exists.
+- **SOLID**, read for typed GDScript:
+  - *Single responsibility* — a class or script changes for one reason. Data
+    (`Resource`), pure logic (`RefCounted`, static functions) and scene glue (`Node`) live
+    apart. A file approaching the 500-line cap is a sign of mixed responsibilities, not a
+    reason to raise the cap or move code to a vague `utils`.
+  - *Open/closed* — extend by adding a class or a data entry (a new `WorldParams`
+    subclass, a recipe in `AssetCatalog`, a weather preset), not by growing `match` or
+    `if` chains in a central script.
+  - *Liskov substitution* — a subclass honours its parent's contract: a `WorldParams`
+    subclass returns a complete `WorldBlueprint`, a mesher backend returns the same arrays.
+  - *Interface segregation* — functions take the narrow data they need (a grid, a palette,
+    a few scalars), not a whole generator, view or params object "just in case".
+  - *Dependency inversion* — logic depends on data contracts and injected parameters, not
+    on concrete nodes, autoload-style globals or the scene tree. Backends (native or
+    GDScript) are chosen at one seam and hidden behind the same function signature.
+
 ## Conventions
 
 - `snake_case` for variables, functions, signals, files and folders;
