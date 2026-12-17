@@ -42,13 +42,11 @@ func _select_padding() -> bool:
 			Log.warn("ignoring --chunk-padding=%s (native or script)" % mode, CATEGORY)
 		else:
 			_params.native_padding = mode == "native"
-	if (
-		VoxelMesher.effective_padding(_params.native_padding) == &"native"
-		or not _params.native_padding
-	):
-		return true
-	Log.error("--chunk-padding=native needs build_arrays_from_neighbours in the library", CATEGORY)
-	return false
+	if _params.native_padding and VoxelMesher.effective_padding(true) != &"native":
+		Log.warn(
+			"no build_arrays_from_neighbours in the library, timing the script padding", CATEGORY
+		)
+	return true
 
 
 func _run() -> void:

@@ -36,12 +36,13 @@ func test_retired_particles_flag_warns() -> void:
 func test_chunk_padding_switch_copies_params() -> void:
 	var generator := WorldGenerator.new()
 	var shared := OverworldParams.new()
+	assert_true(shared.native_padding, "native padding is the default")
 	generator.params = shared
-	ExperimentFlags.apply_chunk_padding({"chunk-padding": "native"}, generator)
-	assert_true((generator.params as WorldParams).native_padding)
-	assert_false(shared.native_padding)
 	ExperimentFlags.apply_chunk_padding({"chunk-padding": "script"}, generator)
 	assert_false((generator.params as WorldParams).native_padding)
+	assert_true(shared.native_padding)
+	ExperimentFlags.apply_chunk_padding({"chunk-padding": "native"}, generator)
+	assert_true((generator.params as WorldParams).native_padding)
 	generator.free()
 
 

@@ -432,10 +432,10 @@ func test_native_padding_reaches_whole_world_meshing() -> void:
 	):
 		pending("needs the native library with build_arrays_from_neighbours")
 		return
-	var script_generator := _generator(_small(), false)
+	var reference := _small()
+	reference.native_padding = false
+	var script_generator := _generator(reference, false)
 	add_child_autofree(script_generator)
-	var trial := _small()
-	trial.native_padding = true
-	var native_generator := _generator(trial, false)
+	var native_generator := _generator(_small(), false)
 	add_child_autofree(native_generator)
 	assert_eq(_chunk_vertices(native_generator), _chunk_vertices(script_generator))

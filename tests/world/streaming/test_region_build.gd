@@ -55,10 +55,10 @@ func test_perf_28_6() -> void:
 	):
 		pending("needs the native library with build_arrays_from_neighbours")
 		return
-	var trial := params.duplicate() as OverworldParams
-	trial.native_padding = true
-	var before := RegionBuild.build(params, DefaultPalette.build(), {}, {}, Vector2i(1, 1))
-	var after := RegionBuild.build(trial, DefaultPalette.build(), {}, {}, Vector2i(1, 1))
+	var reference := params.duplicate() as OverworldParams
+	reference.native_padding = false
+	var before := RegionBuild.build(reference, DefaultPalette.build(), {}, {}, Vector2i(1, 1))
+	var after := RegionBuild.build(params, DefaultPalette.build(), {}, {}, Vector2i(1, 1))
 	assert_eq(var_to_bytes(after.terrain), var_to_bytes(before.terrain))
 
 
