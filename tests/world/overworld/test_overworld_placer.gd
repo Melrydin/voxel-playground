@@ -304,3 +304,38 @@ func test_no_bushes_when_bush_count_is_zero() -> void:
 	var placed := OverworldPlacer.place(bare, OverworldLayout.new(bare), FOOTPRINTS)
 	for placement in placed:
 		assert_false(String(placement.asset).begins_with("bush"), str(placement.position))
+
+
+## The workshop and pen are one ordered list; leaving either out must not move the other, and
+## tiling the map must still reproduce the whole.
+func test_full_equals_regional_placement_without_workshop() -> void:
+	_assert_tiles_match_full(Vector2i.ZERO, Vector2i(145, 0))
+
+
+func test_full_equals_regional_placement_without_pen() -> void:
+	_assert_tiles_match_full(Vector2i(-145, -98), Vector2i.ZERO)
+
+
+func _assert_tiles_match_full(hall_offset: Vector2i, pen_offset: Vector2i) -> void:
+	var landmarks := OverworldParams.new()
+	landmarks.map_size = 1000
+	landmarks.forest_band = 110
+	landmarks.factory_hall_offset = hall_offset
+	landmarks.sheep_pen_offset = pen_offset
+	var landmark_layout := OverworldLayout.new(landmarks)
+	var bounds: Dictionary[StringName, Rect2i] = {
+		OverworldPlacer.HALL_ASSET: Rect2i(-60, -40, 120, 80),
+		OverworldPlacer.PEN_ASSET: Rect2i(-60, -40, 120, 80),
+	}
+	var full := OverworldPlacer.place(landmarks, landmark_layout, FOOTPRINTS, bounds)
+	var tiled: Array[AssetPlacement] = []
+	for z in range(0, 1000, 250):
+		for x in range(0, 1000, 250):
+			var area := Rect2i(x, z, 250, 250)
+			tiled.append_array(
+				OverworldPlacer.place_in(landmarks, landmark_layout, FOOTPRINTS, area, bounds)
+			)
+	assert_eq(_keys(tiled), _keys(full))
+	var names := full.map(func(placement: AssetPlacement) -> StringName: return placement.asset)
+	assert_eq(names.has(OverworldPlacer.HALL_ASSET), hall_offset != Vector2i.ZERO)
+	assert_eq(names.has(OverworldPlacer.PEN_ASSET), pen_offset != Vector2i.ZERO)

@@ -40,12 +40,15 @@ func uses_color8_terrain() -> bool:
 	return terrain_color8 and streaming
 
 
-## Voxels along one side of the square world.
+## Voxels along one side of the square world; every world type must say.
 func world_size() -> int:
+	assert(false, "%s must implement world_size()" % get_script().resource_path)
 	return 0
 
 
+## How the world is laid out; every world type must say.
 func create_blueprint() -> WorldBlueprint:
+	assert(false, "%s must implement create_blueprint()" % get_script().resource_path)
 	return null
 
 

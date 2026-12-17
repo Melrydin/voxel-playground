@@ -7,9 +7,7 @@ extends GutTest
 class SlabBlueprint:
 	extends WorldBlueprint
 
-	func build_terrain(
-		grid: VoxelGrid, palette: VoxelPalette, _placements: Array[AssetPlacement]
-	) -> void:
+	func build_terrain(grid: VoxelGrid, palette: VoxelPalette) -> void:
 		grid.fill_box(Vector3i.ZERO, Vector3i(63, 0, 63), palette.id_of(&"meadow_mid"))
 
 
@@ -120,3 +118,23 @@ func test_overworld_places_assets_per_area() -> void:
 	var alone := blueprint.place_assets_in(footprints, {}, area)
 	assert_eq(alone.size(), inside.size())
 	assert_gt(alone.size(), 0)
+
+
+## The terrain used to take the placements as an argument; it must not depend on them, so
+## regions can build it without placing anything first.
+func test_terrain_ignores_placements() -> void:
+	var params := OverworldParams.new()
+	params.map_size = 128
+	params.forest_band = 20
+	params.river_width = 12
+	params.river_meander = 6
+	var plan := WorldGenerator.WorldPlan.new()
+	plan.palette = DefaultPalette.build()
+	plan.blueprint = params.create_blueprint()
+	var without := WorldGenerator.build_grid(plan)
+	plan.placements = plan.blueprint.place_assets({&"oak_1": 19, &"cabin": 40})
+	assert_gt(plan.placements.size(), 0)
+	var with_placements := WorldGenerator.build_grid(plan)
+	assert_eq(with_placements.chunk_keys(), without.chunk_keys())
+	for key in without.chunk_keys():
+		assert_eq(hash(with_placements.get_chunk(key)), hash(without.get_chunk(key)), str(key))

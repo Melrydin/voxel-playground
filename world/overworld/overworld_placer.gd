@@ -32,8 +32,8 @@ class Placing:
 	var params: OverworldParams
 	var layout: OverworldLayout
 	var footprints: Dictionary[StringName, int]
-	var hall_area: Rect2i
-	var pen_area: Rect2i
+	## Workshop and pen as {name, offset, area}; area is empty when the landmark is left out.
+	var landmarks: Array[Dictionary]
 	## The largest reach of any oak or bush.
 	var reach: int
 
@@ -59,11 +59,10 @@ static func place(
 	params: OverworldParams,
 	layout: OverworldLayout,
 	footprints: Dictionary[StringName, int],
-	hall: Rect2i = Rect2i(),
-	pen: Rect2i = Rect2i()
+	bounds: Dictionary[StringName, Rect2i] = {}
 ) -> Array[AssetPlacement]:
 	var whole := Rect2i(0, 0, params.map_size, params.map_size)
-	return place_in(params, layout, footprints, whole, hall, pen)
+	return place_in(params, layout, footprints, whole, bounds)
 
 
 ## The placements whose pivot lies in area.
@@ -72,10 +71,9 @@ static func place_in(
 	layout: OverworldLayout,
 	footprints: Dictionary[StringName, int],
 	area: Rect2i,
-	hall: Rect2i = Rect2i(),
-	pen: Rect2i = Rect2i()
+	bounds: Dictionary[StringName, Rect2i] = {}
 ) -> Array[AssetPlacement]:
-	var placing := _make_placing(params, layout, footprints, hall, pen)
+	var placing := _make_placing(params, layout, footprints, bounds)
 	var placed := _landmarks(placing)
 	var oak_margin := _oak_margin(placing)
 	var oak_candidates := _oak_candidates(placing, area.grow(oak_margin + 2 * placing.reach))
@@ -103,8 +101,7 @@ static func _make_placing(
 	params: OverworldParams,
 	layout: OverworldLayout,
 	footprints: Dictionary[StringName, int],
-	hall: Rect2i,
-	pen: Rect2i
+	bounds: Dictionary[StringName, Rect2i]
 ) -> Placing:
 	var placing := Placing.new()
 	placing.params = params
@@ -113,9 +110,19 @@ static func _make_placing(
 	placing.reach = 1
 	for asset in available(placing, AssetPlacer.OAKS + AssetPlacer.BUSHES):
 		placing.reach = maxi(placing.reach, footprints[asset])
-	placing.hall_area = _landmark_area(placing, placing.params.factory_hall_offset, hall)
-	placing.pen_area = _landmark_area(placing, placing.params.sheep_pen_offset, pen)
+	for landmark in _landmark_list(params):
+		var footprint: Rect2i = bounds.get(landmark.name, Rect2i())
+		landmark.area = _landmark_area(placing, landmark.offset, footprint)
+		placing.landmarks.append(landmark)
 	return placing
+
+
+## The workshop and the pen in placement order; the cabin anchors both offsets.
+static func _landmark_list(params: OverworldParams) -> Array[Dictionary]:
+	return [
+		{"name": HALL_ASSET, "offset": params.factory_hall_offset},
+		{"name": PEN_ASSET, "offset": params.sheep_pen_offset},
+	]
 
 
 static func _landmarks(placing: Placing) -> Array[AssetPlacement]:
@@ -123,12 +130,11 @@ static func _landmarks(placing: Placing) -> Array[AssetPlacement]:
 	var cabin := placing.layout.cabin_position()
 	if placing.footprints.has(CABIN_ASSET):
 		placed.append(AssetPlacement.new(CABIN_ASSET, cabin, 0))
-	if placing.hall_area.has_area():
-		var offset := placing.params.factory_hall_offset
-		placed.append(AssetPlacement.new(HALL_ASSET, cabin + Vector3i(offset.x, 0, offset.y), 0))
-	if placing.pen_area.has_area():
-		var offset := placing.params.sheep_pen_offset
-		placed.append(AssetPlacement.new(PEN_ASSET, cabin + Vector3i(offset.x, 0, offset.y), 0))
+	for landmark in placing.landmarks:
+		if landmark.area.has_area():
+			var offset: Vector2i = landmark.offset
+			var spot := cabin + Vector3i(offset.x, 0, offset.y)
+			placed.append(AssetPlacement.new(landmark.name, spot, 0))
 	return placed
 
 
@@ -287,8 +293,9 @@ static func is_valid(placing: Placing, asset: StringName, spot: Vector3i) -> boo
 	var keep_out := placing.layout.clearing_radius() + reach
 	if Vector2(spot.x - cabin.x, spot.z - cabin.z).length() < keep_out:
 		return false
-	for landmark in [placing.hall_area, placing.pen_area]:
-		if landmark.has_area() and landmark.grow(reach).has_point(Vector2i(spot.x, spot.z)):
+	for landmark in placing.landmarks:
+		var area: Rect2i = landmark.area
+		if area.has_area() and area.grow(reach).has_point(Vector2i(spot.x, spot.z)):
 			return false
 	return true
 

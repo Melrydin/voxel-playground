@@ -26,22 +26,16 @@ func placeable_assets() -> Array[StringName]:
 func place_assets(
 	footprints: Dictionary[StringName, int], bounds: Dictionary[StringName, Rect2i] = {}
 ) -> Array[AssetPlacement]:
-	var hall: Rect2i = bounds.get(OverworldPlacer.HALL_ASSET, Rect2i())
-	var pen: Rect2i = bounds.get(OverworldPlacer.PEN_ASSET, Rect2i())
-	return OverworldPlacer.place(params, layout, footprints, hall, pen)
+	return OverworldPlacer.place(params, layout, footprints, bounds)
 
 
 func place_assets_in(
 	footprints: Dictionary[StringName, int], bounds: Dictionary[StringName, Rect2i], area: Rect2i
 ) -> Array[AssetPlacement]:
-	var hall: Rect2i = bounds.get(OverworldPlacer.HALL_ASSET, Rect2i())
-	var pen: Rect2i = bounds.get(OverworldPlacer.PEN_ASSET, Rect2i())
-	return OverworldPlacer.place_in(params, layout, footprints, area, hall, pen)
+	return OverworldPlacer.place_in(params, layout, footprints, area, bounds)
 
 
-func build_terrain(
-	grid: VoxelGrid, palette: VoxelPalette, _placements: Array[AssetPlacement]
-) -> void:
+func build_terrain(grid: VoxelGrid, palette: VoxelPalette) -> void:
 	OverworldTerrain.build(grid, palette, params, layout)
 
 

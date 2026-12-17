@@ -197,7 +197,7 @@ func _build_meshes(stats: Dictionary, plan: WorldPlan) -> Dictionary[Vector3i, A
 
 static func build_grid(plan: WorldPlan) -> VoxelGrid:
 	var grid := VoxelGrid.new()
-	plan.blueprint.build_terrain(grid, plan.palette, plan.placements)
+	plan.blueprint.build_terrain(grid, plan.palette)
 	return grid
 
 

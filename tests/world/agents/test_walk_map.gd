@@ -21,9 +21,13 @@ class SmallParams:
 	func world_size() -> int:
 		return 400
 
+	func create_blueprint() -> WorldBlueprint:
+		return RiverBlueprint.new()
+
 
 func _map(placements: Array[AssetPlacement], bounds: Dictionary[StringName, Rect2i]) -> WalkMap:
-	return WalkMap.from_world(RiverBlueprint.new(), placements, bounds, SmallParams.new())
+	var params := SmallParams.new()
+	return WalkMap.from_world(params.create_blueprint(), placements, bounds, params)
 
 
 func test_walk_map_blocks_river_and_map_edge() -> void:

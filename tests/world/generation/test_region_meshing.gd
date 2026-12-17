@@ -32,7 +32,7 @@ func test_group_by_region_negative_edge() -> void:
 
 func test_region_matches_full_build() -> void:
 	var grid := VoxelGrid.new()
-	params.create_blueprint().build_terrain(grid, palette, [])
+	params.create_blueprint().build_terrain(grid, palette)
 	for region in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
 		var result := RegionBuild.build(params, palette, {}, {}, region)
 		assert_eq(result.region, region)

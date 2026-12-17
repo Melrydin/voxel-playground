@@ -26,17 +26,15 @@ func place_assets_in(
 	)
 
 
-func build_terrain(
-	_grid: VoxelGrid, _palette: VoxelPalette, _placements: Array[AssetPlacement]
-) -> void:
-	pass
+## Writes the whole terrain; every world type must say how. It never depends on the placements.
+func build_terrain(_grid: VoxelGrid, _palette: VoxelPalette) -> void:
+	assert(false, "%s must implement build_terrain()" % get_script().resource_path)
 
 
 ## Only the columns inside area, for worlds that can build a part alone; the others build
 ## everything.
 func build_terrain_region(grid: VoxelGrid, palette: VoxelPalette, _area: Rect2i) -> void:
-	var no_placements: Array[AssetPlacement] = []
-	build_terrain(grid, palette, no_placements)
+	build_terrain(grid, palette)
 
 
 ## The voxel layer agents stand on at (x, z): the first empty one above the ground. Worlds

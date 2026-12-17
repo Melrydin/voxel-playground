@@ -43,9 +43,7 @@ class GroveBlueprint:
 				index += 1
 		return placed
 
-	func build_terrain(
-		grid: VoxelGrid, palette: VoxelPalette, _placements: Array[AssetPlacement]
-	) -> void:
+	func build_terrain(grid: VoxelGrid, palette: VoxelPalette) -> void:
 		var context := TerrainBuilder.make_context(grid, palette, params)
 		for z in size:
 			for x in size:
