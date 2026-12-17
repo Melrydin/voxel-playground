@@ -24,8 +24,6 @@ var spawn_budget_us := 500
 ## What the last _process spawned: region count and microseconds, for per-frame traces.
 var last_spawned := 0
 var last_spawn_us := 0
-## Trial (--face-cull): "count" reports what skipping back-facing terrain directions would save.
-var face_cull: StringName = &""
 var rings: TerrainRingStream
 var forest: ForestStream
 var height_field: GPUParticlesCollisionHeightField3D
@@ -41,7 +39,6 @@ var _jobs: Dictionary[Vector2i, RegionJob] = {}
 var _finished: Dictionary[Vector2i, RegionResult] = {}
 var _collision_finished: Dictionary[Vector2i, RegionResult] = {}
 var _loaded: Dictionary[Vector2i, Node3D] = {}
-var _opaque_directions: Dictionary[Vector2i, Array] = {}
 
 
 ## One region's build on a worker thread. It holds its own copies of everything it reads, so
@@ -160,25 +157,6 @@ func region_counts() -> Dictionary:
 	}
 
 
-## For --face-cull=count: over the loaded regions in view, the opaque rectangles the camera could
-## skip because they face away, and the surface calls splitting them by direction would add.
-func face_cull_stats(camera: Camera3D) -> Dictionary:
-	var stats := {"mode": face_cull, "regions": 0, "rects": 0, "culled": 0, "extra_draws": 0}
-	for region in _regions.covering(visible_area):
-		if not _loaded.has(region) or not _opaque_directions.has(region):
-			continue
-		var counts := _opaque_directions[region]
-		var terrain := _loaded[region].get_node_or_null("Terrain") as MeshInstance3D
-		var effect := DirectionalTerrain.rejection(
-			counts, DirectionalTerrain.main_mask(camera, terrain)
-		)
-		stats.regions += 1
-		stats.rects += counts.reduce(func(sum: int, count: int) -> int: return sum + count, 0)
-		stats.culled += effect.culled
-		stats.extra_draws += effect.extra_draws
-	return stats
-
-
 func loaded_regions() -> Array[Vector2i]:
 	return _loaded.keys()
 
@@ -254,7 +232,6 @@ func _unload_far(priority: Array[Vector2i]) -> void:
 				forest.exclude_region(region, _loaded)
 			_loaded[region].queue_free()
 			_loaded.erase(region)
-			_opaque_directions.erase(region)
 
 
 ## Only completed tasks are waited for: waiting is what releases them, and it never blocks.
@@ -344,7 +321,6 @@ func _spawn(result: RegionResult) -> void:
 		forest.include_region(result.region, _loaded)
 	if measure and rings == null:
 		result.metrics.spawn_ms = (Time.get_ticks_usec() - start) / 1000.0
-		_opaque_directions[result.region] = result.metrics.directions_by_surface.opaque.duplicate()
 		_metrics.append(result.metrics)
 	if rings == null:
 		region_shown.emit(result.region)

@@ -14,17 +14,11 @@ static func line(label: String, summary: Dictionary, endpoint: Dictionary) -> St
 		"%s | %s | vram %d MB | static %d MB | sim %.2f ms | views %.2f ms"
 		% [label, PerfSampler.format(summary), video, static_memory, endpoint.sim, endpoint.views]
 	)
-	var faces: Dictionary = endpoint.face_counts
-	if not faces.is_empty():
-		text += (
-			" | face cull %d/%d rects across %d regions, %d extra draws"
-			% [faces.culled, faces.rects, faces.regions, faces.extra_draws]
-		)
 	return text
 
 
 ## Adds the endpoint's memory and streaming figures to `report` (render samples, summary and
-## metadata merged by the caller). `face_cull` stays out when empty.
+## metadata merged by the caller).
 static func finish(report: Dictionary, endpoint: Dictionary, first_visible_ms: int) -> Dictionary:
 	report.draws = report.avg_draw_calls
 	report.primitives = report.avg_primitives
@@ -36,8 +30,6 @@ static func finish(report: Dictionary, endpoint: Dictionary, first_visible_ms: i
 	var regions := RegionMetrics.summarize(endpoint.records)
 	regions.merge(endpoint.counts)
 	report.region_stats = regions
-	if not endpoint.face_counts.is_empty():
-		report.face_cull = endpoint.face_counts
 	return report
 
 

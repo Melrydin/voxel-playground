@@ -292,50 +292,6 @@ func test_metrics_are_delivered_once_per_spawn() -> void:
 		assert_gte(record.spawn_ms, record.assets_ms)
 
 
-## Lights and the height field see the terrain from elsewhere, so a camera mask never applies there.
-func test_perf_19_4() -> void:
-	assert_eq(DirectionalTerrain.shadow_mask(), FaceVisibility.ALL)
-
-
-func test_perf_19_5() -> void:
-	assert_eq(DirectionalTerrain.main_mask(null, null), FaceVisibility.ALL)
-
-
-func test_rejection_counts_dropped_rectangles_and_extra_surface_calls() -> void:
-	var counts := [10, 10, 100, 5, 10, 10]
-	var all := DirectionalTerrain.rejection(counts, FaceVisibility.ALL)
-	assert_eq([all.culled, all.extra_draws], [0, 5], "six surfaces instead of one")
-	var mask := FaceVisibility.ALL & ~(1 << 0) & ~(1 << 3)
-	var some := DirectionalTerrain.rejection(counts, mask)
-	assert_eq([some.culled, some.extra_draws], [15, 3])
-	var empty := DirectionalTerrain.rejection([0, 0, 0, 0, 0, 0], FaceVisibility.ALL)
-	assert_eq([empty.culled, empty.extra_draws], [0, 0], "no faces, no extra calls")
-
-
-## A camera far to one side faces away from some directions of every region in view.
-func test_face_cull_count_mode_reports_dropped_rectangles() -> void:
-	var streamer := _streamer()
-	streamer.measure = true
-	streamer.face_cull = DirectionalTerrain.MODE_COUNT
-	streamer.focus = Vector2(6.4, 6.4)
-	streamer.visible_area = Rect2(0.5, 0.5, 11.0, 11.0)
-	add_child_autofree(streamer)
-	await _settle(streamer)
-	var camera := Camera3D.new()
-	add_child_autofree(camera)
-	camera.global_position = Vector3(60.0, 20.0, 6.0)
-	var stats := streamer.face_cull_stats(camera)
-	assert_eq(stats.regions, 4)
-	assert_gt(stats.rects, 0)
-	assert_gt(stats.culled, 0, "a camera far to +x drops the -x faces")
-	assert_lt(stats.culled, stats.rects)
-	assert_eq(String(stats.mode), "count")
-	var endpoint := PerfEndpoint.capture(streamer, null, camera)
-	streamer.visible_area = Rect2(0.5, 0.5, 1.0, 1.0)
-	assert_eq(streamer.face_cull_stats(camera).regions, 1)
-	assert_eq(endpoint.face_counts, stats)
-
-
 ## One expensive region must not starve the queue: the first spawn of a frame is always allowed.
 func test_perf_20_1() -> void:
 	assert_true(SpawnBudget.allows(0, 1800, 1000, 2))

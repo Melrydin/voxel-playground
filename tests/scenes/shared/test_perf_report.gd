@@ -7,7 +7,6 @@ const ENDPOINT := {
 	"views": 0.5,
 	"records": [],
 	"counts": {},
-	"face_counts": {},
 }
 
 
@@ -49,24 +48,17 @@ func test_finish_marks_a_static_world_without_region_stats() -> void:
 	assert_eq(report.vram, 2097152)
 	assert_null(report.first_visible_ms)
 	assert_null(report.region_stats)
-	assert_false(report.has("face_cull"))
 
 
-func test_finish_adds_streaming_counts_and_face_cull() -> void:
+func test_finish_adds_streaming_counts() -> void:
 	var report := {"avg_draw_calls": 1, "avg_primitives": 2}
 	var endpoint := ENDPOINT.duplicate()
 	endpoint.counts = {"loaded_regions": 7}
 	var no_records: Array[Dictionary] = []
 	endpoint.records = no_records
-	endpoint.face_counts = {
-		"mode": &"count", "regions": 4, "rects": 100, "culled": 20, "extra_draws": 8
-	}
 	PerfReport.finish(report, endpoint, 1200)
 	assert_eq(report.first_visible_ms, 1200)
 	assert_eq(report.region_stats.loaded_regions, 7)
-	assert_eq(report.get("face_cull"), endpoint.face_counts)
-	var text := PerfReport.line("cabin", PerfSampler.new().summary(), endpoint)
-	assert_string_contains(text, "face cull 20/100 rects across 4 regions, 8 extra draws")
 
 
 ## The padding a run really used must be in the metadata: a stale native library falls back to the script one.

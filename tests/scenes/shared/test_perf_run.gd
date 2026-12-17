@@ -9,7 +9,6 @@ const ENDPOINT := {
 	"views": 0.0,
 	"records": [],
 	"counts": {},
-	"face_counts": {},
 }
 
 var _camera: OrbitCamera

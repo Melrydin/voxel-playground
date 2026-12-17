@@ -8,6 +8,8 @@ const RETIRED := {
 	"seam": "--seam=lower brought no visible gain; terrain rings always join exactly",
 	"region-merge": "the region merge trial was dropped",
 	"particles": "the precipitation capacity trial was dropped",
+	"face-cull":
+	"the face-direction trial was dropped; directions_by_surface stays in the perf metrics",
 }
 const VEGETATION_SHADOWS := &"shadows"
 const VEGETATION_FOREST := &"forest"

@@ -48,7 +48,6 @@ func _ready() -> void:
 		var streamer := _streamer()
 		if streamer != null:
 			streamer.measure = true
-	_apply_face_cull()
 	TerrainRingView.configure(_streamer(), _camera, _weather.height_field if _weather else null)
 	_apply_spawn_budget()
 	_fit_overworld()
@@ -136,24 +135,6 @@ func _screenshot_when_ready() -> void:
 	while not _view_complete():
 		await get_tree().process_frame
 	CliOptions.save_screenshot_and_quit(get_tree(), get_viewport(), _options.screenshot)
-
-
-## --face-cull=count reports how many terrain rectangles face away from the camera; it needs
-## --perf-detail, which turns the region metrics on.
-func _apply_face_cull() -> void:
-	if not _options.has("face-cull"):
-		return
-	var mode := StringName(String(_options["face-cull"]))
-	var streamer := _streamer()
-	if (
-		mode != DirectionalTerrain.MODE_COUNT
-		or streamer == null
-		or not streamer.measure
-		or streamer.rings != null
-	):
-		Log.warn("ignoring --face-cull=%s (count, with --perf-detail)" % mode, "WorldView")
-		return
-	streamer.face_cull = mode
 
 
 ## --spawn-us=<n> limits the time a frame spends spawning streamed regions; 0 keeps the cap alone.
@@ -290,7 +271,7 @@ func _finish_endpoint(delta: float) -> PerfRun.Status:
 	var streamer := _streamer()
 	if _ride != null and streamer != null:
 		_update_streamer(streamer, delta)
-	var endpoint := PerfEndpoint.capture(streamer, _director, get_viewport().get_camera_3d())
+	var endpoint := PerfEndpoint.capture(streamer, _director)
 	return _run.finish(endpoint, _pending_visible(), Time.get_ticks_msec())
 
 
