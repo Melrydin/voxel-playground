@@ -18,11 +18,15 @@ var _reload_started_msec := -1
 
 ## Null without a valid --route. Invalid values and an unusable --route-time are warned about.
 static func create(options: Dictionary, map_size_m: float) -> RouteRide:
-	if not options.has("route"):
-		return null
-	var route_name := StringName(String(options["route"]))
+	var route_name := StringName(String(options.get("route", "")))
 	if not BenchmarkRoute.is_valid_route(route_name):
-		Log.warn("ignoring --route=%s (stream, bounded)" % options["route"], "WorldView")
+		if options.has("route"):
+			Log.warn("ignoring --route=%s (stream, bounded)" % options["route"], "WorldView")
+		if options.has("route-time"):
+			Log.warn(
+				"ignoring --route-time=%s without a valid --route" % options["route-time"],
+				"WorldView"
+			)
 		return null
 	var ride := RouteRide.new()
 	ride.route = route_name
@@ -40,11 +44,17 @@ static func suffix(ride: RouteRide) -> String:
 	return text + (" | reload %d ms" % ride.reload_ms if ride.is_reloading() else "")
 
 
+## Report fields: a plain "static" for runs without an accepted route, no route fields.
 static func metadata(ride: RouteRide) -> Dictionary:
-	return {
-		"route_stress": ride != null and ride.is_stress(),
-		"route_seconds": ride.duration() if ride != null else null,
-	}
+	if ride == null:
+		return {"route": "static"}
+	return {"route": ride.route, "route_stress": ride.is_stress(), "route_seconds": ride.duration()}
+
+
+## How long to sample: an accepted ride lasts its schedule, whatever --fps-report asks; static runs
+## sample for --fps-report.
+static func measure_seconds(ride: RouteRide, report_seconds: float) -> float:
+	return report_seconds if ride == null else ride.duration()
 
 
 func duration() -> float:
@@ -61,11 +71,6 @@ func label() -> String:
 	if route == BenchmarkRoute.BOUNDED:
 		return "%s (%d m/s)" % [route, int(BenchmarkRoute.BOUNDED_SPEED)]
 	return String(route)
-
-
-## The bounded ride lasts as long as its speed cap needs; the 30 s ride lasts as long as asked.
-func measure_seconds(report_seconds: float) -> float:
-	return duration() if route == BenchmarkRoute.BOUNDED else report_seconds
 
 
 func pose(camera: OrbitCamera, seconds: float) -> void:

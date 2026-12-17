@@ -119,3 +119,54 @@ func test_route_time_rejects_bad_values() -> void:
 	assert_eq(BenchmarkRoute.parse_time("soon", 30.0), -1.0)
 	assert_eq(BenchmarkRoute.parse_time("-2", 30.0), -1.0)
 	assert_eq(BenchmarkRoute.parse_time("31", 30.0), -1.0)
+
+
+## Both rides stop at their schedule, so --fps-report=8 or 60 never ends a ride at the wrong stop.
+func test_ride_samples_for_its_schedule_whatever_fps_report_asks() -> void:
+	var stream := RouteRide.create({"route": "stream"}, 100.0)
+	var bounded := RouteRide.create({"route": "bounded"}, 1000.0)
+	assert_eq(RouteRide.measure_seconds(stream, 8.0), 30.0)
+	assert_eq(RouteRide.measure_seconds(stream, 60.0), 30.0)
+	assert_almost_eq(
+		RouteRide.measure_seconds(bounded, 8.0), BenchmarkRoute.duration_for(1000.0, 10.0), 0.001
+	)
+	assert_eq(RouteRide.measure_seconds(null, 8.0), 8.0, "static runs keep --fps-report")
+	assert_eq(RouteRide.measure_seconds(null, 60.0), 60.0)
+
+
+func test_reload_of_an_already_complete_endpoint_reports_zero() -> void:
+	var ride := RouteRide.create({"route": "stream"}, 100.0)
+	ride.begin_reload(5000)
+	assert_true(ride.poll_reload(0, 5000))
+	assert_eq(ride.reload_ms, 0)
+
+
+func test_reload_measures_from_the_stop_until_nothing_is_pending() -> void:
+	var ride := RouteRide.create({"route": "stream"}, 100.0)
+	ride.begin_reload(5000)
+	assert_false(ride.poll_reload(4, 5100))
+	assert_false(ride.poll_reload(1, 5200))
+	assert_true(ride.poll_reload(0, 5350))
+	assert_eq(ride.reload_ms, 350)
+
+
+func test_reload_gives_up_after_the_timeout() -> void:
+	var ride := RouteRide.create({"route": "stream"}, 100.0)
+	ride.begin_reload(0)
+	assert_false(ride.poll_reload(2, 29999))
+	assert_true(ride.poll_reload(2, 30000))
+	assert_eq(ride.reload_ms, -1)
+
+
+func test_route_metadata_exists_only_for_an_accepted_ride() -> void:
+	assert_eq(RouteRide.metadata(null), {"route": "static"})
+	var rejected := RouteRide.create({"route": "foo"}, 100.0)
+	assert_null(rejected)
+	assert_eq(RouteRide.metadata(rejected), {"route": "static"})
+	var ride := RouteRide.create({"route": "bounded"}, 100.0)
+	assert_eq(RouteRide.metadata(ride).route, &"bounded")
+	assert_true(RouteRide.metadata(ride).has("route_stress"))
+
+
+func test_route_time_without_a_valid_route_makes_no_ride() -> void:
+	assert_null(RouteRide.create({"route-time": "8", "screenshot": "a.png"}, 100.0))

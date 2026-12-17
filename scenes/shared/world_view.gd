@@ -27,8 +27,6 @@ var _render_samples: RenderSamples
 var _measured_viewport := RID()
 var _sampler := PerfSampler.new()
 var _ride: RouteRide
-var _summary := {}
-var _detail := {}
 var _frame_trace := PackedStringArray()
 var _experiment_flags: ExperimentFlags
 
@@ -333,9 +331,8 @@ func _track_fps(delta: float, duration: float) -> void:
 			RenderingServer.viewport_get_measured_render_time_cpu(_measured_viewport),
 			RenderingServer.viewport_get_measured_render_time_gpu(_measured_viewport)
 		)
-	var seconds := duration if _ride == null else _ride.measure_seconds(duration)
-	if _elapsed >= FPS_WARMUP_SECONDS + seconds:
-		_finish_measurement()
+	if _elapsed >= FPS_WARMUP_SECONDS + RouteRide.measure_seconds(_ride, duration):
+		_finish_measurement(delta)
 
 
 ## --route puts the camera on the route's first stop (--route-time: at that second), input locked.
@@ -360,15 +357,16 @@ func _drive_route(seconds: float) -> void:
 	_ride.pose(_camera, seconds)
 
 
-func _finish_measurement() -> void:
-	_save_frame_trace()
-	_summary = _sampler.summary()
-	if _render_samples != null:
-		_detail = _detail_report(_summary)
-	if _ride == null or not _ride.is_riding():
+## A ride's reload clock starts at the final pose; the report is built once the view is complete.
+func _finish_measurement(delta: float) -> void:
+	if _ride == null:
 		_report_and_quit()
 		return
 	_ride.begin_reload(Time.get_ticks_msec())
+	var streamer := _streamer()
+	if streamer != null:
+		_update_streamer(streamer, delta)
+	_poll_reload()
 
 
 func _poll_reload() -> void:
@@ -379,11 +377,14 @@ func _poll_reload() -> void:
 
 
 func _report_and_quit() -> void:
-	Log.info(_report_line(_summary), "Perf")
-	if not _detail.is_empty():
+	_save_frame_trace()
+	var summary := _sampler.summary()
+	Log.info(_report_line(summary), "Perf")
+	if _render_samples != null:
+		var detail := _detail_report(summary)
 		if _ride != null:
-			_detail.reload_ms = _ride.reload_ms
-		Log.info(JSON.stringify(_detail), "PerfJSON")
+			detail.reload_ms = _ride.reload_ms
+		Log.info(JSON.stringify(detail), "PerfJSON")
 	get_tree().quit()
 
 
@@ -472,7 +473,6 @@ func _run_metadata() -> Dictionary:
 		"backend": VoxelMesher.backend_id(),
 		"resolution": [size.x, size.y],
 		"map_size": _generator.params.world_size(),
-		"route": _options.get("route", "static"),
 		"weather": _weather.weather_name if _weather != null else null,
 		"agents": _agent_metrics(),
 		"variant": _options.get("variant", "default"),
