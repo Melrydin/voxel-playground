@@ -71,9 +71,12 @@ git submodule update --init native/godot-cpp
 pipx install scons
 scons -C native platform=linux target=template_debug
 scons -C native platform=linux target=template_release
+tools/native/publish_bin.sh   # copies cfg + .so from native/bin/ into the addon (committed there)
 ```
 
-The editor and debug runs use the debug build. The generator logs the native backend ID at startup.
+The built binaries ship inside the addon at
+`addons/voxel_playground/voxel/native/bin/`; the git-ignored `/native/bin/` is only the
+SCons output. The editor and debug runs use the debug build. The generator logs the native backend ID at startup.
 Build the extension before running the game or rebuilding assets.
 `NativeExtension` loads the library and checks which methods it exposes.
 Set `VOXEL_REQUIRE_NATIVE=1` for GUT runs that must exercise the extension.
@@ -287,12 +290,12 @@ After changing a villager `.glb`, bake again and commit the `.res` files.
   When KISS and SOLID pull apart, KISS wins until a second real use case exists.
 - **SOLID**, read for typed GDScript:
   - *Single responsibility* — a class or script changes for one reason. Data
-    (`Resource`), pure logic (`RefCounted`, static functions) and scene glue (`Node`) live
-    apart. A file approaching the 500-line cap is a sign of mixed responsibilities, not a
-    reason to raise the cap or move code to a vague `utils`.
+	(`Resource`), pure logic (`RefCounted`, static functions) and scene glue (`Node`) live
+	apart. A file approaching the 500-line cap is a sign of mixed responsibilities, not a
+	reason to raise the cap or move code to a vague `utils`.
   - *Open/closed* — extend by adding a class or a data entry (a new `WorldParams`
-    subclass, a recipe in `AssetCatalog`, a weather preset), not by growing `match` or
-    `if` chains in a central script.
+	subclass, a recipe in `AssetCatalog`, a weather preset), not by growing `match` or
+	`if` chains in a central script.
   - *Liskov substitution* — a subclass honours its parent's contract: a `WorldParams`
 	subclass returns a complete `WorldBlueprint`, a mesher backend returns the same arrays.
   - *Interface segregation* — functions take the narrow data they need (a grid, a palette,

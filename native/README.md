@@ -14,10 +14,12 @@ scons -C native platform=linux target=template_release
 
 Start or restart Godot after building. The editor and debug runs load
 `template_debug`. Release runs load `template_release`. Meshing, Overworld column generation and
-downsampling require the matching library and descriptor. Both live in
-`native/bin/`, which is ignored by Git. These commands cover runs from the project
-directory. To use the native backend in an exported build, configure the
-export to ship the descriptor and shared library as loose files.
+downsampling require the matching library and descriptor. SCons writes both into
+`native/bin/`, which is ignored by Git; `tools/native/publish_bin.sh` then copies them into
+`addons/voxel_playground/voxel/native/bin/`, where the descriptor and libraries are committed
+and ship with the addon (the cfg there points at those addon paths). These commands cover
+runs from the project directory. To use the native backend in an exported build, configure
+the export to ship the descriptor and shared library as loose files.
 
 To require the extension in GUT, run the suite with `VOXEL_REQUIRE_NATIVE=1`.
 The native tests cover mesh arrays, Overworld voxel chunks and half-resolution

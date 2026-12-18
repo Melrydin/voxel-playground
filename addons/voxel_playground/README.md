@@ -18,9 +18,30 @@ Addon, sondern im Quell-Repo des Playgrounds.
 3. Plugin aktivieren: Project Settings → Plugins → „voxel_playground" (schreibt
    `res://addons/voxel_playground/plugin.cfg` in den `[editor_plugins]`-Block der
    `project.godot`, das geht auch von Hand).
-4. Native Library: Linux x86_64 (debug/release) ist enthalten
-   (`voxel/native/bin/`). Windows/macOS: Libs aus dem Quell-Repo bauen und in dieselben
-   Pfade legen. Ohne Library mesht der Mesher leer (einmaliger Fehler im Log).
+4. Native Library: Linux x86_64 (debug/release) ist committed enthalten
+   (`voxel/native/bin/voxel_native.gdextension.cfg` plus die beiden `.so`). Ohne Library
+   mesht der Mesher leer (einmaliger Fehler im Log) — die Library ist Pflichtbestandteil
+   des Addons. Windows/macOS: TODO, sobald das Distributionsziel feststeht die `.dll`/`.dylib`
+   in derselben `bin/`-Ebene legen und als weitere `[libraries]`-Einträge in die cfg eintragen
+   (`NativeExtension.has_binary()` prüft dann pro Plattform).
+
+### Native Library bauen (nur im Quell-Repo nötig)
+
+Die C++-Quellen liegen im Quell-Repo unter `native/` (godot-cpp-Submodul, `SConstruct`) und
+bauen per SCons in das git-ignored `native/bin/`. Danach veröffentlicht
+`tools/native/publish_bin.sh` cfg + Libraries nach
+`addons/voxel_playground/voxel/native/bin/` — dort liegen sie committed und shippen mit dem
+Addon:
+
+```sh
+git submodule update --init native/godot-cpp
+scons -C native platform=linux target=template_debug
+scons -C native platform=template_release
+tools/native/publish_bin.sh
+```
+
+Nach einem Rebuild Godot neu starten; `VoxelMesherNative::version()` bei geänderter Ausgabe
+bumpen, damit die Cache-Keys wechseln.
 
 Es sind **keine** `project.godot`-Änderungen nötig: Die Shader-Globals (`voxel_palette`,
 `season`, `snow_cover`, `wind_strength`, `wetness`, `cloud_cover`, `cloud_noise`,

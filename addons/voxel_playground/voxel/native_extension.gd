@@ -5,8 +5,11 @@ extends RefCounted
 ## required — there is no script fallback; nothing here knows what the native classes compute.
 
 const MESHER_CLASS := &"VoxelMesherNative"
-const DESCRIPTOR := "res://native/bin/voxel_native.gdextension.cfg"
-const LIBRARY := "res://native/bin/libvoxel_native.linux.template_%s.x86_64.so"
+# Literal addon paths: the binaries ship inside the addon, so a host project only copies it.
+const DESCRIPTOR := "res://addons/voxel_playground/voxel/native/bin/voxel_native.gdextension.cfg"
+const LIBRARY := "res://addons/voxel_playground/voxel/native/bin/libvoxel_native.linux.template_%s.x86_64.so"
+# TODO add the windows .dll / macOS .dylib names and let has_binary() pick per platform,
+# once the distribution target is fixed and those binaries are built and committed.
 
 static var _id := _load_id()
 static var _report_mutex := Mutex.new()
