@@ -85,7 +85,7 @@ rebuild and commit the files:
 
 ```bash
 <GODOT> --headless --path <PROJ> -s tools/assets/build_assets.gd [-- --only=<name>]
-<GODOT> --path <PROJ> res://demo/scenes/asset_preview/asset_preview.tscn -- --asset=<name> [--screenshot=/abs/path.png] [--yaw=..] [--pitch=..]
+<GODOT> --path <PROJ> res://demo/scenes/asset_preview/asset_preview.tscn -- --asset=<name> [--pack=<folder>] [--screenshot=/abs/path.png] [--yaw=..] [--pitch=..]
 ```
 
 `.vxa` stores materials by name, so palette edits never break the files; adding or renaming a

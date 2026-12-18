@@ -138,7 +138,7 @@ rebuild and commit the files:
 
 ```bash
 <GODOT> --headless --path <PROJ> -s tools/assets/build_assets.gd [-- --only=<name>]
-<GODOT> --path <PROJ> res://demo/scenes/asset_preview/asset_preview.tscn -- --asset=<name> [--screenshot=/abs/path.png] [--yaw=..] [--pitch=..]
+<GODOT> --path <PROJ> res://demo/scenes/asset_preview/asset_preview.tscn -- --asset=<name> [--pack=<folder>] [--screenshot=/abs/path.png] [--yaw=..] [--pitch=..]
 ```
 
 `.vxa` stores materials by name, so palette edits never break the files; adding or renaming a
@@ -215,7 +215,8 @@ rebuilds alone. That terrain key includes the mesher backend ID too. At startup
 `WorldGenerator.generate` deletes the roots in its `obsolete_cache_roots` (default `MeshCache.OBSOLETE_ROOTS`:
 the old `voxel_cache_overworld`, `voxel_cache_assets[_lod]` and `voxel_cache_agents[_lod]`); an active root
 never belongs on that list.
-Once the agents have started, `world_view.gd` calls `WorldGenerator.release_voxel_assets()`,
+Once the agents have started, `overworld_view.gd` (in a host: `voxel_world.gd`) calls
+`WorldGenerator.release_voxel_assets()`,
 which empties `last_plan.assets` and frees about 30 MB of static memory.
 The editor also builds the world through the `@tool` generator. Its runtime dependencies
 need `@tool` too.
@@ -246,7 +247,7 @@ every 15th. Far villagers stand at their `NpcSchedule` stop. Near ones walk the 
 `AStarGrid2D` (`NpcWalker`, `NpcDriver`) and work a few seconds at each. `VillagerBody` keeps each
 body's herd, walkers and schedules; `NpcDriver` writes `Herd.Action` values, which `VillagerCrowd` maps to
 clips. `AgentDirector` in
-`overworld.tscn` owns them all, and `world_view.gd` starts it and feeds it the camera target.
+`overworld.tscn` owns them all; `overworld_view.gd` starts it and `world_view.gd` feeds it the camera target.
 Agent scripts stay out of the terrain cache key.
 
 Each villager body uses one MultiMesh. Sheep use a near and a far MultiMesh. Each is

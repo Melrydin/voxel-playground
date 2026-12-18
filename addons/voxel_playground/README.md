@@ -61,9 +61,9 @@ Godot 4.8 sind Voraussetzung.
    Die Blueprint-Subklasse implementiert mindestens `build_terrain(grid, palette)`; dazu
    optional `placeable_assets()`, `place_assets()` / `place_assets_in()`, `ground_height()`,
    `is_walkable_ground()`, `flow_map()`, `door_offset(asset)` und `path_points()` (ohne
-   Überschreiben liefern sie nichts bzw. 0). Vertrag: Terrain hängt nie von den Placements ab.
-3. Optional am selben Root: `asset_folders` (Asset-Packs, siehe unten), `palette_path`
-   (eigene `VoxelPalette`-Resource, sonst `DefaultPalette`) und `run_agents`.
+   Überschreiben liefern sie nichts bzw. 0, `is_walkable_ground()` liefert `true`). Vertrag: Terrain hängt nie von den Placements ab.
+3. Optional am selben Root: `asset_folders` (Asset-Packs, siehe unten) und `run_agents`.
+   Eine eigene Palette setzt `palette_path` an der Params-Resource.
 4. `run/main_scene` des Hosts auf die eigene Szene zeigen lassen.
 
 Die Werte am Root erreichen den Generator nur zur Laufzeit; im Editor gibt es keine Vorschau.
@@ -80,7 +80,9 @@ ohne diese Dateien bricht der Start der Agenten mit Fehlern ab.
 ## Asset-Packs (extern, aufteilbar)
 
 - Jeder Pack ist ein Ordner mit `*.vxa`-Dateien plus optionalem Unterordner `lod/`
-  (Half-Resolution-Kopien für ferne Tiles und Schatten; ein Pack ohne `lod/` ist erlaubt).
+  (Half-Resolution-Kopien für ferne Tiles und Schatten; ein Pack ohne `lod/` ist erlaubt,
+  dann zeigt das Addon auch in der Ferne das volle Mesh). Eine Kopie gilt nur für das Asset
+  desselben Packs.
 - Ein Generator liest eine Liste von Packs: `WorldGenerator.asset_folders =
   ["res://assets/packs/forest", "res://assets/packs/village"]`. Die Packs werden in
   Reihenfolge gemergt; Namenskollision: der **erste** Pack gewinnt, `VoxelLog.warn`.
@@ -89,13 +91,24 @@ ohne diese Dateien bricht der Start der Agenten mit Fehlern ab.
 - `.vxa` speichert Materialien **per Name** — die Palette muss alle Namen kennen, die die
   Packs verwenden. Umgekehrt brechen Palette-Edits die Dateien nicht.
 - Die Palette pro Welt: `WorldParams.palette_path` auf eine `VoxelPalette`-Resource (.tres)
-  setzen; leer (Default) baut das Addon `DefaultPalette.build()`. Der Generator löst sie
-  einmal pro Welt auf (`WorldParams.palette()`), reicht sie an Mesher/Materialien/Streamer
-  weiter und setzt die `voxel_palette`-Textur zur Laufzeit (`WorldMaterials.apply_palette`).
+  setzen; leer (Default) baut das Addon `DefaultPalette.build()`. Generator und Streamer
+  lösen sie über `WorldParams.palette()` auf und setzen die `voxel_palette`-Textur zur
+  Laufzeit (`WorldMaterials.apply_palette`). Die Textur ist ein Shader-Global: Pro laufendem
+  Spiel gilt **eine** Palette, die der zuletzt gebauten Welt.
   Terrain- und Asset-Cache-Keys decken die Palette ab (Variation ja, reine Farb-Edits nein —
   die liest der Shader zur Laufzeit).
 - Mesh-Caches liegen unter `user://voxel_cache_asset_meshes*/` pro Host-Projekt
   (`app_userdata/<Projektname>`), ebenso der Terrain-Cache unter `user://voxel_cache/`.
+
+## Export
+
+Ein Export läuft **noch nicht ohne Handarbeit**:
+
+- `.vxa`-Dateien kennt Godot nicht; im Export-Preset unter „Filters to export non-resource
+  files" `*.vxa` eintragen, sonst fehlen alle Assets.
+- Die native Library wird per `.gdextension.cfg` von Hand geladen und deshalb nicht
+  mitexportiert. Descriptor und Library müssen als lose Dateien ausgeliefert werden; ohne sie
+  bleibt das Terrain leer.
 
 ## Inhalt des Addons
 
