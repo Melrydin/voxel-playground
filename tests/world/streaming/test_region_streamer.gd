@@ -55,3 +55,33 @@ func test_unload_far_regions() -> void:
 	var loaded: Array[Vector2i] = [Vector2i(5, 5), Vector2i(0, 0), Vector2i(9, 9)]
 	var far := streamer.to_unload(loaded, Vector2(55.0, 55.0), 20.0)
 	assert_eq(far, [Vector2i(0, 0), Vector2i(9, 9)] as Array[Vector2i])
+
+
+func test_request_reuses_order_until_any_view_input_changes() -> void:
+	var focus := Vector2(5, 5)
+	var visible := Rect2(21, 21, 1, 1)
+	var prefetch := Rect2(11, 21, 12, 1)
+	var first := streamer.request(focus, 1, visible, prefetch)
+	assert_eq(first.ordered, [Vector2i(2, 2), Vector2i(1, 2), Vector2i.ZERO])
+	assert_same(first, streamer.request(focus, 1, visible, prefetch))
+	var second := streamer.request(focus, 1, visible, Rect2())
+	assert_eq(second.ordered, [Vector2i(2, 2), Vector2i.ZERO])
+	assert_eq(streamer.request(focus, 1, Rect2(), Rect2()).ordered, [Vector2i.ZERO])
+	assert_eq(streamer.request(focus, 6, Rect2(), Rect2()).ordered.size(), 3)
+	assert_eq(streamer.request(Vector2.ZERO, 6, Rect2(), Rect2()).ordered.size(), 1)
+
+
+func test_equal_distances_use_row_then_column_for_both_view_and_radius() -> void:
+	var focus := Vector2(30, 50)
+	var expected: Array[Vector2i] = [Vector2i(2, 4), Vector2i(3, 4), Vector2i(2, 5), Vector2i(3, 5)]
+	assert_eq(streamer.wanted(focus, 1.0), expected)
+	assert_eq(streamer.covering(Rect2(29, 49, 2, 2)), expected)
+
+
+func test_moving_view_reorders_same_regions_by_distance_before_prefetch() -> void:
+	var focus := Vector2(5, 5)
+	var ahead := Rect2(31, 41, 12, 1)
+	var left := streamer.request(focus, 1, Rect2(21, 41, 10, 1), ahead)
+	var right := streamer.request(focus, 1, Rect2(29, 41, 10, 1), ahead)
+	assert_eq(left.ordered, [Vector2i(2, 4), Vector2i(3, 4), Vector2i(4, 4), Vector2i.ZERO])
+	assert_eq(right.ordered, [Vector2i(3, 4), Vector2i(2, 4), Vector2i(4, 4), Vector2i.ZERO])

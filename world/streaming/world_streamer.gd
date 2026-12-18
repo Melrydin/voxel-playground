@@ -18,7 +18,7 @@ var visible_area := Rect2()
 var prefetch_area := Rect2()
 var tiles: AssetTiles
 var measure := false
-## Microseconds of spawning after which a frame spawns no more regions or proxies; 0 uses only spawns_per_frame.
+## Microseconds of spawning after which a frame spawns no more regions; 0 uses only spawns_per_frame.
 ## 500 caps the worst 1 km frames without slowing loading (docs/superpowers/results perf-20).
 var spawn_budget_us := 500
 ## What the last _process spawned: region count and microseconds, for per-frame traces.
@@ -30,6 +30,8 @@ var _params: WorldParams
 var _materials: Dictionary = {}
 var _seasonal: SeasonalAssets
 var _regions: RegionStreamer
+var _processed: RegionStreamer.Request
+var _settled := false
 var _footprints: Dictionary[StringName, int] = {}
 var _bounds: Dictionary[StringName, Rect2i] = {}
 var _jobs: Dictionary[Vector2i, RegionJob] = {}
@@ -78,14 +80,21 @@ func setup(
 
 
 func _process(_delta: float) -> void:
+	last_spawned = 0
+	last_spawn_us = 0
 	if _regions == null:
 		return
-	var priority := _priority_regions()
-	_unload_far(priority)
-	var wanted := _wanted_regions(priority)
-	_collect_finished(wanted)
-	_spawn_some(wanted)
-	_submit(wanted)
+	var current := _request()
+	if current != _processed:
+		_processed = current
+		_unload_far(current.ordered)
+	elif _settled:
+		return
+	_collect_finished(current.ordered)
+	if not _finished.is_empty():
+		_spawn_some(current.ordered)
+	_submit(current.ordered)
+	_settled = not busy() and _count_missing(current.ordered) == 0
 
 
 func _exit_tree() -> void:
@@ -103,10 +112,14 @@ func take_metrics() -> Array[Dictionary]:
 func region_counts() -> Dictionary:
 	return {
 		"loaded": _loaded.size(),
-		"visible_requested": _regions.covering(visible_area).size() if _regions != null else 0,
+		"visible_requested": _request().visible.size() if _regions != null else 0,
 		"pending": pending_in_view(),
 		"discarded": _discarded,
 	}
+
+
+func loaded_count() -> int:
+	return _loaded.size()
 
 
 func loaded_regions() -> Array[Vector2i]:
@@ -117,13 +130,13 @@ func loaded_regions() -> Array[Vector2i]:
 func pending_in_view() -> int:
 	if _regions == null:
 		return 0
-	return _count_missing(_wanted_regions(_priority_regions()))
+	return _count_missing(_request().ordered)
 
 
 func pending_visible() -> int:
 	if _regions == null:
 		return 0
-	return _count_missing(_regions.covering(visible_area))
+	return _count_missing(_request().visible)
 
 
 func _count_missing(regions: Array[Vector2i]) -> int:
@@ -133,20 +146,8 @@ func _count_missing(regions: Array[Vector2i]) -> int:
 	return missing
 
 
-func _priority_regions() -> Array[Vector2i]:
-	var priority := _regions.covering(visible_area)
-	for region in _regions.covering(prefetch_area):
-		if not priority.has(region):
-			priority.append(region)
-	return priority
-
-
-func _wanted_regions(priority: Array[Vector2i]) -> Array[Vector2i]:
-	var wanted := priority.duplicate()
-	for region in _regions.wanted(focus, view_radius):
-		if not priority.has(region):
-			wanted.append(region)
-	return wanted
+func _request() -> RegionStreamer.Request:
+	return _regions.request(focus, view_radius, visible_area, prefetch_area)
 
 
 ## Whether builds are running or finished regions wait to be spawned.
@@ -164,9 +165,9 @@ func _region_voxels() -> int:
 	return _params.terrain_region_chunks * VoxelGrid.CHUNK_SIZE
 
 
-func _unload_far(priority: Array[Vector2i]) -> void:
+func _unload_far(wanted: Array[Vector2i]) -> void:
 	for region in _regions.to_unload(_loaded.keys(), focus, view_radius):
-		if not priority.has(region):
+		if not wanted.has(region):
 			_loaded[region].queue_free()
 			_loaded.erase(region)
 
@@ -216,7 +217,6 @@ func _spawn_some(wanted: Array[Vector2i]) -> void:
 			if measure:
 				_discarded += 1
 	var started := Time.get_ticks_usec()
-	last_spawned = 0
 	for region in wanted:
 		var elapsed := Time.get_ticks_usec() - started
 		if not SpawnBudget.allows(last_spawned, elapsed, spawn_budget_us, spawns_per_frame):
@@ -271,21 +271,15 @@ func _terrain_instance(result: RegionResult) -> MeshInstance3D:
 	var origin := (
 		Vector3(result.region.x, 0, result.region.y) * _region_voxels() * _params.voxel_size
 	)
-	return make_terrain_instance(result.terrain, origin, _materials)
-
-
-static func make_terrain_instance(
-	arrays: Dictionary, origin: Vector3, materials: Dictionary
-) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.name = "Terrain"
-	instance.mesh = VoxelMeshArrays.build_mesh(arrays, null, null)
+	instance.mesh = VoxelMeshArrays.build_mesh(result.terrain, null, null)
 	instance.cast_shadow = AssetTiles.NO_SHADOW
 	instance.position = origin
 	if instance.mesh == null:
 		return instance
 	for surface in instance.mesh.get_surface_count():
-		var material: Material = materials.get(instance.mesh.surface_get_name(surface))
+		var material: Material = _materials.get(instance.mesh.surface_get_name(surface))
 		if material != null:
 			instance.set_surface_override_material(surface, material)
 	return instance
@@ -294,10 +288,6 @@ static func make_terrain_instance(
 ## The sun's shadow pass would draw every loaded region; this copy shares the mesh and only
 ## casts within the distance. It needs the same materials, as their vertex shader runs in that pass.
 func _terrain_shadow(terrain: MeshInstance3D) -> MeshInstance3D:
-	return make_terrain_shadow(terrain, _params.terrain_shadow_distance)
-
-
-static func make_terrain_shadow(terrain: MeshInstance3D, distance: float) -> MeshInstance3D:
 	var shadow := MeshInstance3D.new()
 	shadow.name = "TerrainShadow"
 	shadow.mesh = terrain.mesh
@@ -308,5 +298,5 @@ static func make_terrain_shadow(terrain: MeshInstance3D, distance: float) -> Mes
 		)
 	shadow.cast_shadow = AssetTiles.SHADOWS_ONLY
 	shadow.layers = terrain.layers
-	shadow.visibility_range_end = distance
+	shadow.visibility_range_end = _params.terrain_shadow_distance
 	return shadow

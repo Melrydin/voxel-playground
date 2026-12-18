@@ -357,3 +357,22 @@ func test_endpoint_capture_keeps_only_records_up_to_the_endpoint() -> void:
 	await _settle(streamer)
 	assert_eq(endpoint.records.size(), 4, "records after the endpoint do not join the snapshot")
 	assert_eq(endpoint.sim, 0.0)
+
+
+func test_pending_queries_do_not_consume_a_view_change_before_processing() -> void:
+	var streamer := _streamer()
+	streamer.focus = Vector2.ONE
+	streamer.visible_area = Rect2(22, 22, 1, 1)
+	add_child_autofree(streamer)
+	await _settle(streamer)
+	assert_eq(streamer.loaded_count(), 2)
+	await get_tree().process_frame
+	assert_eq(streamer.last_spawned, 0)
+	assert_eq(streamer.last_spawn_us, 0)
+	streamer.visible_area = Rect2(15, 15, 1, 1)
+	assert_eq(streamer.pending_visible(), 1)
+	assert_eq(streamer.pending_in_view(), 1)
+	await _settle(streamer)
+	assert_eq(streamer.loaded_count(), 2)
+	assert_does_not_have(streamer.loaded_regions(), Vector2i(3, 3))
+	assert_has(streamer.loaded_regions(), Vector2i(2, 2))

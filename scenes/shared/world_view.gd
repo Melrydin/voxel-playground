@@ -12,9 +12,11 @@ extends Node3D
 ##   -- --map-size=<voxels>   starts the overworld at that size (e.g. 20000 for 1 km)
 
 const DEFAULT_REPORT_SECONDS := 8.0
+const OVERLAY_INTERVAL := 0.25
 const PREFETCH_SECONDS := 1.5
 
 var _options: Dictionary = {}
+var _overlay_remaining := 0.0
 var _started_at := 0
 var _first_visible_ms := -1
 var _prefetch_logged := false
@@ -57,10 +59,11 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
-	var fps := Engine.get_frames_per_second()
-	var triangles := Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
-	_label.text = "%d FPS · %.1f M triangles · %s" % [fps, triangles / 1_000_000.0, _world_size()]
 	var streamer := _streamer()
+	_overlay_remaining -= delta
+	if _overlay_remaining <= 0.0:
+		_overlay_remaining = OVERLAY_INTERVAL
+		_update_overlay(streamer)
 	if streamer != null:
 		_update_streamer(streamer, delta)
 		_log_first_view(streamer)
@@ -105,11 +108,18 @@ func _streamer() -> WorldStreamer:
 	return _generator.get_node_or_null("WorldStreamer") as WorldStreamer
 
 
+func _update_overlay(streamer: WorldStreamer) -> void:
+	var fps := Engine.get_frames_per_second()
+	var triangles := Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+	_label.text = (
+		"%d FPS · %.1f M triangles · %s" % [fps, triangles / 1_000_000.0, _world_size(streamer)]
+	)
+
+
 ## Streaming worlds count regions, the others the cubes they draw.
-func _world_size() -> String:
-	var streamer := _streamer()
+func _world_size(streamer: WorldStreamer) -> String:
 	if streamer != null:
-		return "%d regions" % streamer.loaded_regions().size()
+		return "%d regions" % streamer.loaded_count()
 	var cubes: int = _generator.last_stats.get("cubes", 0)
 	return "%.1f M cubes" % (cubes / 1_000_000.0)
 
