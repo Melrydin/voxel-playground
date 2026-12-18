@@ -1,7 +1,7 @@
 # voxel-playground
 
 Experiment project: a voxel world in a Ghibli-like look, in Godot 4.8 (Forward+, GDScript,
-statically typed). The start scene is the overworld (`scenes/overworld/`), the game view after
+statically typed). The start scene is the overworld (`demo/scenes/overworld/`), the game view after
 `docs/references/ref3_draufsicht.png`: a 100 × 100 m meadow with oaks, bushes and the cabin, a
 river with current and boulders, a path with puddles, trees swaying in the wind and ground mist,
 under a WASD camera. Light, colours and models follow the summer references `ref4_huette.png` to
@@ -25,14 +25,20 @@ Only what applies here is repeated below; Dungeon-Factory's architecture rules (
 | Design and plan | `docs/superpowers/specs/`, `docs/superpowers/plans/` (git-ignored, as in Dungeon-Factory) |
 | Style references | `docs/references/` |
 
-Top-level folders are domains: `voxel/` (grid, palette, mesher with greedy face merging,
-shader, hollower, downsampler, `.vxa` reader and writer, `.gox` writer), `world/` (terrain,
-layout, placement, asset library, generator, cache; `world/overworld/` for the overworld's
-layout, placer, terrain and flow map), `assets/` (`recipes/` that build the voxel
-assets, the built `voxel/*.vxa`, their half-resolution copies `voxel/lod/*.vxa` and
-`gox/*.gox`, all committed), `scenes/` (one folder per scene: `overworld/` (the start scene), `asset_preview/`, and `shared/`
-for lighting, camera, command-line options and `world_view.gd`, the overworld's view script), `core/` (`Log`),
-`tests/` (mirrors the structure), `tools/`, `addons/` (GUT, git-ignored).
+Top-level folders are domains. `addons/voxel_playground/` is the reusable addon: `voxel/`
+(grid, palette, mesher with greedy face merging, shader, hollower, downsampler, `.vxa` reader
+and writer, `.gox` writer, `shaders/shader_globals.gd`, `native/bin/`), `world/` (generation,
+streaming, assets, agents), `scenes/shared/` (lighting, camera, command-line options,
+`world_view.gd`), `core/` (`VoxelLog`) and `plugin.cfg`/`plugin.gd` (the editor plugin; it and
+`WorldGenerator._ready()` call `ShaderGlobals.ensure()`, which registers the eight shader
+globals (`voxel_palette`, `season`, `snow_cover`, `wind_strength`, `wetness`, `cloud_cover`,
+`cloud_noise`, `weather_wind_offset`) unless the host's `[shader_globals]` block declares them).
+`demo/` is the playground itself: `world/` (`overworld/` for the overworld's layout, placer,
+terrain and flow map, plus seasons and weather), `scenes/` (`overworld/` (the start scene),
+`asset_preview/`, `shared/`), `core/` (perf samplers). `assets/` holds `recipes/` that build
+the voxel assets, the built `voxel/*.vxa`, their half-resolution copies `voxel/lod/*.vxa` and
+`gox/*.gox`, all committed. `tests/` (mirrors the structure), `tools/`, `addons/gut`
+(git-ignored).
 
 ## Commands
 
@@ -79,7 +85,7 @@ rebuild and commit the files:
 
 ```bash
 <GODOT> --headless --path <PROJ> -s tools/assets/build_assets.gd [-- --only=<name>]
-<GODOT> --path <PROJ> res://scenes/asset_preview/asset_preview.tscn -- --asset=<name> [--screenshot=/abs/path.png] [--yaw=..] [--pitch=..]
+<GODOT> --path <PROJ> res://demo/scenes/asset_preview/asset_preview.tscn -- --asset=<name> [--screenshot=/abs/path.png] [--yaw=..] [--pitch=..]
 ```
 
 `.vxa` stores materials by name, so palette edits never break the files; adding or renaming a
@@ -109,7 +115,7 @@ Streamed terrain has no UV stream: `COLOR.a` holds the palette column / 255
 (`TerrainAttributes`), the variation comes from the palette's alpha, and `WorldMaterials` builds its
 materials from the shaders with `TERRAIN_COLOR8` defined.
 Materials marked `liquid` (`water`, `water_deep`) still cull their neighbours, as the water is
-drawn opaque, but go into a third surface `water`, drawn by `voxel/shaders/water.gdshader` with
+drawn opaque, but go into a third surface `water`, drawn by `addons/voxel_playground/voxel/shaders/water.gdshader` with
 the flow map (RG direction, B speed, A foam). Wind is `wind_sway` in `voxel.gdshader` (metres at
 a 5 m crown, from `WorldParams.wind_sway`, 0 by default); the cell hash reads the unswayed
 position, and `WorldGenerator.STILL_ASSETS` (cabin, factory hall, workshop and sheep pen) never
@@ -148,10 +154,11 @@ terrain meshes under `WorldGenerator.terrain_cache_base` (`user://voxel_cache`) 
 `user://voxel_cache_asset_meshes_lod/`, the agents' under `user://voxel_cache_agent_meshes[_lod]/`
 (`~/.local/share/godot/app_userdata/voxel-playground/`). Each asset keeps only its newest key,
 and startup deletes the generator's `obsolete_cache_roots` (default `MeshCache.OBSOLETE_ROOTS`, among them the old
-`voxel_cache_overworld`); an active root never belongs on that list. The terrain key covers every parameter, every script under `voxel/` and
-`world/` (recursively, without `mesh_cache.gd` and `world/agents/`) and the folder-wide
+`voxel_cache_overworld`); an active root never belongs on that list. The terrain key covers every parameter, every script under
+`addons/voxel_playground/voxel/` and `addons/voxel_playground/world/` (recursively, without `mesh_cache.gd` and
+`world/agents/`) and the folder-wide
 `AssetLibrary.cache_key()`. Each asset's mesh key covers the mesher backend ID, every script in
-`voxel/`, that asset's `.vxa` bytes, the voxel size and its own palette. Opening the project in the editor also builds (the generator is
+`addons/voxel_playground/voxel/`, that asset's `.vxa` bytes, the voxel size and its own palette. Opening the project in the editor also builds (the generator is
 `@tool`); every script it calls must be `@tool` too, or it silently builds nothing.
 
 `docs/screenshots/` holds the accepted look; compare against it and `docs/references/`.
@@ -161,8 +168,9 @@ and startup deletes the generator's `obsolete_cache_roots` (default `MeshCache.O
 - **`RefCounted` / `Resource` for logic and data**, `Node` only when the scene tree,
   `_process` or a transform is genuinely needed. Builders and the mesher are static
   functions on plain classes and never touch nodes.
-- **Logging goes through `Log`** (`core/log.gd`): `Log.info(msg, "Generator")`, `Log.debug`,
-  `Log.warn`, `Log.error`. Direct console output is restricted to `Log` itself;
+- **Logging goes through `VoxelLog`** (`addons/voxel_playground/core/log.gd`):
+  `VoxelLog.info(msg, "Generator")`, `VoxelLog.debug`,
+  `VoxelLog.warn`, `VoxelLog.error`. Direct console output is restricted to `VoxelLog` itself;
   `tools/quality/check_gdscript.py` enforces this.
 
 ## Design principles
