@@ -21,8 +21,6 @@ const VOXEL_COUNT_META := &"voxel_count"
 const OWN_SHADOW_ASSETS: Array[StringName] = [&"cabin"]
 ## Assets that keep still in the wind.
 const STILL_ASSETS: Array[StringName] = [&"cabin", &"factory_hall", &"workshop", &"sheep_pen"]
-## Leafless twins swapped in for winter by set_leafless.
-const SEASONAL_VARIANTS := SeasonalAssets.VARIANTS
 ## The village population stays within this square on a streaming map.
 const VILLAGE_SIZE_METRES := 100.0
 
@@ -82,8 +80,13 @@ func generate(force: bool = false) -> void:
 	_spawn_chunks(meshes)
 	stats.asset_triangles = _spawn_assets(plan)
 	GenerationStats.count_into(stats, meshes, plan)
+	_finish_generation(stats, start, "world")
+
+
+## The stats of a finished build go to the log, the field the view reads and the signal.
+func _finish_generation(stats: Dictionary, start: int, label: String) -> void:
 	stats.seconds = (Time.get_ticks_msec() - start) / 1000.0
-	Log.info("world ready: %s" % stats, "Generator")
+	Log.info("%s ready: %s" % [label, stats], "Generator")
 	last_stats = stats
 	generated.emit(stats)
 
@@ -348,10 +351,9 @@ func _start_streaming(plan: WorldPlan, start: int) -> void:
 		plan.bounds
 	)
 	add_child(streamer)
-	last_stats = {"streaming": true, "placements": plan.placements.size()}
-	last_stats.seconds = (Time.get_ticks_msec() - start) / 1000.0
-	Log.info("streaming world ready: %s" % last_stats, "Generator")
-	generated.emit(last_stats)
+	_finish_generation(
+		{"streaming": true, "placements": plan.placements.size()}, start, "streaming world"
+	)
 
 
 ## The decoded assets stay resident through last_plan; once the agents have started nothing reads them.

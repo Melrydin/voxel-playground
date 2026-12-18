@@ -38,12 +38,6 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
-	if _options.has("perf-detail") and _options.has("fps-report"):
-		_measured_viewport = get_viewport().get_viewport_rid()
-		RenderingServer.viewport_set_measure_render_time(_measured_viewport, true)
-		var streamer := _streamer()
-		if streamer != null:
-			streamer.measure = true
 	_apply_spawn_budget()
 	_fit_overworld()
 	_apply_camera_options()
@@ -198,14 +192,18 @@ func _apply_season() -> void:
 
 ## The season from --season=<value>; -1 when absent or not a number.
 static func season_of(options: Dictionary) -> float:
-	var value := String(options.get("season", ""))
-	return float(value) if value.is_valid_float() else -1.0
+	return _option_float(options, "season", -1.0)
 
 
 ## The hour from --time=<hour>; -1 when absent or not a number.
 static func time_of_day(options: Dictionary) -> float:
-	var value := String(options.get("time", ""))
-	return float(value) if value.is_valid_float() else -1.0
+	return _option_float(options, "time", -1.0)
+
+
+## A float option, or `fallback` when it is absent or not a number.
+static func _option_float(options: Dictionary, key: String, fallback: float) -> float:
+	var value := String(options.get(key, ""))
+	return float(value) if value.is_valid_float() else fallback
 
 
 ## Sheep and villagers from --agents=<sheep>,<villagers>, else the scene's counts.
@@ -226,12 +224,13 @@ func _apply_camera_options() -> void:
 		_camera.set_pitch(float(_options.pitch))
 	if _options.has("distance"):
 		_camera.set_distance(float(_options.distance))
+	# Only set_pitch and set_distance refresh the transform, so the new target and yaw need it.
 	_camera.set_pitch(_camera.pitch_deg)
 
 
+## The seconds to sample; the default when --fps-report carries no number.
 static func report_seconds(options: Dictionary) -> float:
-	var value := String(options.get("fps-report", ""))
-	return float(value) if value.is_valid_float() else DEFAULT_REPORT_SECONDS
+	return _option_float(options, "fps-report", DEFAULT_REPORT_SECONDS)
 
 
 ## --route puts the camera on the route's first stop (--route-time: at that second), input locked.
@@ -249,8 +248,16 @@ func _apply_route() -> void:
 
 
 func _start_perf_run() -> void:
-	if _options.has("fps-report"):
-		_run = PerfRun.new(_options, report_seconds(_options), _ride)
+	if not _options.has("fps-report"):
+		return
+	_run = PerfRun.new(_options, report_seconds(_options), _ride)
+	if not _run.detailed:
+		return
+	_measured_viewport = get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(_measured_viewport, true)
+	var streamer := _streamer()
+	if streamer != null:
+		streamer.measure = true
 
 
 func _run_perf_step(delta: float) -> void:
