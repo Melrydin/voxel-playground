@@ -44,14 +44,27 @@ static func remove_obsolete_roots(roots: Array[String] = OBSOLETE_ROOTS) -> void
 		VoxelLog.info("removed obsolete cache %s" % obsolete_root, "Cache")
 
 
+## Sources in the editor; an export holds compiled .gdc files in their place.
 static func collect_scripts(folder: String) -> PackedStringArray:
 	var scripts := PackedStringArray()
 	for file in DirAccess.get_files_at(folder):
-		if file.ends_with(".gd"):
+		if file.ends_with(".gd") or file.ends_with(".gdc"):
 			scripts.append(folder.path_join(file))
 	for child in DirAccess.get_directories_at(folder):
 		scripts.append_array(collect_scripts(folder.path_join(child)))
 	return scripts
+
+
+## Hash of the scripts as they lie on disk, read anew so a regenerate after an edit sees it.
+static func digest_scripts(paths: PackedStringArray) -> String:
+	var hashing := HashingContext.new()
+	hashing.start(HashingContext.HASH_MD5)
+	for path in paths:
+		hashing.update(path.to_utf8_buffer())
+		var bytes := FileAccess.get_file_as_bytes(path)
+		if not bytes.is_empty():
+			hashing.update(bytes)
+	return hashing.finish().hex_encode()
 
 
 func has_all() -> bool:

@@ -66,6 +66,20 @@ func test_edited_params_script_changes_the_cache_key() -> void:
 	assert_ne(key_a, key_b, "an edited params script must change the terrain cache key")
 
 
+## Two maps of one folder with equal parameters and suffix share the folder digest, so only the
+## params script's path tells them apart; without it one map loads the other's terrain.
+func test_two_maps_in_one_folder_get_different_keys() -> void:
+	_write_file(ROOT.path_join("host_params.gd"), PARAMS_SOURCE)
+	_write_file(ROOT.path_join("host_params_twin.gd"), PARAMS_SOURCE)
+	_write_file(ROOT.path_join("host_blueprint.gd"), BLUEPRINT_A)
+	var first := _params("host_params.gd")
+	var second := _params("host_params_twin.gd")
+	assert_ne(
+		WorldGenerator.cache_key_for(first, "assets", first.palette()),
+		WorldGenerator.cache_key_for(second, "assets", second.palette())
+	)
+
+
 ## The playground's own world type is host code too: its whole folder tree is collected.
 func test_host_code_sources_cover_the_params_folder_tree() -> void:
 	var overworld := OverworldParams.new()
@@ -83,6 +97,10 @@ func test_script_without_a_path_hashes_no_host_code() -> void:
 	script.source_code = "extends WorldParams\n"
 	script.reload()
 	assert_eq(WorldGenerator.host_code_sources(script.new()).size(), 0)
+
+
+func _params(file_name: String) -> WorldParams:
+	return load(ROOT.path_join(file_name)).new()
 
 
 static func _write_file(path: String, source: String) -> void:

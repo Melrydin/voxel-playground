@@ -38,6 +38,7 @@ static func load_file(path: String, palette: VoxelPalette) -> VoxelAsset:
 		VoxelLog.error("damaged or incompatible asset: %s" % path, "VoxelAsset")
 		return null
 	asset.name = StringName(path.get_file().get_basename())
+	asset.source_path = path
 	return asset
 
 

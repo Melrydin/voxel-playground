@@ -139,3 +139,20 @@ func test_cleanup_keeps_active_root() -> void:
 	assert_true(FileAccess.file_exists(sibling.path_join("key/x.res")))
 	MeshCache.remove_obsolete_roots([obsolete, prefix + "_overworld_full", sibling])
 	DirAccess.remove_absolute(assets)
+
+
+## An export holds compiled .gdc files and .gd.remap stubs instead of sources; a scan for .gd
+## alone hashed nothing there and served stale terrain.
+func test_collect_scripts_finds_compiled_scripts() -> void:
+	var folder := "user://test_compiled_scripts"
+	DirAccess.make_dir_recursive_absolute(folder)
+	for file_name in ["terrain.gdc", "terrain.gd.remap"]:
+		var file := FileAccess.open(folder.path_join(file_name), FileAccess.WRITE)
+		file.store_string("x")
+		file.close()
+	assert_eq(
+		MeshCache.collect_scripts(folder), PackedStringArray([folder.path_join("terrain.gdc")])
+	)
+	for file_name in ["terrain.gdc", "terrain.gd.remap"]:
+		DirAccess.remove_absolute(folder.path_join(file_name))
+	DirAccess.remove_absolute(folder)

@@ -4,8 +4,7 @@ extends Node3D
 ## camera's target (focus, visible and prefetch area), keeps the AgentDirector's focus and
 ## view bounds in sync and applies the camera options
 ##   -- --target=<x>,<z> [--yaw=<deg>] [--pitch=<deg>] [--distance=<m>]
-##   -- --screenshot=<png>   waits for the streamed view, saves the frame and quits
-## The playground's demo scene subclasses it for its overlay, perf runs and routes.
+## The playground's demo scene subclasses it for screenshots, perf runs and routes.
 
 const PREFETCH_SECONDS := 1.5
 
@@ -27,8 +26,6 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	_apply_camera_options()
-	if _options.has("screenshot"):
-		_screenshot_when_ready.call_deferred()
 
 
 func _process(delta: float) -> void:
@@ -89,15 +86,3 @@ func _apply_camera_options() -> void:
 		_camera.set_distance(float(_options.distance))
 	# Only set_pitch and set_distance refresh the transform, so the new target and yaw need it.
 	_camera.set_pitch(_camera.pitch_deg)
-
-
-## Whether every region in view is in the scene; always true without streaming.
-func _view_complete() -> bool:
-	var streamer := _streamer()
-	return streamer == null or (streamer.pending_in_view() == 0 and not streamer.busy())
-
-
-func _screenshot_when_ready() -> void:
-	while not _view_complete():
-		await get_tree().process_frame
-	CliOptions.save_screenshot_and_quit(get_tree(), get_viewport(), _options.screenshot)

@@ -12,6 +12,8 @@ var palette: VoxelPalette
 ## Set when loaded from a file, whose header already holds the bounds.
 var stored_bounds: AABB
 var has_stored_bounds := false
+## The file it was loaded from, which keys its mesh cache; empty for one built in memory.
+var source_path := ""
 
 
 func bounds() -> AABB:

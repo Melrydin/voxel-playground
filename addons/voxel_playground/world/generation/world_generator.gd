@@ -99,7 +99,8 @@ static func code_sources() -> PackedStringArray:
 	var paths := PackedStringArray()
 	for folder in CODE_FOLDERS:
 		for path in MeshCache.collect_scripts(folder):
-			if not CODE_EXCLUDED.has(path.get_file()) and not _in_excluded_folder(path):
+			var source_name := path.get_file().get_basename() + ".gd"
+			if not CODE_EXCLUDED.has(source_name) and not _in_excluded_folder(path):
 				paths.append(path)
 	return paths
 
@@ -120,21 +121,18 @@ static func host_code_sources(world: WorldParams) -> PackedStringArray:
 
 ## The asset key and the palette belong in it too: asset sizes move the placements, and those
 ## shape the terrain (needle spots, the footpath); the palette gives the terrain its material ids.
-## The host's map code is in it as well, so editing the map invalidates the terrain cache.
+## The host's map code is in it as well, so editing the map invalidates the terrain cache; the
+## params script's path tells apart maps that share a folder.
 static func cache_key_for(world: WorldParams, asset_key: String, palette: VoxelPalette) -> String:
-	var sources := (
-		"%s:%s:%s" % [VoxelMesher.backend_id(), asset_key, AssetLibrary.palette_digest(palette)]
-	)
-	for path in code_sources():
-		sources += (load(path) as GDScript).source_code
-	for path in host_code_sources(world):
-		sources += _source_of(path)
-	return "%s_%x" % [world.cache_key(), hash(sources)]
-
-
-## Re-read from disk, so a regenerate after a map edit hashes the new source, not a cached one.
-static func _source_of(path: String) -> String:
-	return FileAccess.get_file_as_string(path)
+	var parts := [
+		VoxelMesher.backend_id(),
+		asset_key,
+		AssetLibrary.palette_digest(palette),
+		(world.get_script() as GDScript).resource_path,
+		MeshCache.digest_scripts(code_sources()),
+		MeshCache.digest_scripts(host_code_sources(world)),
+	]
+	return "%s_%x" % [world.cache_key(), hash(":".join(parts))]
 
 
 static func plan_world(world: WorldParams, folders: Array[String]) -> WorldPlan:
@@ -308,8 +306,7 @@ func _spawn_assets(plan: WorldPlan) -> int:
 ## Meshes (or loads from the cache) the full and half-resolution copies of the named assets
 ## and their leafless twins; an empty selection means every asset.
 func load_asset_tiles(plan: WorldPlan, selection: Dictionary) -> AssetTiles:
-	var lod_folders := AssetLibrary.lod_folders(asset_folders)
-	var lod_available := AssetLibrary.load_folders(lod_folders, plan.palette)
+	var selected := _selected(plan.assets, selection)
 	var tiles := AssetTiles.new()
 	tiles.voxel_size = params.voxel_size
 	tiles.lod_distance = params.lod_distance
@@ -320,22 +317,21 @@ func load_asset_tiles(plan: WorldPlan, selection: Dictionary) -> AssetTiles:
 		else params.asset_tile_size
 	)
 	tiles.full = AssetLibrary.load_meshes(
-		_selected(plan.assets, selection),
+		selected,
 		params.voxel_size,
 		_materials.sway_opaque,
 		_materials.sway_emissive,
-		asset_folders,
 		asset_cache_root
 	)
 	_keep_still(tiles.full, _materials.opaque, _materials.emissive)
-	tiles.half = _load_lod_meshes(_selected(lod_available, selection), lod_folders)
+	tiles.half = _load_lod_meshes(AssetLibrary.load_lods(selected, plan.palette))
 	_seasonal.remember(tiles.full, tiles.half)
 	return tiles
 
 
 ## The half-resolution copies, without those that cast their own shadow.
 func _load_lod_meshes(
-	lod_assets: Dictionary[StringName, VoxelAsset], lod_folders: Array[String]
+	lod_assets: Dictionary[StringName, VoxelAsset]
 ) -> Dictionary[StringName, ArrayMesh]:
 	for asset_name in OWN_SHADOW_ASSETS:
 		lod_assets.erase(asset_name)
@@ -344,7 +340,6 @@ func _load_lod_meshes(
 		params.voxel_size * 2.0,
 		_materials.lod_opaque,
 		_materials.lod_emissive,
-		lod_folders,
 		asset_cache_root + AssetLibrary.LOD_CACHE_SUFFIX
 	)
 	_keep_still(

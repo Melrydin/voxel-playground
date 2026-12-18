@@ -1,7 +1,7 @@
 extends Node3D
 ## Shows one voxel asset on a small meadow plate in the world's lighting:
 ##   <GODOT> --path <PROJ> res://demo/scenes/asset_preview/asset_preview.tscn -- --asset=<name>
-##       [--screenshot=<png>] [--yaw=<deg>] [--pitch=<deg>]
+##       [--pack=<folder>] [--screenshot=<png>] [--yaw=<deg>] [--pitch=<deg>]
 
 const PLATE_HALF := 120
 const VOXEL_SIZE := 0.05
@@ -14,7 +14,8 @@ func _ready() -> void:
 	var palette := DefaultPalette.build()
 	WorldMaterials.apply_palette(palette)
 	var asset_name := String(options.get("asset", "pine_1"))
-	var asset := _load_asset(asset_name, palette)
+	var pack := String(options.get("pack", AssetLibrary.ASSET_FOLDER))
+	var asset := _load_asset(pack, asset_name, palette)
 	if asset == null:
 		VoxelLog.error("no such asset: %s" % asset_name, "Preview")
 		get_tree().quit(1)
@@ -28,8 +29,8 @@ func _ready() -> void:
 		)
 
 
-func _load_asset(asset_name: String, palette: VoxelPalette) -> VoxelAsset:
-	var path := AssetLibrary.ASSET_FOLDER.path_join(asset_name + ".vxa")
+func _load_asset(pack: String, asset_name: String, palette: VoxelPalette) -> VoxelAsset:
+	var path := pack.path_join(asset_name + ".vxa")
 	if asset_name != asset_name.get_file() or not FileAccess.file_exists(path):
 		return null
 	return VoxelAssetFile.load_file(path, palette)

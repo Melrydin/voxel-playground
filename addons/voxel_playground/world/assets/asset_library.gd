@@ -48,28 +48,23 @@ static func load_folders(
 	return merged
 
 
-## The lod subfolder of one pack, when the pack has one (it is optional).
-static func lod_folder(folder: String) -> String:
-	return folder.path_join(LOD_SUBFOLDER)
-
-
-## Every pack's existing lod subfolder, in pack order; a missing one is not an error.
-static func lod_folders(folders: Array[String]) -> Array[String]:
-	var lods: Array[String] = []
-	for folder in folders:
-		var lod := lod_folder(folder)
-		if DirAccess.dir_exists_absolute(lod):
-			lods.append(lod)
+## Half-resolution copies, each from the lod/ folder of the pack that supplied the full asset:
+## a same-named file in another pack is a different model. Assets without one are left out.
+static func load_lods(
+	assets: Dictionary[StringName, VoxelAsset], palette: VoxelPalette
+) -> Dictionary[StringName, VoxelAsset]:
+	var lods: Dictionary[StringName, VoxelAsset] = {}
+	for asset_name in assets:
+		var source := assets[asset_name].source_path
+		if source.is_empty():
+			continue
+		var path := source.get_base_dir().path_join(LOD_SUBFOLDER).path_join(source.get_file())
+		if not FileAccess.file_exists(path):
+			continue
+		var lod := VoxelAssetFile.load_file(path, palette)
+		if lod != null:
+			lods[asset_name] = lod
 	return lods
-
-
-## The first pack's file for the asset name, or "" when no pack has it.
-static func find_asset_file(folders: Array[String], asset_name: String) -> String:
-	for folder in folders:
-		var path := folder.path_join(asset_name + ".vxa")
-		if FileAccess.file_exists(path):
-			return path
-	return ""
 
 
 ## Asset name → its mesh; assets that mesh to nothing are left out. Each asset has its own
@@ -79,13 +74,12 @@ static func load_meshes(
 	voxel_size: float,
 	opaque: Material,
 	emissive: Material,
-	folders: Array[String] = [ASSET_FOLDER],
 	cache_root: String = CACHE_ROOT
 ) -> Dictionary[StringName, ArrayMesh]:
 	var digest := code_digest()
 	var caches: Dictionary[StringName, MeshCache] = {}
 	for asset_name in assets:
-		var key := asset_key(assets[asset_name], folders, voxel_size, digest)
+		var key := asset_key(assets[asset_name], voxel_size, digest)
 		caches[asset_name] = MeshCache.new(key, cache_root.path_join(asset_name))
 	var named := _load_cached(caches)
 	named.merge(_build_missing(assets, caches, named, voxel_size))
@@ -125,19 +119,19 @@ static func _build_missing(
 	return built
 
 
-## One asset's cache key: the voxel code, its file in whichever pack holds it, voxel size and
-## its own palette.
-static func asset_key(
-	asset: VoxelAsset, folders: Array[String], voxel_size: float, code_digest: String
-) -> String:
+## One asset's cache key: the voxel code, the file it was loaded from, voxel size and its own
+## palette.
+static func asset_key(asset: VoxelAsset, voxel_size: float, code_digest: String) -> String:
 	var hashing := HashingContext.new()
 	hashing.start(HashingContext.HASH_MD5)
 	hashing.update(code_digest.to_utf8_buffer())
-	var path := find_asset_file(folders, String(asset.name))
-	if path.is_empty():
-		VoxelLog.warn("no .vxa for asset %s in %s" % [asset.name, str(folders)], "Assets")
+	var bytes := PackedByteArray()
+	if not asset.source_path.is_empty():
+		bytes = FileAccess.get_file_as_bytes(asset.source_path)
+	if bytes.is_empty():
+		VoxelLog.warn("asset %s has no file; its mesh cache misses edits" % asset.name, "Assets")
 	else:
-		hashing.update(FileAccess.get_file_as_bytes(path))
+		hashing.update(bytes)
 	hashing.update(var_to_bytes(voxel_size))
 	hashing.update(palette_digest(asset.palette).to_utf8_buffer())
 	return hashing.finish().hex_encode()
@@ -157,8 +151,7 @@ static func code_digest() -> String:
 	var hashing := HashingContext.new()
 	hashing.start(HashingContext.HASH_MD5)
 	hashing.update(VoxelMesher.backend_id().to_utf8_buffer())
-	for path in code_sources():
-		hashing.update((load(path) as GDScript).source_code.to_utf8_buffer())
+	hashing.update(MeshCache.digest_scripts(code_sources()).to_utf8_buffer())
 	return hashing.finish().hex_encode()
 
 
@@ -174,8 +167,7 @@ static func cache_key(
 		for file in _asset_files(folder):
 			hashing.update(file.to_utf8_buffer())
 			hashing.update(FileAccess.get_file_as_bytes(folder.path_join(file)))
-	for path in code_sources():
-		hashing.update((load(path) as GDScript).source_code.to_utf8_buffer())
+	hashing.update(MeshCache.digest_scripts(code_sources()).to_utf8_buffer())
 	hashing.update(var_to_bytes(voxel_size))
 	for asset_name in assets:
 		hashing.update(palette_digest(assets[asset_name].palette).to_utf8_buffer())

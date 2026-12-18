@@ -114,7 +114,7 @@ func _sheep_folder(root: String, depth: int) -> WorldGenerator.WorldPlan:
 		asset.grid = VoxelGrid.new()
 		asset.grid.fill_box(Vector3i.ZERO, Vector3i(4, 4, depth), palette.id_of(&"moss"))
 		assert_eq(VoxelAssetFile.save_file(asset, target.path_join("sheep.vxa")), OK)
-		plan.assets[&"sheep"] = asset
+	plan.assets[&"sheep"] = VoxelAssetFile.load_file(root.path_join("sheep.vxa"), palette)
 	return plan
 
 
@@ -127,4 +127,14 @@ func test_custom_sheep_folder_keys_both_meshes() -> void:
 	var long := AgentDirector.sheep_meshes(_sheep_folder(root.path_join("b"), 12), 0.05, cache)
 	assert_ne(short[0].get_aabb(), long[0].get_aabb(), "full mesh")
 	assert_ne(short[1].get_aabb(), long[1].get_aabb(), "half-resolution mesh")
+	OS.move_to_trash(ProjectSettings.globalize_path(root))
+
+
+## lod/ is optional in a pack; without one the far layer used to get a null asset and crash.
+func test_sheep_pack_without_lod_uses_the_full_mesh_far_away() -> void:
+	var root := "user://test_sheep_no_lod"
+	var plan := _sheep_folder(root.path_join("a"), 6)
+	DirAccess.remove_absolute(root.path_join("a/lod/sheep.vxa"))
+	var meshes := AgentDirector.sheep_meshes(plan, 0.05, root.path_join("cache"))
+	assert_eq(meshes[1], meshes[0])
 	OS.move_to_trash(ProjectSettings.globalize_path(root))

@@ -486,13 +486,3 @@ func test_terrain_cache_key_covers_palette_but_not_colours() -> void:
 	var jittered := DefaultPalette.build()
 	jittered.get_def(jittered.id_of(&"brick")).variation = 0.5
 	assert_ne(WorldGenerator.cache_key_for(params, asset_key, jittered), key)
-
-
-## Several packs merge into the plan; the plan remembers all of them for the mesh keys.
-func test_plan_world_merges_asset_packs() -> void:
-	var params := _small()
-	var folders: Array[String] = [AssetLibrary.ASSET_FOLDER, "user://no_such_second_pack"]
-	var plan := WorldGenerator.plan_world(params, folders)
-	assert_eq(plan.asset_folders, folders)
-	assert_true(plan.assets.has(&"cabin"), "the real pack's assets load")
-	assert_false(plan.assets.is_empty())

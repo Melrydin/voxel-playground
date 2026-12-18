@@ -3,16 +3,13 @@ extends WorldView
 ## The addon's ready-made world scene: instance
 ## res://addons/voxel_playground/scenes/voxel_world.tscn as your main scene and set `params` to
 ## your own WorldParams subclass — camera, lighting, view, generator and the optional
-## AgentDirector are already wired. `asset_folders` and `palette_path` override the generator's
-## asset packs and the params' palette when set; `run_agents` starts the director once the
-## world is built. The exports reach the generator at runtime only: this script is not @tool,
-## so the editor shows no preview.
+## AgentDirector are already wired. `asset_folders` overrides the generator's asset packs when
+## set; `run_agents` starts the director once the world is built. The exports reach the
+## generator at runtime only: this script is not @tool, so the editor shows no preview.
 
 @export var params: WorldParams
 ## Your asset packs; empty leaves the generator's own default.
 @export var asset_folders: Array[String] = []
-## Overrides params.palette_path when set.
-@export var palette_path: String = ""
 @export var run_agents := false
 
 
@@ -42,8 +39,6 @@ func _apply_exports() -> void:
 	var generator := $WorldGenerator as WorldGenerator
 	if params != null:
 		generator.params = params
-	if not palette_path.is_empty() and generator.params != null:
-		generator.params.palette_path = palette_path
 	if not asset_folders.is_empty():
 		generator.asset_folders = asset_folders
 
