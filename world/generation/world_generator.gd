@@ -339,7 +339,7 @@ func _start_streaming(plan: WorldPlan, start: int) -> void:
 	for container in ["Chunks", "Assets", "AssetShadows", "AssetsFar", "WorldStreamer"]:
 		_remove_child_named(container)
 	_materials.water = WorldMaterials.make_water_material(plan.blueprint.flow_map(), params)
-	var materials := _materials.terrain_materials(params)
+	var materials := _materials.make_streamed_materials(params.voxel_size)
 	var streamer := WorldStreamer.new()
 	streamer.name = "WorldStreamer"
 	streamer.setup(

@@ -21,15 +21,10 @@ extends Resource
 ## Metres the crown of a 5 m tree sways in the wind; 0 keeps every asset still.
 @export var wind_sway: float = 0.0
 ## Build only the regions around the camera, on worker threads and without a terrain cache.
+## Streamed terrain stores its palette column in COLOR.a and omits the UV stream.
 @export var streaming: bool = false
 ## Metres around the camera's focus in which a streaming world keeps its regions.
 @export var view_radius: float = 60.0
-
-
-## Streamed terrain carries its palette column in COLOR.a and has no UV stream (4 bytes less per
-## vertex); other worlds keep the reference vertex format.
-func uses_color8_terrain() -> bool:
-	return streaming
 
 
 ## Voxels along one side of the square world; every world type must say.

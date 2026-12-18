@@ -17,9 +17,6 @@ var sway_opaque: ShaderMaterial
 var sway_emissive: ShaderMaterial
 var lod_opaque: ShaderMaterial
 var lod_emissive: ShaderMaterial
-## Streamed terrain in the colour8 trial: the palette column rides in COLOR.a, with no UV stream.
-var terrain_opaque: ShaderMaterial
-var terrain_emissive: ShaderMaterial
 ## Replaced once the flow map of the plan is known.
 var water: ShaderMaterial
 
@@ -32,9 +29,6 @@ func _init(world: WorldParams) -> void:
 	lod_opaque = make_material(0.0, world.voxel_size * 2.0, world.wind_sway)
 	lod_emissive = make_material(WINDOW_EMISSION, world.voxel_size * 2.0, world.wind_sway)
 	water = make_water_material(null, world)
-	if world.uses_color8_terrain():
-		terrain_opaque = make_material(0.0, world.voxel_size, 0.0, true)
-		terrain_emissive = make_material(WINDOW_EMISSION, world.voxel_size, 0.0, true)
 
 
 func surface_material(surface_name: String) -> ShaderMaterial:
@@ -46,11 +40,12 @@ func surface_material(surface_name: String) -> ShaderMaterial:
 	return opaque
 
 
-## The surface materials of streamed terrain, in the reference or the colour8 vertex format.
-func terrain_materials(world: WorldParams) -> Dictionary:
-	if world.uses_color8_terrain():
-		return {"opaque": terrain_opaque, "emissive": terrain_emissive, "water": water}
-	return {"opaque": opaque, "emissive": emissive, "water": water}
+func make_streamed_materials(voxel_size: float) -> Dictionary:
+	return {
+		"opaque": make_material(0.0, voxel_size, 0.0, true),
+		"emissive": make_material(WINDOW_EMISSION, voxel_size, 0.0, true),
+		"water": water,
+	}
 
 
 ## The same shader source with TERRAIN_COLOR8 defined; built once, as a Shader compiles per source.
@@ -83,7 +78,7 @@ static func apply_palette(palette: VoxelPalette) -> void:
 ## A world without water still gets a material, so a stray water voxel shows instead of failing.
 static func make_water_material(flow: Image, world: WorldParams) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
-	material.shader = color8_shader(WATER_SHADER) if world.uses_color8_terrain() else WATER_SHADER
+	material.shader = color8_shader(WATER_SHADER) if world.streaming else WATER_SHADER
 	material.set_shader_parameter(&"voxel_size", world.voxel_size)
 	material.set_shader_parameter(&"map_size_m", world.world_size() * world.voxel_size)
 	if flow != null:

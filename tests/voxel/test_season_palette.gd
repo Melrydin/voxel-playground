@@ -48,14 +48,14 @@ func test_palette_fills_four_season_colours() -> void:
 
 ## The terrain variant reads the brightness variation from the palette's alpha instead of a vertex stream.
 func test_empty_palette_shares_the_worlds_variation() -> void:
-	assert_true(SeasonPalette.can_share_variation(VoxelPalette.new(), DefaultPalette.build()))
+	assert_true(_can_share_variation(VoxelPalette.new(), DefaultPalette.build()))
 
 
 func test_differing_variation_refuses_sharing() -> void:
 	var world := DefaultPalette.build()
 	var local := DefaultPalette.build()
 	local.materials[0].variation = world.materials[0].variation + 0.1
-	assert_false(SeasonPalette.can_share_variation(local, world))
+	assert_false(_can_share_variation(local, world))
 
 
 func test_season_image_alpha_carries_palette_variation() -> void:
@@ -70,8 +70,21 @@ func test_local_ids_resolve_through_color_ids() -> void:
 	var local := VoxelPalette.new()
 	local.materials.append(world.get_def(world.id_of(&"bark")))
 	local.color_ids = PackedInt32Array([0, world.id_of(&"bark")])
-	assert_true(SeasonPalette.can_share_variation(local, world))
+	assert_true(_can_share_variation(local, world))
 	local.color_ids = PackedInt32Array([0, 0])
-	assert_false(SeasonPalette.can_share_variation(local, world))
+	assert_false(_can_share_variation(local, world))
 	local.color_ids = PackedInt32Array([0, 250])
-	assert_false(SeasonPalette.can_share_variation(local, world))
+	assert_false(_can_share_variation(local, world))
+
+
+func _can_share_variation(local: VoxelPalette, world: VoxelPalette) -> bool:
+	var image := SeasonPalette.build_image(world)
+	for index in local.materials.size():
+		var column := local.color_id_of(index + 1)
+		if column <= 0 or column > world.materials.size():
+			return false
+		if not is_equal_approx(
+			local.materials[index].variation, image.get_pixel(column, SeasonPalette.SUMMER).a
+		):
+			return false
+	return true

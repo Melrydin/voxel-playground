@@ -23,18 +23,6 @@ static func build_image(palette: VoxelPalette) -> Image:
 	return image
 
 
-## True when every local id reads a world column that has the same variation, so a shader can take
-## the variation from the palette instead of a vertex attribute.
-static func can_share_variation(local: VoxelPalette, world: VoxelPalette) -> bool:
-	for index in local.materials.size():
-		var column := local.color_id_of(index + 1)
-		if column <= 0 or column > world.materials.size():
-			return false
-		if not is_equal_approx(local.materials[index].variation, world.get_def(column).variation):
-			return false
-	return true
-
-
 static func color_in_season(definition: VoxelMaterialDef, row: int) -> Color:
 	if definition.season_colors.size() == ROWS:
 		return definition.season_colors[row]

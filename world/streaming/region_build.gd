@@ -55,7 +55,7 @@ static func _mesh_terrain(
 	var terrain := RegionMeshing.mesh_region(
 		grid, palette, key, own, params.terrain_region_chunks, params.voxel_size
 	)
-	if params.uses_color8_terrain():
+	if params.streaming:
 		return TerrainAttributes.convert_all(terrain)
 	return terrain
 

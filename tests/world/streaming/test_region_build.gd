@@ -119,13 +119,13 @@ func test_surface_directions_survive_region_aggregation() -> void:
 ## Streamed terrain uses the compact vertex format: only the format changes, the quads stay and
 ## the palette columns move from UV.y into COLOR.a.
 func test_color8_region_drops_uv_and_keeps_geometry() -> void:
-	var trial := params.duplicate() as OverworldParams
-	trial.streaming = true
+	var streamed := params.duplicate() as OverworldParams
+	streamed.streaming = true
 	var reference := params.duplicate() as OverworldParams
 	reference.streaming = false
 	var region := Vector2i(1, 1)
 	var before := RegionBuild.build(reference, DefaultPalette.build(), {}, {}, region)
-	var after := RegionBuild.build(trial, DefaultPalette.build(), {}, {}, region)
+	var after := RegionBuild.build(streamed, DefaultPalette.build(), {}, {}, region)
 	for surface in ["opaque", "emissive", "water"]:
 		if before.terrain[surface].is_empty():
 			assert_true(after.terrain[surface].is_empty())
@@ -141,17 +141,21 @@ func test_color8_region_drops_uv_and_keeps_geometry() -> void:
 			assert_eq(roundi(colors[index].a * 255.0), roundi(uvs[index].y))
 
 
-func test_color8_only_for_streaming_worlds() -> void:
+func test_streamed_shaders_match_the_terrain_format() -> void:
 	var world := OverworldParams.new()
 	world.streaming = false
-	assert_false(world.uses_color8_terrain())
+	var whole := WorldMaterials.new(world)
+	assert_eq(whole.water.shader, WorldMaterials.WATER_SHADER)
 	world.streaming = true
-	assert_true(world.uses_color8_terrain())
+	var streamed := WorldMaterials.new(world).make_streamed_materials(world.voxel_size)
+	for surface in ["opaque", "emissive", "water"]:
+		var material: ShaderMaterial = streamed[surface]
+		assert_true(material.shader.code.begins_with("#define TERRAIN_COLOR8"))
 
 
 ## The compact vertex format is the standard for streamed terrain.
 func test_streamed_terrain_is_color8_by_default() -> void:
 	var fresh := OverworldParams.new()
-	assert_true(fresh.uses_color8_terrain())
+	assert_true(fresh.streaming)
 	var built := RegionBuild.build(fresh, DefaultPalette.build(), {}, {}, Vector2i(1, 1))
 	assert_null(built.terrain.opaque[Mesh.ARRAY_TEX_UV])
