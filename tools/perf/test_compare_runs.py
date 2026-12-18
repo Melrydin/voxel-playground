@@ -28,7 +28,7 @@ class CompareRunsTest(unittest.TestCase):
             "route_seconds": 30, "route_stress": False, "weather": "clear",
             "agents": {"sheep": 12, "villagers": 2, "smoothed_tick_ms": {"simulation": 0.1}},
             "session_id": "session", "revision": "abc", "spot": "stream",
-            "target": [50, 50], "distance": 36, "pitch": -60, "yaw": 360, "padding": "native",
+            "target": [50, 50], "distance": 36, "pitch": -60, "yaw": 360,
             "settings": {"time": "10", "fps-report": "30"},
         }
 
@@ -71,7 +71,6 @@ class CompareRunsTest(unittest.TestCase):
             "distance": 30,
             "pitch": -55,
             "yaw": 20,
-            "padding": "script",
         }
         for field, value in changes.items():
             with self.subTest(field=field):
@@ -92,30 +91,6 @@ class CompareRunsTest(unittest.TestCase):
             with self.subTest(changes=changes, experiment=experiment):
                 candidate = self.baseline | {"settings": self.baseline["settings"] | changes}
                 self.assertEqual(compare_runs.compatible(self.baseline, candidate, experiment), expected)
-
-    def test_chunk_padding_experiment_needs_differing_effective_paddings(self):
-        def side(padding, mode=None):
-            settings = self.baseline["settings"] | ({"chunk-padding": mode} if mode else {})
-            return self.baseline | {"padding": padding, "settings": settings}
-
-        compatible = compare_runs.compatible
-        self.assertTrue(compatible(side("native"), side("script", "script"), "chunk-padding"))
-        self.assertFalse(compatible(side("native"), side("script", "script")))
-        self.assertFalse(compatible(side("script"), side("script", "script"), "chunk-padding"))
-        self.assertFalse(compatible(side("native"), side("script", "native"), "chunk-padding"))
-        self.assertFalse(compatible(side("native"), side("script"), "time"))
-        self.assertFalse(compatible(side("native"), side("script", "script"), "time"))
-
-    def test_missing_padding_only_passes_when_unrelated_and_on_both_sides(self):
-        legacy = {k: v for k, v in self.baseline.items() if k != "padding"}
-        later = legacy | {"settings": {"time": "12", "fps-report": "30"}}
-        self.assertTrue(compare_runs.compatible(legacy, later, "time"))
-        self.assertFalse(compare_runs.compatible(legacy, self.baseline | {"settings": later["settings"]}, "time"))
-        self.assertFalse(compare_runs.compatible(self.baseline | {"settings": later["settings"]}, later, "time"))
-        script = self.baseline | {"padding": "script", "settings": {**self.baseline["settings"], "chunk-padding": "script"}}
-        self.assertFalse(compare_runs.compatible(legacy, script, "chunk-padding"))
-        self.assertFalse(compare_runs.compatible(script, legacy, "chunk-padding"))
-        self.assertFalse(compare_runs.valid_metadata(self.baseline | {"padding": ""}))
 
     def test_each_experiment_may_change_only_its_own_reported_fields(self):
         clear = self.baseline["settings"]

@@ -137,12 +137,9 @@ static func _build_region(world: OverworldParams, area: Rect2i) -> VoxelGrid:
 	return built
 
 
-## Pins the fine GDScript output from 566178a across the river, boulders and puddled trail.
-func test_fine_gdscript_cutout_matches_pre_ring_voxels() -> void:
-	var use_native := VoxelMesher.use_native
-	VoxelMesher.use_native = false
+## Pins the native column output from 566178a across the river, boulders and puddled trail.
+func test_native_region_cutout_matches_pre_ring_voxels() -> void:
 	var built := _build_region(params, Rect2i(48, 128, 112, 112))
-	VoxelMesher.use_native = use_native
 	assert_eq(
 		_hash_chunks(built), "c8ac3c08349ade61f9e4eefb8d32300f4e3ce09f864e7f59d50159e853ebc32f"
 	)

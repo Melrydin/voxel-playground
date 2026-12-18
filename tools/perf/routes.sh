@@ -2,7 +2,7 @@
 # Camera rides over growing maps (--route=bounded: the focus never moves faster than 10 m/s).
 # Usage: routes.sh --baseline | --compare --<flag>=<value>
 # --compare pairs the default (baseline) with one experiment flag (candidate), e.g.
-# `--time=12` or `--chunk-padding=script`; the flag's name goes to `compare_runs.py report
+# `--time=12` or `--weather=storm`; the flag's name goes to `compare_runs.py report
 # --experiment`, so nothing else may differ. Pair 0 is a warm-up and left out of the comparison.
 # PERF_MAP_SIZES="2000 5000" selects a prefix of the ladder for a shorter session.
 # PERF_PAIRS=<n> sets the pairs per rung (default 5).

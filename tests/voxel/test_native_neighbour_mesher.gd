@@ -78,19 +78,24 @@ func test_perf_28_4() -> void:
 		Support.assert_same_arrays(self, results[index], expected, "parallel %d" % index)
 
 
-# Veraltete Bibliothek: ohne die Methode gleiche Arrays über den alten Pfad
+# Veraltete Bibliothek: ohne die Methode warnt der Mesher einmalig und liefert leere Oberflächen
 func test_perf_28_5() -> void:
 	var palette := DefaultPalette.build()
 	var random := RandomNumberGenerator.new()
 	random.seed = 29
 	var grid := Support.make_random_grid(palette, random, 4)
 	var had_method: bool = VoxelMesher._has_neighbour_build
+	var had_warned: bool = VoxelMesher._missing_library_warned
 	VoxelMesher._has_neighbour_build = false
+	VoxelMesher._missing_library_warned = false
 	var fallback := _neighbour_native(grid, palette, Vector3i.ZERO)
 	VoxelMesher._has_neighbour_build = had_method
-	Support.assert_same_arrays(
-		self, fallback, _reference(grid, palette, Vector3i.ZERO), "stale library"
+	VoxelMesher._missing_library_warned = had_warned
+	assert_true(
+		fallback.opaque.is_empty() and fallback.emissive.is_empty() and fallback.water.is_empty(),
+		"stale library yields empty surfaces"
 	)
+	assert_push_error("voxel_native is not loaded or too old")
 
 
 func test_neighbour_parity_32_seeds() -> void:
@@ -162,10 +167,8 @@ func _require_neighbour_build() -> bool:
 
 
 static func _reference(grid: VoxelGrid, palette: VoxelPalette, key: Vector3i) -> Dictionary:
-	if ClassDB.class_exists(NATIVE_CLASS):
-		return Support.build_native(grid, palette, key)
-	return VoxelMesher.build_chunk_arrays_gdscript(grid, palette, key, VOXEL_SIZE)
+	return Support.build_native(grid, palette, key)
 
 
 static func _neighbour_native(grid: VoxelGrid, palette: VoxelPalette, key: Vector3i) -> Dictionary:
-	return VoxelMesher.build_chunk_arrays(grid, palette, key, VOXEL_SIZE, true)
+	return VoxelMesher.build_chunk_arrays(grid, palette, key, VOXEL_SIZE)

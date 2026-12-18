@@ -45,7 +45,7 @@ class PairScriptsTest(unittest.TestCase):
 
     def test_benchmark_pair_alternates_the_order_and_starts_with_a_warm_up(self):
         lines = self.run_script(
-            "benchmark.sh", "benchmark_pair_main", "--spots=cabin,far --pairs=3 8 -- --chunk-padding=script"
+            "benchmark.sh", "benchmark_pair_main", "--spots=cabin,far --pairs=3 8 -- --weather=storm"
         )
         self.assertEqual(self.runs(lines), [
             ["baseline", "2000", "cabin", "0"], ["candidate", "2000", "cabin", "0"],
@@ -58,9 +58,9 @@ class PairScriptsTest(unittest.TestCase):
         ])
         candidate = next(line for line in lines if line.startswith("run candidate"))
         baseline = next(line for line in lines if line.startswith("run baseline"))
-        self.assertIn("--chunk-padding=script", candidate)
-        self.assertNotIn("chunk-padding", baseline)
-        self.assertTrue(any(line.endswith("--experiment chunk-padding") for line in lines if line.startswith("tool report")))
+        self.assertIn("--weather=storm", candidate)
+        self.assertNotIn("weather", baseline)
+        self.assertTrue(any(line.endswith("--experiment weather") for line in lines if line.startswith("tool report")))
         self.assertEqual(lines[-1], "exit 0")
 
     def test_benchmark_pair_expects_the_warm_up_only_for_the_first_spot(self):
@@ -79,7 +79,7 @@ class PairScriptsTest(unittest.TestCase):
 
     def test_routes_compare_pairs_the_flag_on_the_bounded_route(self):
         lines = self.run_script(
-            "routes.sh", "routes_main", "--compare --chunk-padding=script", PERF_MAP_SIZES="2000", PERF_PAIRS="2"
+            "routes.sh", "routes_main", "--compare --weather=storm", PERF_MAP_SIZES="2000", PERF_PAIRS="2"
         )
         self.assertEqual(self.runs(lines), [
             ["baseline", "2000", "bounded", "0"], ["candidate", "2000", "bounded", "0"],
@@ -89,8 +89,8 @@ class PairScriptsTest(unittest.TestCase):
         baseline = next(line for line in lines if line.startswith("run baseline"))
         candidate = next(line for line in lines if line.startswith("run candidate"))
         self.assertTrue(baseline.endswith("--route=bounded --fps-report=30 --time=10"), baseline)
-        self.assertTrue(candidate.endswith("--route=bounded --fps-report=30 --time=10 --chunk-padding=script"), candidate)
-        self.assertTrue(any(line.endswith("--experiment chunk-padding") for line in lines if line.startswith("tool report")))
+        self.assertTrue(candidate.endswith("--route=bounded --fps-report=30 --time=10 --weather=storm"), candidate)
+        self.assertTrue(any(line.endswith("--experiment weather") for line in lines if line.startswith("tool report")))
 
     def test_routes_compare_time_replaces_the_baseline_time(self):
         lines = self.run_script("routes.sh", "routes_main", "--compare --time=12", PERF_MAP_SIZES="2000", PERF_PAIRS="1")

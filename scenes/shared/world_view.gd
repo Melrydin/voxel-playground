@@ -10,7 +10,6 @@ extends Node3D
 ##   -- --weather=<name>   clear, overcast, rain, storm or snow
 ##   -- --season=<value>   0 spring, 1 summer, 2 autumn, 3 winter (fractions blend)
 ##   -- --map-size=<voxels>   starts the overworld at that size (e.g. 20000 for 1 km)
-##   -- --terrain-rings=<0..5>   plans distant terrain tiles up to that level and logs counts (0 off)
 
 const DEFAULT_REPORT_SECONDS := 8.0
 const PREFETCH_SECONDS := 1.5
@@ -23,7 +22,6 @@ var _last_focus := Vector2.INF
 var _measured_viewport := RID()
 var _ride: RouteRide
 var _run: PerfRun
-var _experiment_flags: ExperimentFlags
 
 @onready var _camera: OrbitCamera = $Camera
 @onready var _label: Label = $Hud/FpsLabel
@@ -36,9 +34,7 @@ var _experiment_flags: ExperimentFlags
 func _enter_tree() -> void:
 	_started_at = Time.get_ticks_msec()
 	_options = CliOptions.parse(OS.get_cmdline_user_args())
-	_experiment_flags = ExperimentFlags.parse(_options)
 	$WorldGenerator.params = StartupOverrides.resolve($WorldGenerator.params, _options)
-	VegetationView.configure($WorldGenerator, _experiment_flags)
 
 
 func _ready() -> void:
@@ -48,7 +44,6 @@ func _ready() -> void:
 		var streamer := _streamer()
 		if streamer != null:
 			streamer.measure = true
-	TerrainRingView.configure(_streamer(), _camera, _weather.height_field if _weather else null)
 	_apply_spawn_budget()
 	_fit_overworld()
 	_apply_camera_options()

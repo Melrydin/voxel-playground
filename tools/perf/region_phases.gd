@@ -1,8 +1,7 @@
 extends SceneTree
 ## Splits the meshing time of 16 overworld regions into padding, native meshing and merging,
 ## next to the total of RegionBuild. The padded, native and merge phases always time the script
-## path. The total and the hash follow the effective padding: native by default, `-- --chunk-padding=script`
-## selects the reference path.
+## padding path for reference; the total and the hash follow the game's native padding.
 ## Prints one `phases` line; the hash covers every region array.
 
 const CATEGORY := "RegionPhases"
@@ -18,43 +17,16 @@ var _face_dict: Dictionary
 
 func _initialize() -> void:
 	Log.min_level = Log.Level.INFO
-	if not VoxelMesher.is_native_enabled():
+	if not NativeExtension.is_loaded():
 		Log.error("region_phases needs the native mesher (set VOXEL_REQUIRE_NATIVE=1)", CATEGORY)
 		quit(1)
 		return
-	_params.terrain_color8 = false
-	if not _select_padding():
-		quit(1)
-		return
+	# The hash pins the reference (UV) vertex format, so it stays comparable over the color8 switch.
+	_params.streaming = false
 	_palette_dict = VoxelMesher.PaletteTable.new(_palette).to_dictionaries()
 	_face_dict = VoxelMesher.make_face_table_copy().to_dictionaries()
 	_run()
 	quit()
-
-
-## `--chunk-padding=native|script`; other values are warned about and ignored, like in the game.
-## An explicit native trial needs the library's neighbour method, otherwise it would time the script padding;
-## the default only falls back with a warning.
-func _select_padding() -> bool:
-	var explicit_native := false
-	for argument in OS.get_cmdline_user_args():
-		if not argument.begins_with("--chunk-padding="):
-			continue
-		var mode := argument.trim_prefix("--chunk-padding=")
-		if not ["native", "script"].has(mode):
-			Log.warn("ignoring --chunk-padding=%s (native or script)" % mode, CATEGORY)
-			continue
-		_params.native_padding = mode == "native"
-		explicit_native = _params.native_padding
-	if not _params.native_padding or VoxelMesher.effective_padding(true) == &"native":
-		return true
-	if explicit_native:
-		Log.error(
-			"--chunk-padding=native needs build_arrays_from_neighbours in the library", CATEGORY
-		)
-		return false
-	Log.warn("no build_arrays_from_neighbours in the library, timing the script padding", CATEGORY)
-	return true
 
 
 func _run() -> void:
@@ -68,9 +40,8 @@ func _run() -> void:
 				best[phase] += region_best[phase]
 	Log.info(
 		(
-			"phases padding=%s padded_ms=%.1f native_ms=%.1f merge_ms=%.1f total_ms=%.1f hash=%s"
+			"phases padded_ms=%.1f native_ms=%.1f merge_ms=%.1f total_ms=%.1f hash=%s"
 			% [
-				VoxelMesher.effective_padding(_params.native_padding),
 				best.padded,
 				best.native,
 				best.merge,

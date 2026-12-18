@@ -1,8 +1,8 @@
 @tool
 class_name NativeExtension
 extends RefCounted
-## Finds and loads the optional C++ extension once and answers what it offers. Callers keep their
-## own fallback; nothing here knows what the native classes compute.
+## Finds and loads the C++ extension once and answers what it offers. Everything native is
+## required — there is no script fallback; nothing here knows what the native classes compute.
 
 const MESHER_CLASS := &"VoxelMesherNative"
 const DESCRIPTOR := "res://native/bin/voxel_native.gdextension.cfg"
@@ -14,9 +14,9 @@ static var _capability_mutex := Mutex.new()
 static var _capabilities: Dictionary = {}
 
 
-## "native-<version>" when the library is loaded, otherwise "gdscript".
+## "native-<version>" when the library is loaded, otherwise "missing".
 static func backend_id() -> String:
-	return _id if is_loaded() else "gdscript"
+	return _id if is_loaded() else "missing"
 
 
 static func is_loaded() -> bool:

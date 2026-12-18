@@ -39,9 +39,6 @@ var obsolete_cache_roots: Array[String] = MeshCache.OBSOLETE_ROOTS.duplicate()
 var last_stats: Dictionary = {}
 ## The plan of the last generate(), for nodes that place more on the same world.
 var last_plan: WorldPlan
-## Experiment switch handed over by the view (`--vegetation=shadows`).
-var vegetation_shadows := false
-var vegetation_forest := false
 var _materials: WorldMaterials
 var _seasonal := SeasonalAssets.new()
 
@@ -60,10 +57,7 @@ class WorldPlan:
 
 
 func _ready() -> void:
-	var padding := (
-		VoxelMesher.effective_padding(params.native_padding) if params != null else &"script"
-	)
-	Log.info("voxel mesher %s, %s chunk padding" % [VoxelMesher.backend_id(), padding], "Generator")
+	Log.info("voxel mesher %s" % VoxelMesher.backend_id(), "Generator")
 	generate()
 
 
@@ -209,11 +203,10 @@ func _mesh_grid(grid: VoxelGrid, palette: VoxelPalette) -> Dictionary[Vector3i, 
 	results.resize(keys.size())
 	var voxel_size := params.voxel_size
 	var region_chunks := params.terrain_region_chunks
-	var native_padding := params.native_padding
 	var mesh_one := func(index: int) -> void:
 		var chunks: Array[Vector3i] = regions[keys[index]]
 		results[index] = RegionMeshing.mesh_region(
-			grid, palette, keys[index], chunks, region_chunks, voxel_size, native_padding
+			grid, palette, keys[index], chunks, region_chunks, voxel_size
 		)
 	var task := WorkerThreadPool.add_group_task(mesh_one, keys.size())
 	WorkerThreadPool.wait_for_group_task_completion(task)
@@ -286,7 +279,6 @@ func load_asset_tiles(plan: WorldPlan, selection: Dictionary) -> AssetTiles:
 	var tiles := AssetTiles.new()
 	tiles.voxel_size = params.voxel_size
 	tiles.lod_distance = params.lod_distance
-	tiles.group_shadows = vegetation_shadows
 	tiles.wind_sway = params.wind_sway
 	tiles.tile_size = (
 		params.terrain_region_chunks * VoxelGrid.CHUNK_SIZE
@@ -355,8 +347,6 @@ func _start_streaming(plan: WorldPlan, start: int) -> void:
 		plan.footprints,
 		plan.bounds
 	)
-	if vegetation_forest:
-		streamer.forest = ForestStream.create(streamer.tiles, params.world_size())
 	add_child(streamer)
 	last_stats = {"streaming": true, "placements": plan.placements.size()}
 	last_stats.seconds = (Time.get_ticks_msec() - start) / 1000.0

@@ -58,8 +58,8 @@ func test_bit_layout_of_every_field() -> void:
 
 func test_every_direction_with_both_diagonals() -> void:
 	for face in 6:
-		var u_axis: int = GreedyFaces.U_AXIS[face]
-		var v_axis: int = GreedyFaces.V_AXIS[face]
+		var u_axis: int = QuadCodec.U_AXIS[face]
+		var v_axis: int = QuadCodec.V_AXIS[face]
 		var origin := Vector3i(5, 6, 7)
 		origin[u_axis] = 0
 		origin[v_axis] = 0
@@ -84,13 +84,13 @@ func test_cell_31_with_size_one_on_every_axis() -> void:
 func test_rectangle_past_the_chunk_end_is_rejected() -> void:
 	for face in 6:
 		var cell := Vector3i.ZERO
-		cell[GreedyFaces.U_AXIS[face]] = 31
+		cell[QuadCodec.U_AXIS[face]] = 31
 		assert_true(
 			_pack(cell, Vector2i(2, 1), face, 1, AO_ZERO, false).is_empty(),
 			"u overflow, face %d" % face
 		)
 		cell = Vector3i.ZERO
-		cell[GreedyFaces.V_AXIS[face]] = 31
+		cell[QuadCodec.V_AXIS[face]] = 31
 		assert_true(
 			_pack(cell, Vector2i(1, 2), face, 1, AO_ZERO, false).is_empty(),
 			"v overflow, face %d" % face
@@ -164,8 +164,8 @@ func test_random_round_trips_keep_every_field() -> void:
 		var cell := Vector3i(
 			random.randi_range(0, 31), random.randi_range(0, 31), random.randi_range(0, 31)
 		)
-		var width := random.randi_range(1, 32 - cell[GreedyFaces.U_AXIS[face]])
-		var height := random.randi_range(1, 32 - cell[GreedyFaces.V_AXIS[face]])
+		var width := random.randi_range(1, 32 - cell[QuadCodec.U_AXIS[face]])
+		var height := random.randi_range(1, 32 - cell[QuadCodec.V_AXIS[face]])
 		var ao := [
 			random.randi_range(0, 3),
 			random.randi_range(0, 3),

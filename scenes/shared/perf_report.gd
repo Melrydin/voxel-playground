@@ -48,7 +48,6 @@ static func run_metadata(
 		"spot": String(options.get("spot", "default")),
 		"seed": params.world_seed,
 		"backend": VoxelMesher.backend_id(),
-		"padding": String(VoxelMesher.effective_padding(params.native_padding)),
 		"resolution": [viewport_size.x, viewport_size.y],
 		"map_size": params.world_size(),
 		"weather": weather_name,

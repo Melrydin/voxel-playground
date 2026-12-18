@@ -9,44 +9,24 @@ func test_no_options_returns_source_unchanged() -> void:
 
 func test_combined_overrides_copy_once() -> void:
 	var source := OverworldParams.new()
-	var before := [
-		source.map_size, source.terrain_color8, source.native_padding, source.terrain_rings
-	]
-	var options := {
-		"map-size": "4000",
-		"terrain-format": "uv",
-		"chunk-padding": "script",
-		"terrain-rings": "2",
-		"terrain-shadow": "12.5",
-	}
+	var before := [source.map_size, source.terrain_shadow_distance]
+	var options := {"map-size": "4000", "terrain-shadow": "12.5"}
 	var resolved := StartupOverrides.resolve(source, options) as OverworldParams
 	assert_ne(resolved, source)
 	assert_eq(resolved.map_size, 4000)
-	assert_false(resolved.terrain_color8)
-	assert_false(resolved.native_padding)
-	assert_eq(resolved.terrain_rings, 2)
 	assert_eq(resolved.terrain_shadow_distance, 12.5)
-	var after := [
-		source.map_size, source.terrain_color8, source.native_padding, source.terrain_rings
-	]
-	assert_eq(after, before, "the shared resource stays untouched")
+	assert_eq(
+		[source.map_size, source.terrain_shadow_distance],
+		before,
+		"the shared resource stays untouched"
+	)
 	assert_same(StartupOverrides.resolve(resolved, {}), resolved)
 
 
-func test_invalid_values_warn_and_keep_defaults() -> void:
+func test_invalid_map_size_is_ignored() -> void:
 	var source := OverworldParams.new()
-	var options := {
-		"terrain-format": "rgb",
-		"chunk-padding": "fast",
-		"terrain-rings": "9",
-		"terrain-shadow": "1e999",
-	}
-	assert_same(StartupOverrides.resolve(source, options), source)
-	assert_push_warning("ignoring --terrain-format=rgb")
-	assert_push_warning("ignoring --chunk-padding=fast")
-	assert_push_warning("ignoring --terrain-rings=9")
-	assert_push_warning("ignoring --terrain-shadow=1e999")
-	assert_push_warning_count(4)
+	assert_same(StartupOverrides.resolve(source, {"map-size": "fast"}), source)
+	assert_false(StartupOverrides.has_map_size({"map-size": "fast"}))
 
 
 func test_malformed_terrain_shadow_is_ignored_with_a_warning() -> void:
@@ -62,9 +42,8 @@ func test_terrain_shadow_takes_plain_distances() -> void:
 		assert_eq(resolved.terrain_shadow_distance, float(value))
 
 
-func test_missing_params_warn_instead_of_crashing() -> void:
-	assert_null(StartupOverrides.resolve(null, {"chunk-padding": "native"}))
-	assert_push_warning("the world has no params")
+func test_missing_params_returns_null_without_crashing() -> void:
+	assert_null(StartupOverrides.resolve(null, {"terrain-shadow": "12"}))
 	assert_null(StartupOverrides.resolve(null, {"map-size": "4000"}))
 
 
@@ -75,12 +54,8 @@ func test_map_size_needs_an_overworld() -> void:
 	assert_false(StartupOverrides.has_map_size({"map-size": "x"}))
 
 
-## An old benchmark command line must not run the reference silently.
-func test_retired_flags_warn() -> void:
+## Retired experiment flags are simply ignored now; the world overrides still apply.
+func test_retired_flags_are_ignored() -> void:
 	var options := CliOptions.parse(["--region-merge=on", "--seam=lower", "--map-size=2000"])
-	ExperimentFlags.parse(options)
-	assert_push_warning("ignoring --region-merge=on")
-	assert_push_warning("ignoring --seam=lower")
 	var resolved := StartupOverrides.resolve(OverworldParams.new(), options) as OverworldParams
 	assert_eq(resolved.map_size, 2000)
-	assert_push_warning_count(2)

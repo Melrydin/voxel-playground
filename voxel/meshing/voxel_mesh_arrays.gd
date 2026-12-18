@@ -12,26 +12,6 @@ class SurfaceBuilder:
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
 
-	func add_quad(
-		base: Vector3,
-		corners: PackedVector3Array,
-		face: int,
-		normal: Vector3,
-		quad_colors: PackedColorArray,
-		uv: Vector2,
-		flip: bool
-	) -> void:
-		var first := vertices.size()
-		for i in 4:
-			vertices.append(base + corners[face * 4 + i])
-			normals.append(normal)
-			uvs.append(uv)
-		colors.append_array(quad_colors)
-		if flip:
-			indices.append_array([first + 1, first + 2, first + 3, first + 1, first + 3, first])
-		else:
-			indices.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
-
 	## A quad at explicit positions; the flip bit picks the diagonal like QuadGeometry.corner_order.
 	func add_corners(
 		positions: PackedVector3Array,
@@ -48,25 +28,6 @@ class SurfaceBuilder:
 		colors.append_array(quad_colors)
 		for corner in QuadGeometry.corner_order(flip):
 			indices.append(first + corner)
-
-	## A face stretched over several cubes: corners 1 and 2 move along u, 2 and 3 along v.
-	func add_rect(
-		base: Vector3,
-		faces: VoxelMesher.FaceTable,
-		face: int,
-		color: Color,
-		uv: Vector2,
-		stretch_u: Vector3,
-		stretch_v: Vector3
-	) -> void:
-		var first := vertices.size()
-		var stretches := [Vector3.ZERO, stretch_u, stretch_u + stretch_v, stretch_v]
-		for i in 4:
-			vertices.append(base + faces.corners[face * 4 + i] + stretches[i])
-			normals.append(faces.normals[face])
-			colors.append(color)
-			uvs.append(uv)
-		indices.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
 
 	func to_arrays() -> Array:
 		if vertices.is_empty():

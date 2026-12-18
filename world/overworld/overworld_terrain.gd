@@ -64,7 +64,6 @@ static func _build_columns(context: OverworldContext) -> void:
 	# On a populated grid the script writes into the existing chunks, preserving other voxels.
 	if (
 		grid.chunk_keys().is_empty()
-		and VoxelMesher.is_native_enabled()
 		and NativeExtension.has_native_method(VoxelMesher.NATIVE_CLASS, &"build_overworld_columns")
 	):
 		var chunks := _build_native_columns(context)

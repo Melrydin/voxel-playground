@@ -5,25 +5,14 @@ extends RefCounted
 ## When requires_classic is true, the caller must use VoxelMesher for this chunk.
 
 
+## Native-only; without the library the caller falls back to VoxelMesher (which warns once).
 static func build(grid: VoxelGrid, palette: VoxelPalette, key: Vector3i) -> Dictionary:
 	if (
-		VoxelMesher.is_native_enabled()
+		NativeExtension.is_loaded()
 		and NativeExtension.has_native_method(VoxelMesher.NATIVE_CLASS, &"build_packed")
 	):
 		return _build_native(grid, palette, key)
-	return build_gdscript(grid, palette, key)
-
-
-static func build_gdscript(grid: VoxelGrid, palette: VoxelPalette, key: Vector3i) -> Dictionary:
-	var output := PackedChunkEmitter.new()
-	var chunk := grid.get_chunk(key)
-	if not chunk.is_empty():
-		var context := VoxelMesher.ChunkContext.new(output)
-		context.palette = VoxelMesher.PaletteTable.new(palette)
-		context.faces = VoxelMesher.make_face_table_copy()
-		context.padded = VoxelMesher.build_padded(grid, key)
-		VoxelMesher.mesh_chunk_into(context, chunk)
-	return output.finish()
+	return classic_result()
 
 
 static func _build_native(grid: VoxelGrid, palette: VoxelPalette, key: Vector3i) -> Dictionary:
@@ -46,8 +35,18 @@ static func normalize_native_result(data: Dictionary) -> Dictionary:
 	for key in ["opaque", "emissive", "water", "variations", "requires_classic"]:
 		if not data.has(key):
 			Log.warn("native packed build failed, using the classic mesher", "PackedChunk")
-			return PackedChunkEmitter.make_classic_result()
+			return classic_result()
 	return data
+
+
+static func classic_result() -> Dictionary:
+	return {
+		"opaque": PackedByteArray(),
+		"emissive": PackedByteArray(),
+		"water": PackedByteArray(),
+		"variations": {},
+		"requires_classic": true,
+	}
 
 
 static func expand(data: Dictionary, voxel_size: float) -> Dictionary:
@@ -97,8 +96,18 @@ static func _expand_record(
 	var colors := (
 		PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE])
 		if white
-		else VoxelMesher.build_corner_colors(faces.shades[face], faces, levels)
+		else corner_colors(faces.shades[face], faces.ao_curve, levels)
 	)
 	target.add_corners(
 		QuadGeometry.corners_of(record), faces.normals[face], colors, uv, record.flip
 	)
+
+
+static func corner_colors(
+	shade: float, ao_curve: PackedFloat32Array, levels: PackedInt32Array
+) -> PackedColorArray:
+	var colors := PackedColorArray()
+	for level in levels:
+		var factor := shade * ao_curve[level]
+		colors.append(Color(factor, factor, factor))
+	return colors

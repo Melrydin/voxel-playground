@@ -4,13 +4,17 @@ extends RefCounted
 ## One voxel rectangle of a 32³ chunk as two little-endian 32-bit words.
 ## Word 0: x, y, z at bits 0, 5, 10; width - 1 and height - 1 at 15 and 20; face at 25; flip at 28.
 ## Word 1: palette column at bit 0; the four AO levels at bits 8, 10, 12 and 14. All other bits are zero.
-## The face order is VoxelMesher.FACES, width runs along GreedyFaces.U_AXIS and height along V_AXIS.
+## The face order is VoxelMesher.FACES, width runs along U_AXIS and height along V_AXIS.
 
 const BYTE_SIZE := 8
 const CHUNK := VoxelGrid.CHUNK_SIZE
 const FACE_COUNT := 6
 const MAX_COLUMN := 255
 const AO_LEVELS := 4
+
+## Per face direction (VoxelMesher.FACES order): which coordinate runs along u and v.
+const U_AXIS: Array[int] = [2, 1, 0, 2, 1, 0]
+const V_AXIS: Array[int] = [1, 2, 2, 0, 0, 1]
 
 const RESERVED_WORD_0 := ~((1 << 29) - 1) & 0xFFFFFFFF
 const RESERVED_WORD_1 := ~((1 << 16) - 1) & 0xFFFFFFFF
@@ -67,10 +71,7 @@ static func _is_valid(
 		return false
 	if not _is_cell_valid(cell) or size.x < 1 or size.y < 1:
 		return false
-	if (
-		cell[GreedyFaces.U_AXIS[face]] + size.x > CHUNK
-		or cell[GreedyFaces.V_AXIS[face]] + size.y > CHUNK
-	):
+	if cell[U_AXIS[face]] + size.x > CHUNK or cell[V_AXIS[face]] + size.y > CHUNK:
 		return false
 	return _are_ao_levels_valid(ao)
 

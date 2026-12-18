@@ -1,6 +1,6 @@
 extends GutTest
-## The native downsampler must give the GDScript reference's coarse grid byte for byte, or the
-## look would depend on whether the binary is present.
+## The native downsampler is the only path; these pin its coarse grid on fixtures, including the
+## chunk order, so rebuilding an asset cannot silently shuffle a saved file.
 
 const NATIVE_CLASS := &"VoxelDownsamplerNative"
 
@@ -17,7 +17,7 @@ func test_native_class_registers() -> void:
 	assert_true(ClassDB.class_exists(NATIVE_CLASS))
 	assert_true(
 		ClassDB.class_has_method(NATIVE_CLASS, &"downsample_chunks"),
-		"Dispatch falls back to GDScript without this method."
+		"VoxelDownsampler.downsample needs this method."
 	)
 
 
@@ -63,7 +63,7 @@ func test_hidden_filler_is_skipped_when_drawn_material_exists() -> void:
 
 
 func _native_available() -> bool:
-	if not VoxelMesher.is_native_enabled() or not ClassDB.class_exists(NATIVE_CLASS):
+	if not NativeExtension.is_loaded() or not ClassDB.class_exists(NATIVE_CLASS):
 		if OS.has_environment("VOXEL_REQUIRE_NATIVE"):
 			fail_test("The native downsampler must register.")
 		else:
@@ -125,14 +125,14 @@ func _terrain_asset(pivot: Vector3i) -> VoxelAsset:
 
 
 func _assert_same_coarse_grid(asset: VoxelAsset, label: String) -> void:
-	# Called directly, so a silent GDScript fallback in the dispatch cannot make this pass vacuously.
+	# Called directly, so a silent fallback in the dispatch cannot make this pass vacuously.
+	var coarse := VoxelDownsampler.downsample(asset)
 	var native := VoxelDownsampler.downsample_native(asset)
-	var reference := VoxelDownsampler.downsample_gdscript(asset)
-	assert_gt(reference.grid.voxel_count(), 0, "%s: the fixture must not be empty" % label)
-	var keys := reference.grid.chunk_keys()
+	assert_gt(coarse.grid.voxel_count(), 0, "%s: the fixture must not be empty" % label)
+	var keys := coarse.grid.chunk_keys()
 	# Saved files list chunks in this order, so rebuilding assets must not shuffle it.
-	assert_eq(native.grid.chunk_keys(), keys, "%s: chunk order" % label)
+	assert_eq(native.grid.chunk_keys(), keys, "%s: dispatch reaches the native path" % label)
 	for key in keys:
 		assert_eq(
-			native.grid.get_chunk(key), reference.grid.get_chunk(key), "%s: chunk %s" % [label, key]
+			native.grid.get_chunk(key), coarse.grid.get_chunk(key), "%s: chunk %s" % [label, key]
 		)

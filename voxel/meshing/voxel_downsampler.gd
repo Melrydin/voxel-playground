@@ -10,24 +10,18 @@ const SOLID_THRESHOLD := 5
 
 const NATIVE_CLASS := &"VoxelDownsamplerNative"
 
+static var _missing_warned := false
 
+
+## Native-only: without the library this warns once and returns an empty copy, so the missing
+## build shows up as no far copy instead of a crash.
 static func downsample(asset: VoxelAsset) -> VoxelAsset:
-	if (
-		VoxelMesher.is_native_enabled()
-		and NativeExtension.has_native_method(NATIVE_CLASS, &"downsample_chunks")
-	):
+	if NativeExtension.has_native_method(NATIVE_CLASS, &"downsample_chunks"):
 		return downsample_native(asset)
-	return downsample_gdscript(asset)
-
-
-static func downsample_gdscript(asset: VoxelAsset) -> VoxelAsset:
-	var coarse := _empty_copy(asset)
-	var hidden_flags := _hidden_flags(asset.palette)
-	for cell in _touched_cells(asset):
-		var id := _cell_id(asset, cell, hidden_flags)
-		if id != 0:
-			coarse.grid.set_voxel(cell, id)
-	return coarse
+	if not _missing_warned:
+		_missing_warned = true
+		Log.error("voxel_native lacks downsample_chunks; no half-resolution copy", "Downsampler")
+	return _empty_copy(asset)
 
 
 static func downsample_native(asset: VoxelAsset) -> VoxelAsset:
@@ -61,41 +55,3 @@ static func _hidden_flags(palette: VoxelPalette) -> PackedByteArray:
 	for index in palette.materials.size():
 		flags[index + 1] = int(palette.materials[index].hidden)
 	return flags
-
-
-## Every coarse cell that holds at least one fine voxel.
-static func _touched_cells(asset: VoxelAsset) -> Dictionary[Vector3i, bool]:
-	var cells: Dictionary[Vector3i, bool] = {}
-	for key in asset.grid.chunk_keys():
-		var data := asset.grid.get_chunk(key)
-		var origin := key * VoxelGrid.CHUNK_SIZE - asset.pivot
-		for index in data.size():
-			if data[index] != 0:
-				var offset := origin + VoxelGrid.position_of_index(index)
-				cells[Vector3i(offset.x >> 1, offset.y >> 1, offset.z >> 1)] = true
-	return cells
-
-
-## The most frequent drawn material of the 8 fine cells, hidden when only filler is there,
-## 0 below SOLID_THRESHOLD. Ties go to the material met first.
-static func _cell_id(asset: VoxelAsset, cell: Vector3i, hidden_flags: PackedByteArray) -> int:
-	var solid := PackedByteArray()
-	var base := asset.pivot + cell * 2
-	for corner in 8:
-		var id := asset.grid.get_voxel(base + Vector3i(corner & 1, (corner >> 1) & 1, corner >> 2))
-		if id != 0:
-			solid.append(id)
-	if solid.size() < SOLID_THRESHOLD:
-		return 0
-	var drawn := Array(solid).filter(func(id: int) -> bool: return hidden_flags[id] == 0)
-	if drawn.is_empty():
-		return solid[0]
-	return _most_frequent(drawn)
-
-
-static func _most_frequent(ids: Array) -> int:
-	var best: int = ids[0]
-	for id: int in ids:
-		if ids.count(id) > ids.count(best):
-			best = id
-	return best

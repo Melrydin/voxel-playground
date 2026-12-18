@@ -13,7 +13,7 @@ func test_backend_id_matches_mesher() -> void:
 
 
 func test_loaded_state_matches_backend_id() -> void:
-	assert_eq(NativeExtension.is_loaded(), NativeExtension.backend_id() != "gdscript")
+	assert_eq(NativeExtension.is_loaded(), NativeExtension.backend_id() != "missing")
 	if OS.has_environment("VOXEL_REQUIRE_NATIVE"):
 		assert_true(NativeExtension.is_loaded(), "VOXEL_REQUIRE_NATIVE needs the library")
 
@@ -23,9 +23,7 @@ func test_without_library_everything_reports_absent() -> void:
 		pending("the library is loaded here")
 		return
 	assert_false(NativeExtension.has_native_method(NativeExtension.MESHER_CLASS, &"build_arrays"))
-	assert_false(VoxelMesher.is_native_enabled())
-	assert_eq(VoxelMesher.effective_padding(true), &"script")
-	assert_eq(VoxelMesher.backend_id(), "gdscript")
+	assert_eq(VoxelMesher.backend_id(), "missing")
 
 
 func test_loaded_library_reports_known_methods() -> void:

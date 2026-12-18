@@ -421,31 +421,4 @@ func test_set_leafless_swaps_oak_tiles_only() -> void:
 
 # Hütte behält eigene Schatten
 func test_perf_26_3() -> void:
-	assert_eq(VegetationPolicy.shadow_distance(&"building", 90.0), 90.0)
-
-
-func _chunk_vertices(generator: WorldGenerator) -> Array:
-	var vertices := []
-	for instance: MeshInstance3D in generator.get_node("Chunks").get_children():
-		for surface in instance.mesh.get_surface_count():
-			vertices.append(instance.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX])
-	return vertices
-
-
-## The whole-world path with native padding must keep the script path's vertices.
-func test_native_padding_reaches_whole_world_meshing() -> void:
-	if (
-		not ClassDB.class_exists(VoxelMesher.NATIVE_CLASS)
-		or not NativeExtension.has_native_method(
-			VoxelMesher.NATIVE_CLASS, &"build_arrays_from_neighbours"
-		)
-	):
-		pending("needs the native library with build_arrays_from_neighbours")
-		return
-	var reference := _small()
-	reference.native_padding = false
-	var script_generator := _generator(reference, false)
-	add_child_autofree(script_generator)
-	var native_generator := _generator(_small(), false)
-	add_child_autofree(native_generator)
-	assert_eq(_chunk_vertices(native_generator), _chunk_vertices(script_generator))
+	assert_true(WorldGenerator.OWN_SHADOW_ASSETS.has(&"cabin"))

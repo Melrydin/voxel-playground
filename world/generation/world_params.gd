@@ -24,20 +24,12 @@ extends Resource
 @export var streaming: bool = false
 ## Metres around the camera's focus in which a streaming world keeps its regions.
 @export var view_radius: float = 60.0
+
+
 ## Streamed terrain carries its palette column in COLOR.a and has no UV stream (4 bytes less per
-## vertex); false keeps the UV stream, for comparisons.
-@export var terrain_color8: bool = true
-## Highest detail level (1..5) of the experimental terrain rings, which plan coarser distant tiles;
-## 0 keeps the regular streamer alone.
-@export_range(0, 5) var terrain_rings: int = 0
-## Pad each terrain chunk from its 27 neighbours inside the native mesher; without the library
-## (or its neighbour method) the GDScript padding runs instead.
-@export var native_padding: bool = true
-
-
-## Only streamed terrain has a colour8 form; other worlds keep the reference vertex format.
+## vertex); other worlds keep the reference vertex format.
 func uses_color8_terrain() -> bool:
-	return terrain_color8 and streaming
+	return streaming
 
 
 ## Voxels along one side of the square world; every world type must say.

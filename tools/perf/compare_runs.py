@@ -21,10 +21,8 @@ METADATA = (
     "route", "route_seconds", "route_stress", "weather", "session_id", "revision", "spot",
     "target", "distance", "pitch", "yaw",
 )
-# "padding" is optional: runs from before the field existed lack it, and two of them still compare
-# unless padding is the experiment (see padding_matches).
 # The reported fields each experiment flag may change; every other field is held fixed.
-EXPERIMENT_FIELDS = {"chunk-padding": ("padding",), "weather": ("weather",), "agents": ("agents",)}
+EXPERIMENT_FIELDS = {"weather": ("weather",), "agents": ("agents",)}
 METRICS = (
     ("P99 frame (ms)", ("frame_ms", "p99"), 1),
     ("1% low (FPS)", ("low_1_percent_fps",), 1),
@@ -63,8 +61,6 @@ def valid_metadata(row):
         return False
     if not all(isinstance(row[key], str) and row[key].strip() for key in strings):
         return False
-    if "padding" in row and not (isinstance(row["padding"], str) and row["padding"].strip()):
-        return False
     if not all(number(row[key]) for key in ("seed", "map_size", "distance", "pitch", "yaw")):
         return False
     for key in ("target", "resolution"):
@@ -85,23 +81,11 @@ def valid_metadata(row):
     return route_valid and isinstance(row.get("settings"), dict)
 
 
-def padding_matches(a: dict, b: dict, experiment: str | None) -> bool:
-    paddings = (a.get("padding"), b.get("padding"))
-    if experiment != "chunk-padding":
-        return paddings[0] == paddings[1]
-    if None in paddings or paddings[0] == paddings[1]:
-        return False
-    # An explicitly requested mode must be the one the run really used.
-    return all(row["settings"].get("chunk-padding", row["padding"]) == row["padding"] for row in (a, b))
-
-
 def compatible(a: dict, b: dict, experiment: str | None = None) -> bool:
     if not valid_metadata(a) or not valid_metadata(b):
         return False
     varying = EXPERIMENT_FIELDS.get(experiment, ())
     if any(a[key] != b[key] for key in METADATA if key not in varying):
-        return False
-    if not padding_matches(a, b, experiment):
         return False
     if "agents" not in varying and any(a["agents"][key] != b["agents"][key] for key in ("sheep", "villagers")):
         return False

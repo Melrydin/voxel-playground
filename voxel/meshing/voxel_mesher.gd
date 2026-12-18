@@ -28,11 +28,10 @@ const CORNER_SIGNS: Array[Vector2i] = [
 	Vector2i(-1, -1), Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1)
 ]
 
-## The one writable switch, for tests that compare both paths.
-static var use_native := NativeExtension.is_loaded()
 static var _has_neighbour_build: bool = NativeExtension.has_native_method(
 	NATIVE_CLASS, &"build_arrays_from_neighbours"
 )
+static var _missing_library_warned := false
 
 # Built once at class load, before any worker thread reads it. Each chunk works on its
 # own duplicate: shared RefCounted objects or shared array buffers make every worker
@@ -105,94 +104,37 @@ class PaletteTable:
 		}
 
 
-class ChunkContext:
-	var padded: PackedByteArray
-	var faces: FaceTable
-	var palette: PaletteTable
-	var opaque: VoxelMeshArrays.SurfaceBuilder
-	var emissive: VoxelMeshArrays.SurfaceBuilder
-	var water: VoxelMeshArrays.SurfaceBuilder
-	var packed: PackedChunkEmitter
-	var greedy := GreedyFaces.new()
-
-	func _init(output: PackedChunkEmitter = null) -> void:
-		packed = output
-		if output == null:
-			opaque = VoxelMeshArrays.SurfaceBuilder.new()
-			emissive = VoxelMeshArrays.SurfaceBuilder.new()
-			water = VoxelMeshArrays.SurfaceBuilder.new()
-
-
 static func backend_id() -> String:
-	return NativeExtension.backend_id() if use_native else "gdscript"
+	return NativeExtension.backend_id()
 
 
-## The padding a build really uses when `requested` asks for the native one: the neighbour method
-## may be missing from an older library, then the script padding runs.
-static func effective_padding(requested: bool) -> StringName:
-	return &"native" if requested and is_native_enabled() and _has_neighbour_build else &"script"
-
-
-static func is_native_enabled() -> bool:
-	return use_native and NativeExtension.is_loaded()
-
-
+## Native-only: the GDScript mesher is gone. Without the library (or its neighbour method, which
+## an older build lacks) this warns once and returns empty surfaces, so a missing build shows up
+## as empty terrain instead of a thread crash.
 static func build_chunk_arrays(
-	grid: VoxelGrid,
-	palette: VoxelPalette,
-	key: Vector3i,
-	voxel_size: float,
-	native_padding: bool = false
-) -> Dictionary:
-	if is_native_enabled():
-		return _build_native_arrays(grid, palette, key, voxel_size, native_padding)
-	return build_chunk_arrays_gdscript(grid, palette, key, voxel_size)
-
-
-static func _build_native_arrays(
-	grid: VoxelGrid, palette: VoxelPalette, key: Vector3i, voxel_size: float, native_padding: bool
-) -> Dictionary:
-	var materials := PaletteTable.new(palette)
-	var faces := _face_table.duplicate_for_thread()
-	if native_padding and _has_neighbour_build:
-		var native_result: Dictionary = ClassDB.class_call_static(
-			NATIVE_CLASS,
-			&"build_arrays_from_neighbours",
-			neighbour_chunks(grid, key),
-			materials.to_dictionaries(),
-			faces.to_dictionaries(),
-			voxel_size
-		)
-		return native_result
-	var chunk := grid.get_chunk(key)
-	var padded := PackedByteArray() if chunk.is_empty() else build_padded(grid, key)
-	var result: Dictionary = ClassDB.class_call_static(
-		NATIVE_CLASS,
-		&"build_arrays",
-		padded,
-		chunk,
-		materials.to_dictionaries(),
-		faces.to_dictionaries(),
-		voxel_size
-	)
-	return result
-
-
-static func build_chunk_arrays_gdscript(
 	grid: VoxelGrid, palette: VoxelPalette, key: Vector3i, voxel_size: float
 ) -> Dictionary:
-	var context := ChunkContext.new()
-	context.palette = PaletteTable.new(palette)
-	context.faces = _face_table.duplicate_for_thread()
-	var chunk := grid.get_chunk(key)
-	if not chunk.is_empty():
-		context.padded = build_padded(grid, key)
-		mesh_chunk_into(context, chunk)
-	return {
-		"opaque": VoxelMeshArrays.scaled(context.opaque, voxel_size),
-		"emissive": VoxelMeshArrays.scaled(context.emissive, voxel_size),
-		"water": VoxelMeshArrays.scaled(context.water, voxel_size)
-	}
+	if not NativeExtension.is_loaded() or not _has_neighbour_build:
+		_warn_missing_library()
+		return {"opaque": [], "emissive": [], "water": []}
+	return ClassDB.class_call_static(
+		NATIVE_CLASS,
+		&"build_arrays_from_neighbours",
+		neighbour_chunks(grid, key),
+		PaletteTable.new(palette).to_dictionaries(),
+		_face_table.duplicate_for_thread().to_dictionaries(),
+		voxel_size
+	)
+
+
+static func _warn_missing_library() -> void:
+	if _missing_library_warned:
+		return
+	_missing_library_warned = true
+	Log.error(
+		"voxel_native is not loaded or too old (build it, see native/README.md); meshing needs it",
+		"VoxelMesher"
+	)
 
 
 static func make_face_table_copy() -> FaceTable:
@@ -267,108 +209,3 @@ static func _padded_row(
 		row.append_array(middle.slice(start, start + SIZE))
 	row.append(0 if right.is_empty() else right[start])
 	return row
-
-
-static func build_column_bounds(chunk: PackedByteArray) -> PackedByteArray:
-	var bounds := PackedByteArray()
-	bounds.resize(SIZE * SIZE * 2)
-	bounds.fill(255)
-	for z in SIZE:
-		for y in SIZE:
-			var start := (z * SIZE + y) * SIZE
-			for x in SIZE:
-				if chunk[start + x] != 0:
-					var column := (z * SIZE + x) * 2
-					bounds[column] = mini(bounds[column], y)
-					bounds[column + 1] = y
-	return bounds
-
-
-## The exposure test is inlined on purpose: GDScript calls are what limits threaded
-## meshing, and most solid voxels are buried and need no call at all.
-static func mesh_chunk_into(context: ChunkContext, chunk: PackedByteArray) -> void:
-	var padded := context.padded
-	var hidden := context.palette.hidden
-	var bounds := build_column_bounds(chunk)
-	for z in SIZE:
-		for y in SIZE:
-			var row := 1 + (y + 1) * STRIDE_Y + (z + 1) * STRIDE_Z
-			for x in SIZE:
-				var column := (z * SIZE + x) * 2
-				if y < bounds[column] or y > bounds[column + 1]:
-					continue
-				var id := chunk[(z * SIZE + y) * SIZE + x]
-				var c := row + x
-				if (
-					id != 0
-					and hidden[id] == 0
-					and (
-						padded[c + 1] == 0
-						or padded[c - 1] == 0
-						or padded[c + STRIDE_Y] == 0
-						or padded[c - STRIDE_Y] == 0
-						or padded[c + STRIDE_Z] == 0
-						or padded[c - STRIDE_Z] == 0
-					)
-				):
-					_emit_voxel(context, Vector3i(x, y, z), c, id)
-
-	context.greedy.flush(context)
-
-
-## Faces with one AO level at all four corners (and every glowing or water face) go to the
-## greedy masks; only faces with uneven AO are drawn on their own.
-static func _emit_voxel(context: ChunkContext, local: Vector3i, center: int, id: int) -> void:
-	var padded := context.padded
-	var faces := context.faces
-	var glows := context.palette.emissive[id] != 0 or context.palette.liquid[id] != 0
-	for face in 6:
-		if padded[center + faces.normal_offsets[face]] != 0:
-			continue
-		if glows:
-			context.greedy.add(face, local, id, 3)
-		else:
-			_emit_shaded_face(context, local, center, face, id)
-
-
-static func _emit_shaded_face(
-	context: ChunkContext, local: Vector3i, center: int, face: int, id: int
-) -> void:
-	var padded := context.padded
-	var faces := context.faces
-	var front := center + faces.normal_offsets[face]
-	var offsets := faces.ao_offsets
-	var levels := PackedInt32Array()
-	for corner in 4:
-		var base := face * 12 + corner * 3
-		var side_u := padded[front + offsets[base]] != 0
-		var side_v := padded[front + offsets[base + 1]] != 0
-		var diagonal := padded[front + offsets[base + 2]] != 0
-		levels.append(0 if side_u and side_v else 3 - int(side_u) - int(side_v) - int(diagonal))
-	if levels.count(levels[0]) == 4:
-		context.greedy.add(face, local, id, levels[0])
-		return
-	var flip := levels[0] + levels[2] < levels[1] + levels[3]
-	if context.packed != null:
-		context.packed.add_quad(context.palette, face, local, id, levels, flip)
-		return
-	var quad_colors := build_corner_colors(faces.shades[face], faces, levels)
-	context.opaque.add_quad(
-		Vector3(local),
-		faces.corners,
-		face,
-		faces.normals[face],
-		quad_colors,
-		Vector2(context.palette.variations[id], context.palette.color_ids[id]),
-		flip
-	)
-
-
-static func build_corner_colors(
-	shade: float, faces: FaceTable, levels: PackedInt32Array
-) -> PackedColorArray:
-	var quad_colors := PackedColorArray()
-	for level in levels:
-		var factor := shade * faces.ao_curve[level]
-		quad_colors.append(Color(factor, factor, factor))
-	return quad_colors

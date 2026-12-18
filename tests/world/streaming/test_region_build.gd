@@ -1,5 +1,5 @@
 extends GutTest
-## Streamed region builds must agree across padding paths and worker threads.
+## Streamed region builds must agree across worker threads.
 
 var params: OverworldParams
 var plan: WorldGenerator.WorldPlan
@@ -36,23 +36,6 @@ func _sorted_vertices(arrays: Dictionary) -> Array:
 
 func _build(region: Vector2i) -> RegionResult:
 	return RegionBuild.build(params, DefaultPalette.build(), footprints, bounds, region)
-
-
-## Both padding paths must produce the same region bytes.
-func test_perf_28_6() -> void:
-	if (
-		not VoxelMesher.is_native_enabled()
-		or not NativeExtension.has_native_method(
-			VoxelMesher.NATIVE_CLASS, &"build_arrays_from_neighbours"
-		)
-	):
-		pending("needs the native library with build_arrays_from_neighbours")
-		return
-	var reference := params.duplicate() as OverworldParams
-	reference.native_padding = false
-	var before := RegionBuild.build(reference, DefaultPalette.build(), {}, {}, Vector2i(1, 1))
-	var after := RegionBuild.build(params, DefaultPalette.build(), {}, {}, Vector2i(1, 1))
-	assert_eq(var_to_bytes(after.terrain), var_to_bytes(before.terrain))
 
 
 func test_region_placements_match_place_in() -> void:
@@ -133,14 +116,13 @@ func test_surface_directions_survive_region_aggregation() -> void:
 	assert_eq(report.directions, [2, 2, 4, 4, 4, 4])
 
 
-## The colour8 trial must change only the vertex format: same quads, columns kept in COLOR.a.
+## Streamed terrain uses the compact vertex format: only the format changes, the quads stay and
+## the palette columns move from UV.y into COLOR.a.
 func test_color8_region_drops_uv_and_keeps_geometry() -> void:
 	var trial := params.duplicate() as OverworldParams
 	trial.streaming = true
-	trial.terrain_color8 = true
 	var reference := params.duplicate() as OverworldParams
-	reference.streaming = true
-	reference.terrain_color8 = false
+	reference.streaming = false
 	var region := Vector2i(1, 1)
 	var before := RegionBuild.build(reference, DefaultPalette.build(), {}, {}, region)
 	var after := RegionBuild.build(trial, DefaultPalette.build(), {}, {}, region)
@@ -159,16 +141,15 @@ func test_color8_region_drops_uv_and_keeps_geometry() -> void:
 			assert_eq(roundi(colors[index].a * 255.0), roundi(uvs[index].y))
 
 
-func test_color8_needs_a_streaming_world() -> void:
-	var trial := OverworldParams.new()
-	trial.streaming = false
-	trial.terrain_color8 = true
-	assert_false(trial.uses_color8_terrain())
-	trial.streaming = true
-	assert_true(trial.uses_color8_terrain())
+func test_color8_only_for_streaming_worlds() -> void:
+	var world := OverworldParams.new()
+	world.streaming = false
+	assert_false(world.uses_color8_terrain())
+	world.streaming = true
+	assert_true(world.uses_color8_terrain())
 
 
-## The compact vertex format is the standard for streamed terrain; only an explicit opt-out brings the UV stream back.
+## The compact vertex format is the standard for streamed terrain.
 func test_streamed_terrain_is_color8_by_default() -> void:
 	var fresh := OverworldParams.new()
 	assert_true(fresh.uses_color8_terrain())
