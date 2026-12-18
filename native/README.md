@@ -17,9 +17,9 @@ Start or restart Godot after building. The editor and debug runs load
 downsampling require the matching library and descriptor. SCons writes both into
 `native/bin/`, which is ignored by Git; `tools/native/publish_bin.sh` then copies them into
 `addons/voxel_playground/voxel/native/bin/`, where the descriptor and libraries are committed
-and ship with the addon (the cfg there points at those addon paths). These commands cover
-runs from the project directory. To use the native backend in an exported build, configure
-the export to ship the descriptor and shared library as loose files.
+and ship with the addon. The publish script renames the staging descriptor to
+`voxel_native.gdextension` so Godot discovers it automatically. Linux x86_64 exports
+include the matching shared library next to the executable. Distribute both with the PCK.
 
 To require the extension in GUT, run the suite with `VOXEL_REQUIRE_NATIVE=1`.
 The native tests cover mesh arrays, Overworld voxel chunks and half-resolution

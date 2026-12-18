@@ -19,17 +19,16 @@ Addon, sondern im Quell-Repo des Playgrounds.
    `res://addons/voxel_playground/plugin.cfg` in den `[editor_plugins]`-Block der
    `project.godot`, das geht auch von Hand).
 4. Native Library: Linux x86_64 (debug/release) ist committed enthalten
-   (`voxel/native/bin/voxel_native.gdextension.cfg` plus die beiden `.so`). Ohne Library
+   (`voxel/native/bin/voxel_native.gdextension` plus die beiden `.so`). Ohne Library
    mesht der Mesher leer (einmaliger Fehler im Log) — die Library ist Pflichtbestandteil
-   des Addons. Windows/macOS: TODO, sobald das Distributionsziel feststeht die `.dll`/`.dylib`
-   in derselben `bin/`-Ebene legen und als weitere `[libraries]`-Einträge in die cfg eintragen
-   (`NativeExtension.has_binary()` prüft dann pro Plattform).
+   des Addons. Für Windows und macOS fehlen noch die Bibliotheken und die zugehörigen
+   Einträge im GDExtension-Descriptor. Godot kann dort bereits beim Import Ladefehler melden.
 
 ### Native Library bauen (nur im Quell-Repo nötig)
 
 Die C++-Quellen liegen im Quell-Repo unter `native/` (godot-cpp-Submodul, `SConstruct`) und
 bauen per SCons in das git-ignored `native/bin/`. Danach veröffentlicht
-`tools/native/publish_bin.sh` cfg + Libraries nach
+`tools/native/publish_bin.sh` Descriptor + Libraries nach
 `addons/voxel_playground/voxel/native/bin/` — dort liegen sie committed und shippen mit dem
 Addon:
 
@@ -102,19 +101,20 @@ ohne diese Dateien bricht der Start der Agenten mit Fehlern ab.
 
 ## Export
 
-Ein Export läuft **noch nicht ohne Handarbeit**:
+Für Linux x86_64 das Plugin aktivieren und im Exportprofil alle Ressourcen exportieren.
+Godot lädt die `.gdextension` automatisch und legt die passende Debug- oder Release-Library
+neben die ausführbare Datei. Den gesamten Ausgabeordner weitergeben. Ein einzelnes PCK
+enthält die native Library nicht.
 
-- `.vxa`-Dateien kennt Godot nicht; im Export-Preset unter „Filters to export non-resource
-  files" `*.vxa` eintragen, sonst fehlen alle Assets.
-- Die native Library wird per `.gdextension.cfg` von Hand geladen und deshalb nicht
-  mitexportiert. Descriptor und Library müssen als lose Dateien ausgeliefert werden; ohne sie
-  bleibt das Terrain leer.
+Das Plugin packt alle `.vxa` unter `res://` einschließlich `lod/` ein, auch ungenutzte
+Packs. Ein zusätzlicher Exportfilter ist überflüssig. Versteckte Ordner, Verzeichnislinks
+und Ordner mit `.gdignore` werden übersprungen.
 
 ## Inhalt des Addons
 
 | Pfad | Inhalt |
 |---|---|
-| `plugin.cfg` / `plugin.gd` | Editor-Plugin (registriert Shader-Globals im Editor) |
+| `plugin.cfg` / `plugin.gd` | Editor-Plugin (registriert Shader-Globals und exportiert Voxel-Assets) |
 | `core/log.gd` | `VoxelLog` — leveled Logger (`VoxelLog.info(msg, "Kategorie")`) |
 | `voxel/` | Grid, Palette, Materialien, Formate (`.vxa`/`.gox`), Mesher (nativ), Hollower, Downsampler, Shader inkl. `shaders/shader_globals.gd`, `native/bin/` |
 | `world/` | `generation` (Generator, Blaupausen, Params, Caches), `streaming`, `assets`, `agents` (Herden, NPC-Schedules, Crowds) |
