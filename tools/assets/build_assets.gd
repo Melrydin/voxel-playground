@@ -11,7 +11,9 @@ const LOD_FOLDER := "res://assets/voxel/lod"
 func _initialize() -> void:
 	# An empty runtime fallback would overwrite the committed LOD assets.
 	if not NativeExtension.has_native_method(VoxelDownsampler.NATIVE_CLASS, &"downsample_chunks"):
-		Log.error("Build voxel_native before rebuilding assets (see native/README.md)", "Assets")
+		VoxelLog.error(
+			"Build voxel_native before rebuilding assets (see native/README.md)", "Assets"
+		)
 		quit(1)
 		return
 	var palette := DefaultPalette.build()
@@ -41,7 +43,7 @@ func _build_one(asset_name: StringName, palette: VoxelPalette) -> void:
 	var vxa_error := VoxelAssetFile.save_file(asset, VXA_FOLDER.path_join(asset_name + ".vxa"))
 	var gox_error := GoxWriter.save_file(asset, GOX_FOLDER.path_join(asset_name + ".gox"))
 	if vxa_error != OK or gox_error != OK or lod_error != OK:
-		Log.error(
+		VoxelLog.error(
 			(
 				"%s: vxa %s, gox %s, lod %s"
 				% [
@@ -56,7 +58,7 @@ func _build_one(asset_name: StringName, palette: VoxelPalette) -> void:
 		return
 	var size := Vector3i(asset.grid.bounds().size)
 	var seconds := (Time.get_ticks_msec() - start) / 1000.0
-	Log.info(
+	VoxelLog.info(
 		(
 			"%s: %d voxels (%d drawn), size %s, %.1f s"
 			% [

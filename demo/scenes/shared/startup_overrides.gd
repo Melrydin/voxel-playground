@@ -44,6 +44,6 @@ static func _collect_terrain_shadow(
 	var text := String(options["terrain-shadow"])
 	var plain := RegEx.create_from_string("^[0-9]+(\\.[0-9]+)?$")
 	if plain.search(text) == null or float(text) > MAX_TERRAIN_SHADOW:
-		Log.warn("ignoring --terrain-shadow=%s (metres, 0 to 10000)" % text, CATEGORY)
+		VoxelLog.warn("ignoring --terrain-shadow=%s (metres, 0 to 10000)" % text, CATEGORY)
 	elif source != null:
 		changes["terrain_shadow_distance"] = float(text)

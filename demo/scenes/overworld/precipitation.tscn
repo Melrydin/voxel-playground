@@ -1,6 +1,6 @@
 [gd_scene load_steps=12 format=3]
 
-[ext_resource type="Script" path="res://scenes/overworld/weather_controller.gd" id="1_weather"]
+[ext_resource type="Script" path="res://demo/scenes/overworld/weather_controller.gd" id="1_weather"]
 
 [sub_resource type="FastNoiseLite" id="FastNoiseLite_clouds"]
 resource_local_to_scene = true

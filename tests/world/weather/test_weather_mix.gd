@@ -40,7 +40,7 @@ func test_wetness_rises_fast_and_dries_slow() -> void:
 
 func test_clear_is_all_zero_except_defaults() -> void:
 	var mix := WeatherMix.new()
-	mix.set_target(load("res://world/weather/states/clear.tres"), 0.0)
+	mix.set_target(load("res://demo/world/weather/states/clear.tres"), 0.0)
 	assert_eq(
 		mix.current(),
 		{

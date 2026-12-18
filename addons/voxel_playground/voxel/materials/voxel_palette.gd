@@ -15,7 +15,7 @@ var _ids_by_name: Dictionary[StringName, int] = {}
 
 func add(definition: VoxelMaterialDef) -> int:
 	if materials.size() >= MAX_MATERIALS:
-		Log.error("VoxelPalette is full", "Palette")
+		VoxelLog.error("VoxelPalette is full", "Palette")
 		return 0
 	materials.append(definition)
 	_ids_by_name[definition.name] = materials.size()
@@ -26,7 +26,7 @@ func id_of(material_name: StringName) -> int:
 	if _ids_by_name.size() != materials.size():
 		_rebuild_index()
 	if not _ids_by_name.has(material_name):
-		Log.error("Unknown voxel material: %s" % material_name, "Palette")
+		VoxelLog.error("Unknown voxel material: %s" % material_name, "Palette")
 		return 0
 	return _ids_by_name[material_name]
 

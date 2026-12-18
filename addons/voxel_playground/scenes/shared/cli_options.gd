@@ -18,5 +18,5 @@ static func save_screenshot_and_quit(tree: SceneTree, viewport: Viewport, path: 
 	for frame in SCREENSHOT_DELAY_FRAMES:
 		await tree.process_frame
 	var error := viewport.get_texture().get_image().save_png(path)
-	Log.info("screenshot %s → %s" % [path, error_string(error)], "Screenshot")
+	VoxelLog.info("screenshot %s → %s" % [path, error_string(error)], "Screenshot")
 	tree.quit()

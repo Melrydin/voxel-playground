@@ -142,7 +142,7 @@ static func _hash_palette(hashing: HashingContext, palette: VoxelPalette) -> voi
 static func _asset_files(folder: String) -> PackedStringArray:
 	var files := PackedStringArray()
 	if not DirAccess.dir_exists_absolute(folder):
-		Log.warn("asset folder missing: %s" % folder, "Assets")
+		VoxelLog.warn("asset folder missing: %s" % folder, "Assets")
 		return files
 	for file in DirAccess.get_files_at(folder):
 		if file.get_extension() == "vxa":

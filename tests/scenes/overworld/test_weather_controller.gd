@@ -1,6 +1,6 @@
 extends GutTest
 
-const PRECIPITATION := "res://scenes/overworld/precipitation.tscn"
+const PRECIPITATION := "res://demo/scenes/overworld/precipitation.tscn"
 
 
 func _controller(seed: int = 1, interval: float = 0.0) -> Node3D:

@@ -1,180 +1,63 @@
+class_name WorldView
 extends Node3D
-## The overworld's view script: FPS/triangle/cube overlay plus two
-## command-line modes for checking the look without a person:
-##   -- --screenshot=<png> [--yaw=<deg>] [--pitch=<deg>] [--distance=<m>] [--target=<x>,<z>]
-##   -- --fps-report=<seconds> [--spot=<name>]   logs FPS, draw calls and memory (vsync off)
-##      after a warm-up, then quits
-##   Add --perf-detail to --fps-report for viewport timings and streaming statistics.
-##   -- --agents=<sheep>,<villagers>   overrides the overworld's agent counts
-##   -- --time=<hour>   starts the overworld's lighting at that hour (e.g. 23 for night)
-##   -- --weather=<name>   clear, overcast, rain, storm or snow
-##   -- --season=<value>   0 spring, 1 summer, 2 autumn, 3 winter (fractions blend)
-##   -- --map-size=<voxels>   starts the overworld at that size (e.g. 20000 for 1 km)
+## The minimal world view a host gets from the addon: it drives the WorldStreamer around the
+## camera's target (focus, visible and prefetch area), keeps the AgentDirector's focus and
+## view bounds in sync and applies the camera options
+##   -- --target=<x>,<z> [--yaw=<deg>] [--pitch=<deg>] [--distance=<m>]
+## Playground demos subclass it (OverworldView) for screenshots, perf runs and routes.
 
-const DEFAULT_REPORT_SECONDS := 8.0
-const OVERLAY_INTERVAL := 0.25
 const PREFETCH_SECONDS := 1.5
 
 var _options: Dictionary = {}
-var _overlay_remaining := 0.0
 var _started_at := 0
 var _first_visible_ms := -1
 var _prefetch_logged := false
 var _last_focus := Vector2.INF
-var _measured_viewport := RID()
-var _ride: RouteRide
-var _run: PerfRun
 
 @onready var _camera: OrbitCamera = $Camera
-@onready var _label: Label = $Hud/FpsLabel
 @onready var _generator: WorldGenerator = $WorldGenerator
-@onready var _lighting := get_node_or_null("Lighting") as OverworldLighting
-@onready var _weather: WeatherController = get_node_or_null("Weather")
 @onready var _director: AgentDirector = get_node_or_null("AgentDirector")
 
 
 func _enter_tree() -> void:
 	_started_at = Time.get_ticks_msec()
 	_options = CliOptions.parse(OS.get_cmdline_user_args())
-	$WorldGenerator.params = StartupOverrides.resolve($WorldGenerator.params, _options)
 
 
 func _ready() -> void:
-	_apply_spawn_budget()
-	_fit_overworld()
 	_apply_camera_options()
-	_apply_route()
-	_start_perf_run()
-	_apply_time_of_day()
-	_apply_season()
-	_start_weather()
-	_start_agents()
-	if _options.has("screenshot"):
-		_screenshot_when_ready.call_deferred()
-
-
-func _exit_tree() -> void:
-	if _measured_viewport.is_valid():
-		RenderingServer.viewport_set_measure_render_time(_measured_viewport, false)
 
 
 func _process(delta: float) -> void:
 	var streamer := _streamer()
-	_overlay_remaining -= delta
-	if _overlay_remaining <= 0.0:
-		_overlay_remaining = OVERLAY_INTERVAL
-		_update_overlay(streamer)
 	if streamer != null:
 		_update_streamer(streamer, delta)
 		_log_first_view(streamer)
-	if _weather != null:
-		_weather.follow(_camera.target)
 	if _director != null:
 		_director.set_focus(Vector2(_camera.target.x, _camera.target.z))
-	if _run != null:
-		_run_perf_step(delta)
 
 
-func _start_weather() -> void:
-	if _weather == null:
-		return
-	_weather.set_weather_seed(_generator.params.world_seed)
-	_weather.follow(_camera.target)
-	var streamer := _streamer()
-	if streamer != null:
-		streamer.region_shown.connect(_weather.update_height_field)
-	if _options.has("weather"):
-		_weather.auto_change_seconds = 0.0
-		_weather.set_weather(StringName(_options.weather), 0.0)
-
-
-func _start_agents() -> void:
-	if _director == null or _generator.last_plan == null:
-		return
-	var counts := agent_counts(_options, Vector2i(_director.sheep_count, _director.npc_count))
-	_director.sheep_count = counts.x
-	_director.npc_count = counts.y
-	_director.start(_generator.last_plan, _generator.params)
-	_generator.release_voxel_assets()
-
-
-func _apply_time_of_day() -> void:
-	var hour := time_of_day(_options)
-	if hour >= 0.0 and _lighting != null:
-		_lighting.time_of_day = hour
+## Milliseconds until every visible region was in the scene once; -1 before that.
+func first_visible_ms() -> int:
+	return _first_visible_ms
 
 
 func _streamer() -> WorldStreamer:
 	return _generator.get_node_or_null("WorldStreamer") as WorldStreamer
 
 
-func _update_overlay(streamer: WorldStreamer) -> void:
-	var fps := Engine.get_frames_per_second()
-	var triangles := Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
-	_label.text = (
-		"%d FPS · %.1f M triangles · %s" % [fps, triangles / 1_000_000.0, _world_size(streamer)]
-	)
-
-
-## Streaming worlds count regions, the others the cubes they draw.
-func _world_size(streamer: WorldStreamer) -> String:
-	if streamer != null:
-		return "%d regions" % streamer.loaded_count()
-	var cubes: int = _generator.last_stats.get("cubes", 0)
-	return "%.1f M cubes" % (cubes / 1_000_000.0)
-
-
-## Whether every region in view is in the scene; always true without streaming.
-func _view_complete() -> bool:
-	var streamer := _streamer()
-	return streamer == null or (streamer.pending_in_view() == 0 and not streamer.busy())
-
-
-func _screenshot_when_ready() -> void:
-	while not _view_complete():
-		await get_tree().process_frame
-	CliOptions.save_screenshot_and_quit(get_tree(), get_viewport(), _options.screenshot)
-
-
-## --spawn-us=<n> limits the time a frame spends spawning streamed regions; 0 keeps the cap alone.
-func _apply_spawn_budget() -> void:
-	var streamer := _streamer()
-	if not _options.has("spawn-us") or streamer == null:
-		return
-	var value := String(_options["spawn-us"])
-	if not value.is_valid_int() or int(value) < 0:
-		Log.warn("ignoring --spawn-us=%s (a number of microseconds)" % value, "WorldView")
-		return
-	streamer.spawn_budget_us = int(value)
-
-
-func _fit_overworld() -> void:
-	var params := _generator.params as OverworldParams
-	var camera := _camera as OverworldCamera
-	if params == null or camera == null:
-		return
-	var size := params.map_size * params.voxel_size
-	if _lighting != null:
-		_lighting.fit_to_map(size, params.river_x)
-	if StartupOverrides.has_map_size(_options) and not _options.has("target"):
-		camera.target = Vector3(size * 0.5, camera.target.y, size * 0.5)
-	camera.fit_to_map(size)
-
-
 func _update_streamer(streamer: WorldStreamer, delta: float) -> void:
 	var focus := Vector2(_camera.target.x, _camera.target.z)
 	streamer.focus = focus
-	var camera := _camera as OverworldCamera
-	if camera != null:
-		streamer.visible_area = camera.ground_view_bounds()
-		if _director != null:
-			_director.set_view_bounds(streamer.visible_area)
-		streamer.prefetch_area = _predict_view(streamer.visible_area, focus - _last_focus, delta)
+	streamer.visible_area = _camera.ground_view_bounds()
+	if _director != null:
+		_director.set_view_bounds(streamer.visible_area)
+	streamer.prefetch_area = _predict_view(streamer.visible_area, focus - _last_focus, delta)
 	_last_focus = focus
 
 
 func _predict_view(view: Rect2, step: Vector2, delta: float) -> Rect2:
-	var speed := _camera.distance * OverworldCamera.SPEED_PER_DISTANCE
+	var speed := _camera.distance * OrbitCamera.SPEED_PER_DISTANCE
 	if delta <= 0.0 or step.length() > speed * delta * 1.1 or step.is_zero_approx():
 		return Rect2()
 	var ahead := Rect2(view.position + step * (PREFETCH_SECONDS / delta), view.size)
@@ -185,43 +68,10 @@ func _log_first_view(streamer: WorldStreamer) -> void:
 	var seconds := (Time.get_ticks_msec() - _started_at) / 1000.0
 	if _first_visible_ms < 0 and streamer.pending_visible() == 0:
 		_first_visible_ms = Time.get_ticks_msec() - _started_at
-		if _run != null:
-			_run.first_visible_ms = _first_visible_ms
-		Log.info("first full view in %.2f s" % seconds, "Streaming")
+		VoxelLog.info("first full view in %.2f s" % seconds, "Streaming")
 	if not _prefetch_logged and streamer.pending_in_view() == 0:
 		_prefetch_logged = true
-		Log.info("initial prefetch complete in %.2f s" % seconds, "Streaming")
-
-
-func _apply_season() -> void:
-	var value := season_of(_options)
-	var clock := get_node_or_null("SeasonClock") as SeasonClock
-	if value >= 0.0 and clock != null:
-		clock.set_season(value)
-
-
-## The season from --season=<value>; -1 when absent or not a number.
-static func season_of(options: Dictionary) -> float:
-	return _option_float(options, "season", -1.0)
-
-
-## The hour from --time=<hour>; -1 when absent or not a number.
-static func time_of_day(options: Dictionary) -> float:
-	return _option_float(options, "time", -1.0)
-
-
-## A float option, or `fallback` when it is absent or not a number.
-static func _option_float(options: Dictionary, key: String, fallback: float) -> float:
-	var value := String(options.get(key, ""))
-	return float(value) if value.is_valid_float() else fallback
-
-
-## Sheep and villagers from --agents=<sheep>,<villagers>, else the scene's counts.
-static func agent_counts(options: Dictionary, default: Vector2i) -> Vector2i:
-	var parts := String(options.get("agents", "")).split(",")
-	if parts.size() != 2 or not parts[0].is_valid_int() or not parts[1].is_valid_int():
-		return default
-	return Vector2i(int(parts[0]), int(parts[1]))
+		VoxelLog.info("initial prefetch complete in %.2f s" % seconds, "Streaming")
 
 
 func _apply_camera_options() -> void:
@@ -236,102 +86,3 @@ func _apply_camera_options() -> void:
 		_camera.set_distance(float(_options.distance))
 	# Only set_pitch and set_distance refresh the transform, so the new target and yaw need it.
 	_camera.set_pitch(_camera.pitch_deg)
-
-
-## The seconds to sample; the default when --fps-report carries no number.
-static func report_seconds(options: Dictionary) -> float:
-	return _option_float(options, "fps-report", DEFAULT_REPORT_SECONDS)
-
-
-## --route puts the camera on the route's first stop (--route-time: at that second), input locked.
-func _apply_route() -> void:
-	var params := _generator.params as OverworldParams
-	var camera := _camera as OverworldCamera
-	if params == null or camera == null:
-		return
-	_ride = RouteRide.create(_options, params.map_size * params.voxel_size)
-	if _ride == null:
-		return
-	Log.info(RouteRide.suffix(_ride).trim_prefix(" | "), "WorldView")
-	camera.input_locked = true
-	_ride.pose(camera, maxf(_ride.preview_seconds, 0.0))
-
-
-func _start_perf_run() -> void:
-	if not _options.has("fps-report"):
-		return
-	_run = PerfRun.new(_options, report_seconds(_options), _ride)
-	if not _run.detailed:
-		return
-	_measured_viewport = get_viewport().get_viewport_rid()
-	RenderingServer.viewport_set_measure_render_time(_measured_viewport, true)
-	var streamer := _streamer()
-	if streamer != null:
-		streamer.measure = true
-
-
-func _run_perf_step(delta: float) -> void:
-	var status := _run.step(delta, _perf_frame())
-	if status == PerfRun.Status.ENDPOINT:
-		status = _finish_endpoint(delta)
-	if status == PerfRun.Status.DONE:
-		_report_and_quit()
-
-
-## The end pose is set; refresh the streamer for it, then snapshot, then ask the reload clock.
-func _finish_endpoint(delta: float) -> PerfRun.Status:
-	var streamer := _streamer()
-	if _ride != null and streamer != null:
-		_update_streamer(streamer, delta)
-	var endpoint := PerfEndpoint.capture(streamer, _director)
-	return _run.finish(endpoint, _pending_visible(), Time.get_ticks_msec())
-
-
-func _pending_visible() -> int:
-	var streamer := _streamer()
-	return streamer.pending_visible() if streamer != null else 0
-
-
-func _perf_frame() -> Dictionary:
-	var frame := {
-		"camera": _camera,
-		"now_msec": Time.get_ticks_msec(),
-		"view_complete": _run.ride_started() or _view_complete(),
-		"draw_calls": int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
-		"objects": int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
-		"primitives": int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
-	}
-	if _run.detailed:
-		frame.render_cpu = RenderingServer.viewport_get_measured_render_time_cpu(_measured_viewport)
-		frame.render_gpu = RenderingServer.viewport_get_measured_render_time_gpu(_measured_viewport)
-	if _run.is_reloading():
-		frame.pending_visible = _pending_visible()
-	var streamer := _streamer()
-	if _run.traces() and streamer != null:
-		frame.streamer_trace = [
-			streamer.last_spawned,
-			streamer.last_spawn_us,
-			streamer.pending_visible(),
-			streamer.pending_in_view()
-		]
-	return frame
-
-
-func _report_and_quit() -> void:
-	_run.write_trace()
-	var reports := (
-		_run
-		. reports(
-			{
-				"params": _generator.params,
-				"viewport_size": get_viewport().get_texture().get_size(),
-				"weather_name": _weather.weather_name if _weather != null else null,
-				"camera": _camera,
-				"director": _director,
-			}
-		)
-	)
-	Log.info(reports.text, "Perf")
-	if not String(reports.json).is_empty():
-		Log.info(reports.json, "PerfJSON")
-	get_tree().quit()

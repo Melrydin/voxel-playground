@@ -2,7 +2,7 @@ extends GutTest
 ## The game camera drives over the map with WASD in screen directions and never leaves it,
 ## whether it is driven by keys or dragged with the mouse.
 
-const OVERWORLD := preload("res://scenes/overworld/overworld.tscn")
+const OVERWORLD := preload("res://demo/scenes/overworld/overworld.tscn")
 
 
 func test_w_moves_up_on_screen() -> void:

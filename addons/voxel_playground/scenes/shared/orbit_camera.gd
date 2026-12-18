@@ -9,6 +9,8 @@ const MAX_DIST := 120.0
 const ZOOM_FACTOR := 1.1
 const ROTATE_SPEED := 0.3
 const PAN_SPEED := 0.0015
+## Metres per second the target may move per metre of camera distance (WASD speed).
+const SPEED_PER_DISTANCE := 0.6
 ## The sharp band around the target, as factors of the camera distance.
 const NEAR_BLUR_FACTOR := 0.75
 const FAR_BLUR_FACTOR := 1.3
@@ -53,6 +55,22 @@ func set_pitch(degrees: float) -> void:
 func set_distance(meters: float) -> void:
 	distance = clampf(meters, min_distance, max_distance)
 	_apply()
+
+
+## Stream the ground covered by the camera first, including the distant corners at wide zoom.
+func ground_view_bounds() -> Rect2:
+	var viewport_size := get_viewport().get_visible_rect().size
+	var ground := Plane(Vector3.UP, target.y)
+	var area := Rect2(Vector2(target.x, target.z), Vector2.ZERO)
+	for corner in [
+		Vector2.ZERO, Vector2(viewport_size.x, 0), Vector2(0, viewport_size.y), viewport_size
+	]:
+		var point: Variant = ground.intersects_ray(
+			project_ray_origin(corner), project_ray_normal(corner)
+		)
+		if point is Vector3:
+			area = area.expand(Vector2(point.x, point.z))
+	return area
 
 
 func _unhandled_input(event: InputEvent) -> void:

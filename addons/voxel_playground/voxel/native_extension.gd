@@ -45,7 +45,7 @@ static func report_missing(method: StringName) -> void:
 	_reported[method] = true
 	_report_mutex.unlock()
 	if first:
-		Log.error(
+		VoxelLog.error(
 			"voxel_native is not loaded or too old for %s (see native/README.md)" % method,
 			"NativeExtension"
 		)

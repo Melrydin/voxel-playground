@@ -241,7 +241,7 @@ func test_code_sources_cover_all_voxel_and_world_scripts() -> void:
 	var folders: Array[String] = []
 	for section in ["assets", "generation", "streaming"]:
 		folders.append(AddonPaths.WORLD.path_join(section))
-	folders.append("res://world/overworld")
+	folders.append("res://demo/world/overworld")
 	for folder in folders:
 		for file in DirAccess.get_files_at(folder):
 			if file.ends_with(".gd") and file != "mesh_cache.gd":

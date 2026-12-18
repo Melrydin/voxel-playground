@@ -11,8 +11,8 @@ signal generated(stats: Dictionary)
 ## Recipes are not listed: they reach the world only through the asset files, which are in
 ## the key on their own.
 ## The engine code lives in the addon; the playground keeps its own world code (overworld,
-## weather, seasons) under res://world, and that shapes the meshes too.
-const CODE_FOLDERS: Array[String] = [AddonPaths.VOXEL, AddonPaths.WORLD, "res://world"]
+## weather, seasons) under res://demo/world, and that shapes the meshes too.
+const CODE_FOLDERS: Array[String] = [AddonPaths.VOXEL, AddonPaths.WORLD, "res://demo/world"]
 const CODE_EXCLUDED: Array[String] = ["mesh_cache.gd"]
 ## Agents walk on the terrain but never shape it.
 const CODE_EXCLUDED_FOLDERS: Array[String] = [AddonPaths.WORLD + "/agents/"]
@@ -57,7 +57,7 @@ class WorldPlan:
 
 
 func _ready() -> void:
-	Log.info("voxel mesher %s" % VoxelMesher.backend_id(), "Generator")
+	VoxelLog.info("voxel mesher %s" % VoxelMesher.backend_id(), "Generator")
 	generate()
 
 
@@ -88,7 +88,7 @@ func generate(force: bool = false) -> void:
 ## The stats of a finished build go to the log, the field the view reads and the signal.
 func _finish_generation(stats: Dictionary, start: int, label: String) -> void:
 	stats.seconds = (Time.get_ticks_msec() - start) / 1000.0
-	Log.info("%s ready: %s" % [label, stats], "Generator")
+	VoxelLog.info("%s ready: %s" % [label, stats], "Generator")
 	last_stats = stats
 	generated.emit(stats)
 

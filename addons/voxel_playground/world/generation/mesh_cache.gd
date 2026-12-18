@@ -41,7 +41,7 @@ static func remove_obsolete_roots(roots: Array[String] = OBSOLETE_ROOTS) -> void
 			continue
 		clear_all(obsolete_root)
 		DirAccess.remove_absolute(obsolete_root)
-		Log.info("removed obsolete cache %s" % obsolete_root, "Cache")
+		VoxelLog.info("removed obsolete cache %s" % obsolete_root, "Cache")
 
 
 static func collect_scripts(folder: String) -> PackedStringArray:
@@ -66,7 +66,7 @@ func load_all() -> Dictionary[String, ArrayMesh]:
 		var path := _folder.path_join(line + ".res")
 		var mesh := load(path) as ArrayMesh if ResourceLoader.exists(path) else null
 		if mesh == null:
-			Log.warn("cache incomplete, rebuilding: %s" % path, "Cache")
+			VoxelLog.warn("cache incomplete, rebuilding: %s" % path, "Cache")
 			return {} as Dictionary[String, ArrayMesh]
 		meshes[line] = mesh
 	return meshes
@@ -74,14 +74,14 @@ func load_all() -> Dictionary[String, ArrayMesh]:
 
 func save_all(meshes: Dictionary[String, ArrayMesh]) -> void:
 	if meshes.is_empty():
-		Log.warn("not caching an empty world", "Cache")
+		VoxelLog.warn("not caching an empty world", "Cache")
 		return
 	DirAccess.make_dir_recursive_absolute(_folder)
 	var names := PackedStringArray()
 	for file_name in meshes:
 		var error := ResourceSaver.save(meshes[file_name], _folder.path_join(file_name + ".res"))
 		if error != OK:
-			Log.error("cache write failed (%s), not caching" % error_string(error), "Cache")
+			VoxelLog.error("cache write failed (%s), not caching" % error_string(error), "Cache")
 			return
 		names.append(file_name)
 	if _write_manifest(names):
@@ -91,7 +91,7 @@ func save_all(meshes: Dictionary[String, ArrayMesh]) -> void:
 func _write_manifest(names: PackedStringArray) -> bool:
 	var manifest := FileAccess.open(_folder.path_join(MANIFEST), FileAccess.WRITE)
 	if manifest == null:
-		Log.error(
+		VoxelLog.error(
 			"cache manifest not writable: %s" % error_string(FileAccess.get_open_error()), "Cache"
 		)
 		return false

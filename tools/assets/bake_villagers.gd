@@ -15,9 +15,9 @@ func _initialize() -> void:
 		var path := BakedVillager.path_of(villager)
 		var error := ResourceSaver.save(baked, path, ResourceSaver.FLAG_COMPRESS)
 		if error != OK:
-			Log.error("%s: %s" % [path, error_string(error)], "Bake")
+			VoxelLog.error("%s: %s" % [path, error_string(error)], "Bake")
 			continue
-		Log.info(
+		VoxelLog.info(
 			"%s: %d frames, %d clips" % [villager, baked.bones.get_height(), baked.clips.size()],
 			"Bake"
 		)

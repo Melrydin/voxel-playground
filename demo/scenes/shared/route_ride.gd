@@ -21,9 +21,9 @@ static func create(options: Dictionary, map_size_m: float) -> RouteRide:
 	var route_name := StringName(String(options.get("route", "")))
 	if not BenchmarkRoute.is_valid_route(route_name):
 		if options.has("route"):
-			Log.warn("ignoring --route=%s (stream, bounded)" % options["route"], "WorldView")
+			VoxelLog.warn("ignoring --route=%s (stream, bounded)" % options["route"], "WorldView")
 		if options.has("route-time"):
-			Log.warn(
+			VoxelLog.warn(
 				"ignoring --route-time=%s without a valid --route" % options["route-time"],
 				"WorldView"
 			)
@@ -124,7 +124,7 @@ func _read_preview(options: Dictionary) -> void:
 		return
 	var seconds := BenchmarkRoute.parse_time(String(options["route-time"]), duration())
 	if seconds < 0.0 or options.has("fps-report") or not options.has("screenshot"):
-		Log.warn(
+		VoxelLog.warn(
 			(
 				"ignoring --route-time=%s (0..%.0f s, needs --screenshot, not with --fps-report)"
 				% [options["route-time"], duration()]

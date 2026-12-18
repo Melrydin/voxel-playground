@@ -3,11 +3,11 @@ extends Node3D
 ## Applies a deterministic weather cycle over terrain the camera can see.
 
 const STATES: Dictionary[StringName, WeatherState] = {
-	&"clear": preload("res://world/weather/states/clear.tres"),
-	&"overcast": preload("res://world/weather/states/overcast.tres"),
-	&"rain": preload("res://world/weather/states/rain.tres"),
-	&"storm": preload("res://world/weather/states/storm.tres"),
-	&"snow": preload("res://world/weather/states/snow.tres")
+	&"clear": preload("res://demo/world/weather/states/clear.tres"),
+	&"overcast": preload("res://demo/world/weather/states/overcast.tres"),
+	&"rain": preload("res://demo/world/weather/states/rain.tres"),
+	&"storm": preload("res://demo/world/weather/states/storm.tres"),
+	&"snow": preload("res://demo/world/weather/states/snow.tres")
 }
 const TRANSITION_SECONDS := 6.0
 const FLASH_INTERVAL := 14.0
@@ -51,7 +51,7 @@ func set_weather_seed(value: int) -> void:
 
 func set_weather(state_name: StringName, seconds: float) -> void:
 	if not STATES.has(state_name):
-		Log.warn("unknown weather: %s" % state_name, "Weather")
+		VoxelLog.warn("unknown weather: %s" % state_name, "Weather")
 		return
 	if weather_name != state_name:
 		_storm_time = 0.0

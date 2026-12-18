@@ -75,7 +75,7 @@ static func agent_metrics(director: AgentDirector, endpoint: Dictionary) -> Dict
 static func save_frame_trace(path: String, rows: PackedStringArray) -> void:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
-		Log.warn(
+		VoxelLog.warn(
 			"cannot write the frame trace: %s" % error_string(FileAccess.get_open_error()), "Perf"
 		)
 		return

@@ -1,6 +1,6 @@
 extends Node3D
 ## Shows one voxel asset on a small meadow plate in the world's lighting:
-##   <GODOT> --path <PROJ> res://scenes/asset_preview/asset_preview.tscn -- --asset=<name>
+##   <GODOT> --path <PROJ> res://demo/scenes/asset_preview/asset_preview.tscn -- --asset=<name>
 ##       [--screenshot=<png>] [--yaw=<deg>] [--pitch=<deg>]
 
 const PLATE_HALF := 120
@@ -16,7 +16,7 @@ func _ready() -> void:
 	var asset_name := String(options.get("asset", "pine_1"))
 	var asset := _load_asset(asset_name, palette)
 	if asset == null:
-		Log.error("no such asset: %s" % asset_name, "Preview")
+		VoxelLog.error("no such asset: %s" % asset_name, "Preview")
 		get_tree().quit(1)
 		return
 	_spawn_plate(palette)

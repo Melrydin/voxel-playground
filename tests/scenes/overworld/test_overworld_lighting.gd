@@ -2,7 +2,7 @@ extends GutTest
 ## Pins the overworld's ground mist: height fog that hides the map edge, volumetric mist low over
 ## the meadow and denser over the river, without washing out ref3's saturated colours.
 
-const LIGHTING := preload("res://scenes/overworld/overworld_lighting.tscn")
+const LIGHTING := preload("res://demo/scenes/overworld/overworld_lighting.tscn")
 
 var lighting: Node3D
 var environment: Environment

@@ -1,5 +1,5 @@
 @tool
-class_name Log
+class_name VoxelLog
 extends RefCounted
 
 ## Small leveled logger (review finding M1). Replaces scattered print/printerr
@@ -8,8 +8,8 @@ extends RefCounted
 ## by raising the threshold. warn()/error() also route through
 ## push_warning()/push_error(), keeping them in the editor's error panel.
 ##
-##     Log.info("Game saved to slot %d" % slot, "Save")
-##     Log.debug("Stat %s changed" % key, "Stats")   # off unless min_level = DEBUG
+##     VoxelLog.info("Game saved to slot %d" % slot, "Save")
+##     VoxelLog.debug("Stat %s changed" % key, "Stats")   # off unless min_level = DEBUG
 
 enum Level { DEBUG, INFO, WARN, ERROR }
 

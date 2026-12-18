@@ -74,7 +74,7 @@ func test_ground_height_on_trail_and_meadow() -> void:
 
 
 func test_empty_region_has_no_payload() -> void:
-	var report := RegionMetrics.describe({})
+	var report := RegionBuild.describe_metrics({})
 	assert_eq(report.quad_count, 0)
 	assert_eq(report.array_bytes, 0)
 
@@ -84,7 +84,7 @@ func test_cube_has_six_directions_and_counts_index_bytes() -> void:
 	var palette := DefaultPalette.build()
 	grid.set_voxel(Vector3i.ONE, palette.id_of(&"brick"))
 	var part := VoxelMesher.build_chunk_arrays(grid, palette, Vector3i.ZERO, 0.05)
-	var report := RegionMetrics.describe(part)
+	var report := RegionBuild.describe_metrics(part)
 	assert_eq(report.directions, PackedInt32Array([1, 1, 1, 1, 1, 1]))
 	assert_eq(report.surfaces.opaque, 6)
 	assert_eq(report.surfaces.water, 0)
@@ -106,7 +106,7 @@ func test_surface_directions_survive_region_aggregation() -> void:
 	grid.set_voxel(Vector3i.ONE, palette.id_of(&"brick"))
 	grid.set_voxel(Vector3i(2, 1, 1), palette.id_of(&"water"))
 	var terrain := VoxelMesher.build_chunk_arrays(grid, palette, Vector3i.ZERO, 0.05)
-	var record := RegionMetrics.describe(terrain)
+	var record := RegionBuild.describe_metrics(terrain)
 	for phase: String in RegionMetrics.PHASES:
 		record[phase] = 0.0
 	var report := RegionMetrics.summarize([record, record])

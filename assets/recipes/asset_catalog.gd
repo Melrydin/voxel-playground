@@ -51,7 +51,7 @@ static func build(asset_name: StringName, palette: VoxelPalette) -> VoxelAsset:
 		"bush":
 			trees.build_bush(BUSH_SIZES[index])
 		_:
-			Log.error("unknown asset: %s" % asset_name, "Assets")
+			VoxelLog.error("unknown asset: %s" % asset_name, "Assets")
 			return null
 	return _asset(asset_name, palette, trees.grid)
 

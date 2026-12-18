@@ -30,12 +30,12 @@ static func save_file(asset: VoxelAsset, path: String) -> Error:
 static func load_file(path: String, palette: VoxelPalette) -> VoxelAsset:
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
-		Log.error("cannot open %s" % path, "VoxelAsset")
+		VoxelLog.error("cannot open %s" % path, "VoxelAsset")
 		return null
 	var asset := _read_asset(file, palette)
 	file.close()
 	if asset == null:
-		Log.error("damaged or incompatible asset: %s" % path, "VoxelAsset")
+		VoxelLog.error("damaged or incompatible asset: %s" % path, "VoxelAsset")
 		return null
 	asset.name = StringName(path.get_file().get_basename())
 	return asset
@@ -126,7 +126,7 @@ static func _read_materials(file: FileAccess, palette: VoxelPalette) -> VoxelPal
 			return null
 		var material_name := StringName(file.get_buffer(length).get_string_from_utf8())
 		if not palette.has(material_name):
-			Log.error("unknown voxel material in asset: %s" % material_name, "VoxelAsset")
+			VoxelLog.error("unknown voxel material in asset: %s" % material_name, "VoxelAsset")
 			return null
 		local.add(palette.get_def(palette.id_of(material_name)))
 		local.color_ids.append(palette.id_of(material_name))

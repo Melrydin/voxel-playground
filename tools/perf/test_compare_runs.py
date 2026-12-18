@@ -22,7 +22,7 @@ class CompareRunsTest(unittest.TestCase):
 
     def setUp(self):
         self.baseline = {
-            "schema": 1, "seed": 1, "scene": "res://scenes/overworld/overworld.tscn",
+            "schema": 1, "seed": 1, "scene": "res://demo/scenes/overworld/overworld.tscn",
             "backend": "native-3", "device": "Vulkan Forward+", "machine": "workstation",
             "resolution": [1920, 1080], "map_size": 2000, "route": "stream",
             "route_seconds": 30, "route_stress": False, "weather": "clear",
@@ -54,7 +54,7 @@ class CompareRunsTest(unittest.TestCase):
         changes = {
             "schema": 2,
             "seed": 2,
-            "scene": "res://scenes/asset_preview/asset_preview.tscn",
+            "scene": "res://demo/scenes/asset_preview/asset_preview.tscn",
             "backend": "gdscript",
             "device": "Vulkan Mobile",
             "machine": "laptop",
@@ -174,7 +174,7 @@ class CompareRunsTest(unittest.TestCase):
             prefix.with_suffix(".rss").write_text("1295940\n")
             row = compare_runs.capture(Namespace(
                 prefix=prefix, pair=1, spot="stream", size=20000, exit_code=0,
-                scene="res://scenes/overworld/overworld.tscn", settings=["--route=stream"],
+                scene="res://demo/scenes/overworld/overworld.tscn", settings=["--route=stream"],
             ))
         self.assertEqual(row["status"], "ok", row)
         self.assertEqual((row["route"], row["route_seconds"], row["route_stress"]), ("stream", 30, True))

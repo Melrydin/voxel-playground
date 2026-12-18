@@ -11,7 +11,7 @@ set -uo pipefail
 
 PERF_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 PERF_TOOL="$PERF_ROOT/tools/perf/compare_runs.py"
-PERF_SCENE=res://scenes/overworld/overworld.tscn
+PERF_SCENE=res://demo/scenes/overworld/overworld.tscn
 GODOT="${GODOT:-/home/clemens/Documents/Programming/Godot/DungonFactoryProjekt/Godot_v4.8-stable_linux.x86_64}"
 SPOTS=(cabin river edge far crowd storm)
 

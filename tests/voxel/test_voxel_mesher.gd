@@ -153,7 +153,7 @@ func test_full_chunk_meshes_fast() -> void:
 	var start := Time.get_ticks_msec()
 	var arrays := _mesh(grid)
 	var elapsed := Time.get_ticks_msec() - start
-	Log.info("checkerboard chunk meshed in %d ms" % elapsed, "Perf")
+	VoxelLog.info("checkerboard chunk meshed in %d ms" % elapsed, "Perf")
 	assert_eq(_count_faces(arrays.opaque), 16384 * 6)
 	assert_lt(elapsed, 2000)
 

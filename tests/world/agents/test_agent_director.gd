@@ -9,7 +9,7 @@ var params: OverworldParams
 
 
 func before_all() -> void:
-	var scene := (load("res://scenes/overworld/overworld.tscn") as PackedScene).instantiate()
+	var scene := (load("res://demo/scenes/overworld/overworld.tscn") as PackedScene).instantiate()
 	params = (scene.get_node("WorldGenerator") as WorldGenerator).params
 	scene.free()
 	var plan := WorldGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)

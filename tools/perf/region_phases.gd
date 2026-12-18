@@ -16,9 +16,11 @@ var _face_dict: Dictionary
 
 
 func _initialize() -> void:
-	Log.min_level = Log.Level.INFO
+	VoxelLog.min_level = VoxelLog.Level.INFO
 	if not NativeExtension.is_loaded():
-		Log.error("region_phases needs the native mesher (set VOXEL_REQUIRE_NATIVE=1)", CATEGORY)
+		VoxelLog.error(
+			"region_phases needs the native mesher (set VOXEL_REQUIRE_NATIVE=1)", CATEGORY
+		)
 		quit(1)
 		return
 	# The hash pins the reference (UV) vertex format, so it stays comparable over the color8 switch.
@@ -38,7 +40,7 @@ func _run() -> void:
 			var region_best := _measure_region(Vector2i(x, z), hashing)
 			for phase: String in best:
 				best[phase] += region_best[phase]
-	Log.info(
+	VoxelLog.info(
 		(
 			"phases padded_ms=%.1f native_ms=%.1f merge_ms=%.1f total_ms=%.1f hash=%s"
 			% [

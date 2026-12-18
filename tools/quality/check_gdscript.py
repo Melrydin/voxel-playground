@@ -43,7 +43,7 @@ def check_source(path, source):
     if path not in CONSOLE_REPORTERS:
         for call in tree.find_data("standalone_call"):
             if str(call.children[0]) in CONSOLE_CALLS:
-                findings.append(f"{path}:{call.meta.line}: use Log for runtime diagnostics")
+                findings.append(f"{path}:{call.meta.line}: use VoxelLog for runtime diagnostics")
     return findings
 
 

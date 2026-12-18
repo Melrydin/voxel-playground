@@ -12,7 +12,7 @@ const FOOTPRINTS: Dictionary[StringName, int] = {
 	&"cabin": 40,
 }
 
-const OVERWORLD_SCENE := preload("res://scenes/overworld/overworld.tscn")
+const OVERWORLD_SCENE := preload("res://demo/scenes/overworld/overworld.tscn")
 
 var params: OverworldParams
 var layout: OverworldLayout
