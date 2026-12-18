@@ -18,8 +18,7 @@ const SALT_OFFSET := 41
 var _herd: Herd
 var _baked: BakedVillager
 var _ground: Callable
-var _layer: MultiMeshInstance3D
-var _buffer := PackedFloat32Array()
+var _layer: AgentLayer
 ## Each villager's clip offset, hashed once: the hash per villager per frame cost a millisecond
 ## at a thousand.
 var _offsets := PackedFloat32Array()
@@ -30,19 +29,9 @@ func bind(herd: Herd, baked: BakedVillager, ground: Callable, use_crowd_mesh: bo
 	_baked = baked
 	_ground = ground
 	var coarse := use_crowd_mesh and baked.crowd_mesh != null
-	var multimesh := MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.use_custom_data = true
-	multimesh.mesh = baked.crowd_mesh if coarse else baked.mesh
-	multimesh.instance_count = capacity
-	multimesh.visible_instance_count = 0
-	_layer = MultiMeshInstance3D.new()
-	if coarse:
-		_layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_layer.multimesh = multimesh
+	_layer = AgentLayer.new(baked.crowd_mesh if coarse else baked.mesh, capacity, not coarse)
 	_layer.material_override = make_material(baked)
 	add_child(_layer)
-	_buffer.resize(capacity * HerdView.STRIDE)
 	_offsets.resize(capacity)
 	for index in capacity:
 		_offsets[index] = WorldHash.unit(0, index, 0, SALT_OFFSET) * OFFSET_SPREAD
@@ -62,7 +51,7 @@ func multimesh() -> MultiMesh:
 
 ## What the last sync sent; the headless renderer keeps no copy to read.
 func buffer() -> PackedFloat32Array:
-	return _buffer
+	return _layer.buffer
 
 
 func sync(bounds: Rect2 = Rect2()) -> void:
@@ -72,28 +61,18 @@ func sync(bounds: Rect2 = Rect2()) -> void:
 			continue
 		_write(count, index)
 		count += 1
-	_layer.multimesh.buffer = _buffer
-	_layer.multimesh.visible_instance_count = count
+	_layer.upload(count)
 
 
 func _write(slot: int, index: int) -> void:
-	var position := _herd.positions[index]
-	var heading := _herd.headings[index]
-	var at := slot * HerdView.STRIDE
-	_buffer[at] = cos(heading)
-	_buffer[at + 2] = sin(heading)
-	_buffer[at + 3] = position.x
-	_buffer[at + 5] = 1.0
-	_buffer[at + 7] = _ground.call(position)
-	_buffer[at + 8] = -sin(heading)
-	_buffer[at + 10] = cos(heading)
-	_buffer[at + 11] = position.y
+	var point := _herd.positions[index]
+	var custom := _layer.write_transform(slot, point, _herd.headings[index], _ground.call(point))
 	var clip := clip_for(_herd.speeds[index], _herd.actions[index])
 	var rows: Vector3i = _baked.clips.get(clip, Vector3i(0, 1, 1))
-	_buffer[at + 12] = rows.x
-	_buffer[at + 13] = rows.y
-	_buffer[at + 14] = _offsets[index]
-	_buffer[at + 15] = playback_speed(clip, _herd.speeds[index])
+	_layer.buffer[custom] = rows.x
+	_layer.buffer[custom + 1] = rows.y
+	_layer.buffer[custom + 2] = _offsets[index]
+	_layer.buffer[custom + 3] = playback_speed(clip, _herd.speeds[index])
 
 
 static func clip_for(speed: float, action: int) -> String:

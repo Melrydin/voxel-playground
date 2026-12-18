@@ -50,18 +50,16 @@ func test_more_sheep_than_the_pen_holds_roam_the_meadow() -> void:
 
 func test_house_route_circles_the_cabin_and_visits_the_path() -> void:
 	var cabin := Rect2(13, 8.4, 4, 3.6)
-	var pen := Rect2(16.5, 7.5, 7, 5)
 	var path := PackedVector2Array([Vector2(14.4, 12.5), Vector2(14.6, 18), Vector2(15, 24)])
 	var walk := WalkMap.new(0.5, 40.0)
 	walk.block_rect(cabin)
-	var stops := AgentSpawner.house_route(
+	var points := AgentSpawner.house_points(
 		cabin, Vector2(14.4, 12.2), path, Rect2(20, 7.5, 7, 5), walk
 	)
-	assert_gt(stops.size(), 6)
+	assert_gt(points.size(), 6)
 	var angles: Array[float] = []
 	var reaches_path := false
-	for stop in stops:
-		var point := Vector2(stop.x, stop.y)
+	for point in points:
 		assert_true(walk.is_walkable(point), str(point))
 		angles.append(fposmod((point - cabin.get_center()).angle(), TAU))
 		reaches_path = reaches_path or point.y > 20.0
@@ -71,14 +69,14 @@ func test_house_route_circles_the_cabin_and_visits_the_path() -> void:
 	for index in range(1, angles.size()):
 		widest_gap = maxf(widest_gap, angles[index] - angles[index - 1])
 	assert_lt(widest_gap, PI * 0.75, "stops on every side of the cabin")
-	assert_ne(pen, Rect2(), "pen only shapes the route")
 
 
 func test_route_hours_rise_through_the_day() -> void:
 	var walk := WalkMap.new(0.5, 40.0)
-	var stops := AgentSpawner.house_route(
+	var points := AgentSpawner.house_points(
 		Rect2(13, 8, 4, 4), Vector2(14, 12.2), PackedVector2Array(), Rect2(), walk
 	)
+	var stops := AgentSpawner.with_hours(points)
 	for index in range(1, stops.size()):
 		assert_gt(stops[index].z, stops[index - 1].z)
 	assert_lt(stops[-1].z, 24.0)

@@ -48,16 +48,17 @@ var _view_sync_ms := 0.0
 func start(plan: WorldGenerator.WorldPlan, params: WorldParams) -> void:
 	_params = params
 	_walk = _build_walk_map(plan, params)
-	_astar = _walk.to_astar()
 	_focus = Vector2.ONE * params.world_size() * params.voxel_size * 0.5
 	var home := AgentSpawner.pen_home(plan.placements, plan.bounds, params.voxel_size)
 	_sheep.walk_speed = SHEEP_SPEED
 	AgentSpawner.spawn_sheep(_sheep, sheep_count, home, _walk, params.world_seed)
 	_sheep_view = _make_sheep_view(plan)
-	var route := _house_points(plan, home)
-	var counts := AgentSpawner.split_counts(npc_count, BakedVillager.BODIES.size())
-	for body in counts.size():
-		_add_villagers(body, counts[body], route)
+	if npc_count > 0:
+		_astar = _walk.to_astar()
+		var route := _house_points(plan, home)
+		var counts := AgentSpawner.split_counts(npc_count, BakedVillager.BODIES.size())
+		for body in counts.size():
+			_add_villagers(body, counts[body], route)
 	_sync_views()
 
 

@@ -107,14 +107,7 @@ static func _spawn_scattered(herd: Herd, count: int, walk: WalkMap, world_seed: 
 			index += 1
 
 
-## The stops of a walk round the cabin, with the hours spread over the day: out of the door,
-## down the path, back up and along the pen's side, then round the back.
-static func house_route(
-	cabin: Rect2, door: Vector2, path: PackedVector2Array, pen: Rect2, walk: WalkMap
-) -> Array[Vector3]:
-	return with_hours(house_points(cabin, door, path, pen, walk))
-
-
+## Out of the door, down the path, back up and along the pen's side, then round the back.
 static func house_points(
 	cabin: Rect2, door: Vector2, path: PackedVector2Array, pen: Rect2, walk: WalkMap
 ) -> Array[Vector2]:

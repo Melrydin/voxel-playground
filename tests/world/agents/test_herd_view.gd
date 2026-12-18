@@ -63,6 +63,9 @@ func test_far_agents_use_the_lod_copy() -> void:
 	view.sync()
 	assert_eq(view.near_multimesh().visible_instance_count, 1)
 	assert_eq(view.far_multimesh().visible_instance_count, 1)
+	view.sync(Rect2(10, 10, 1, 1))
+	assert_eq(view.near_multimesh().visible_instance_count, 0)
+	assert_eq(view.far_multimesh().visible_instance_count, 0)
 
 
 ## The creature shader seeds each sheep's cube brightness from this value; seeding from the
@@ -78,4 +81,4 @@ func test_brightness_seed_is_stable_per_agent() -> void:
 	herd.positions[0] = Vector2(1.37, 1.21)
 	view.sync()
 	assert_eq(view.near_buffer()[14], seed, "same seed after a step")
-	assert_ne(view.near_buffer()[HerdView.STRIDE + 14], seed, "another sheep, another seed")
+	assert_ne(view.near_buffer()[AgentLayer.STRIDE + 14], seed, "another sheep, another seed")

@@ -41,6 +41,19 @@ func test_a_man_and_a_woman() -> void:
 	assert_eq(villagers[0].size() + villagers[1].size(), 2)
 
 
+func test_sheep_only_world_needs_no_villager_views_or_paths() -> void:
+	var sheep_only := AgentDirector.new()
+	sheep_only.cache_root = CACHE
+	sheep_only.npc_count = 0
+	add_child_autofree(sheep_only)
+	sheep_only.start(WorldGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER), params)
+	sheep_only.step(1.0 / 30.0)
+	assert_null(sheep_only._astar)
+	assert_true(sheep_only.villagers().is_empty())
+	assert_eq(sheep_only.get_child_count(), 1)
+	assert_is(sheep_only.get_child(0), HerdView)
+
+
 func test_everyone_moves_and_sheep_stay_home() -> void:
 	director.set_focus(Vector2(50, 50))
 	var sheep_start := director.sheep().positions.duplicate()

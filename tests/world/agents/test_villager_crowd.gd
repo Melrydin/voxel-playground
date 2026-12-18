@@ -38,9 +38,9 @@ func test_crowd_picks_clip_by_speed() -> void:
 	var buffer := crowd.buffer()
 	var first_rows: Array[float] = []
 	for index in 4:
-		first_rows.append(buffer[index * HerdView.STRIDE + 12])
+		first_rows.append(buffer[index * AgentLayer.STRIDE + 12])
 	assert_eq(first_rows, [0.0, 60.0, 90.0, 1.0])
-	assert_eq(buffer[1 * HerdView.STRIDE + 13], 30.0, "walk frame count")
+	assert_eq(buffer[1 * AgentLayer.STRIDE + 13], 30.0, "walk frame count")
 
 
 func test_crowd_never_reallocates() -> void:
@@ -61,7 +61,7 @@ func test_offsets_differ_between_villagers() -> void:
 	herd.add(Vector2(2, 1), 0.0)
 	var crowd := _crowd(herd)
 	crowd.sync()
-	assert_ne(crowd.buffer()[14], crowd.buffer()[HerdView.STRIDE + 14])
+	assert_ne(crowd.buffer()[14], crowd.buffer()[AgentLayer.STRIDE + 14])
 
 
 func test_crowd_compacts_visible_instances_without_changing_their_animation_offsets() -> void:
@@ -70,7 +70,7 @@ func test_crowd_compacts_visible_instances_without_changing_their_animation_offs
 	herd.add(Vector2(9, 9), 0.0)
 	var crowd := _crowd(herd)
 	crowd.sync()
-	var visible_offset := crowd.buffer()[HerdView.STRIDE + 14]
+	var visible_offset := crowd.buffer()[AgentLayer.STRIDE + 14]
 	crowd.sync(Rect2(8, 8, 2, 2))
 	assert_eq(crowd.multimesh().visible_instance_count, 1)
 	assert_eq(crowd.buffer()[3], 9.0)
