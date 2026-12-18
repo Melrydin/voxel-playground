@@ -420,5 +420,5 @@ func test_set_leafless_swaps_oak_tiles_only() -> void:
 
 
 # Hütte behält eigene Schatten
-func test_perf_26_3() -> void:
+func test_cabin_keeps_its_own_shadow() -> void:
 	assert_true(WorldGenerator.OWN_SHADOW_ASSETS.has(&"cabin"))

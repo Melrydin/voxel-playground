@@ -35,17 +35,17 @@ func test_season_option() -> void:
 
 
 ## The measuring route starts and ends on the cabin, so runs begin and end on the same picture.
-func test_perf_27_1() -> void:
+func test_route_starts_and_ends_on_the_cabin() -> void:
 	assert_eq(BenchmarkRoute.focus_at(0.0, 100.0), Vector2(50, 50))
 	assert_eq(BenchmarkRoute.focus_at(30.0, 100.0), Vector2(50, 50))
 
 
 ## The river stop scales with the map, so a larger map is crossed at the same relative places.
-func test_perf_27_2() -> void:
+func test_river_stop_scales_with_the_map() -> void:
 	assert_eq(BenchmarkRoute.focus_at(8.0, 1000.0), Vector2(220, 450))
 
 
-func test_perf_27_3() -> void:
+func test_camera_is_fully_zoomed_out_at_the_edge_stop() -> void:
 	assert_eq(BenchmarkRoute.distance_at(16.0), 50.0)
 
 

@@ -414,11 +414,11 @@ func test_compression_keeps_cells_and_palette_columns() -> void:
 
 
 ## The colour8 terrain variant carries the palette column in COLOR.a; 255 must survive 8 bits.
-func test_perf_17_4() -> void:
+func test_color8_encode_keeps_column_255_in_eight_bits() -> void:
 	assert_eq(roundi(TerrainAttributes.encode(0.5, 255).a * 255.0), 255)
 
 
-func test_perf_17_5() -> void:
+func test_convert_keeps_empty_input_empty() -> void:
 	assert_eq(TerrainAttributes.convert([]), [])
 
 

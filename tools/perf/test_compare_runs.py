@@ -12,11 +12,11 @@ import compare_runs
 
 class CompareRunsTest(unittest.TestCase):
     # Null als Referenz
-    def test_perf_27_4(self):
+    def test_ratio_is_undefined_for_zero_baseline(self):
         self.assertIsNone(compare_runs.ratio(2, 0))
 
     # Zeitverhältnis und fehlende Metadaten
-    def test_perf_27_5(self):
+    def test_time_ratio_and_missing_metadata(self):
         self.assertAlmostEqual(compare_runs.ratio(9, 10), 0.9)
         self.assertFalse(compare_runs.compatible({}, {}))
 

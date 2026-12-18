@@ -293,15 +293,15 @@ func test_metrics_are_delivered_once_per_spawn() -> void:
 
 
 ## One expensive region must not starve the queue: the first spawn of a frame is always allowed.
-func test_perf_20_1() -> void:
+func test_first_spawn_of_a_frame_is_always_allowed() -> void:
 	assert_true(SpawnBudget.allows(0, 1800, 1000, 2))
 
 
-func test_perf_20_2() -> void:
+func test_spawn_is_rejected_when_the_budget_is_used_up() -> void:
 	assert_false(SpawnBudget.allows(1, 1000, 1000, 2))
 
 
-func test_perf_20_3() -> void:
+func test_spawn_is_rejected_at_the_cap() -> void:
 	assert_false(SpawnBudget.allows(2, 0, 0, 2))
 
 

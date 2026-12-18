@@ -47,18 +47,18 @@ func test_palette_fills_four_season_colours() -> void:
 
 
 ## The terrain variant reads the brightness variation from the palette's alpha instead of a vertex stream.
-func test_perf_17_1() -> void:
+func test_empty_palette_shares_the_worlds_variation() -> void:
 	assert_true(SeasonPalette.can_share_variation(VoxelPalette.new(), DefaultPalette.build()))
 
 
-func test_perf_17_2() -> void:
+func test_differing_variation_refuses_sharing() -> void:
 	var world := DefaultPalette.build()
 	var local := DefaultPalette.build()
 	local.materials[0].variation = world.materials[0].variation + 0.1
 	assert_false(SeasonPalette.can_share_variation(local, world))
 
 
-func test_perf_17_3() -> void:
+func test_season_image_alpha_carries_palette_variation() -> void:
 	var world := DefaultPalette.build()
 	var season_image := SeasonPalette.build_image(world)
 	for row in 4:
