@@ -4,7 +4,7 @@ extends Node3D
 ## camera's target (focus, visible and prefetch area), keeps the AgentDirector's focus and
 ## view bounds in sync and applies the camera options
 ##   -- --target=<x>,<z> [--yaw=<deg>] [--pitch=<deg>] [--distance=<m>]
-## Playground demos subclass it (OverworldView) for screenshots, perf runs and routes.
+## The playground's demo scene subclasses it for screenshots, perf runs and routes.
 
 const PREFETCH_SECONDS := 1.5
 

@@ -5,6 +5,8 @@ extends Node3D
 ## result to one HerdView and one VillagerCrowd per body type.
 
 const SHEEP_ASSET := &"sheep"
+## Top of the sheep asset's legs in voxels; creature.gdshader swings everything below leg_top_m.
+const SHEEP_LEG_TOP_VOXELS := 6
 const DEFAULT_CACHE_ROOT := "user://voxel_cache_agent_meshes"
 ## In-game hours per real second; far villagers stand at their schedule's current stop.
 const HOURS_PER_SECOND := 1.0 / 30.0
@@ -191,7 +193,7 @@ func _creature_material(voxel_size: float) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://addons/voxel_playground/voxel/shaders/creature.gdshader")
 	material.set_shader_parameter(&"voxel_size", voxel_size)
-	material.set_shader_parameter(&"leg_top_m", SheepRecipe.LEG_TOP * _params.voxel_size)
+	material.set_shader_parameter(&"leg_top_m", SHEEP_LEG_TOP_VOXELS * _params.voxel_size)
 	return material
 
 
@@ -204,14 +206,13 @@ func _house_points(plan: WorldGenerator.WorldPlan, pen_home: Rect2) -> Array[Vec
 		if placement.asset == &"cabin":
 			var pivot := Vector2(placement.position.x, placement.position.z) * size
 			cabin = WalkMap.turned_rect(plan.bounds[&"cabin"], placement.quarter_turns, pivot, size)
-			var offset := OverworldLayout.CABIN_DOOR_OFFSET
-			door = pivot + Vector2(offset.x, offset.z) * size
+			var offset := plan.blueprint.door_offset(placement.asset)
+			door = pivot + Vector2(offset.x, offset.y) * size
 	if not cabin.has_area():
 		return []
 	var path := PackedVector2Array()
-	if plan.blueprint is OverworldBlueprint:
-		for point in (plan.blueprint as OverworldBlueprint).layout.path_points():
-			path.append(point * size)
+	for point in plan.blueprint.path_points():
+		path.append(point * size)
 	var pen := AgentSpawner.pen_keepout(pen_home)
 	return AgentSpawner.house_points(cabin, door, path, pen, _walk)
 

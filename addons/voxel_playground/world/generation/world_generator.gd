@@ -57,6 +57,7 @@ class WorldPlan:
 
 
 func _ready() -> void:
+	ShaderGlobals.ensure()
 	VoxelLog.info("voxel mesher %s" % VoxelMesher.backend_id(), "Generator")
 	generate()
 
@@ -67,7 +68,8 @@ func regenerate() -> void:
 
 func generate(force: bool = false) -> void:
 	MeshCache.remove_obsolete_roots(obsolete_cache_roots)
-	_ensure_materials()
+	if not _ensure_materials():
+		return
 	var start := Time.get_ticks_msec()
 	var stats := {"voxels": 0, "from_cache": false}
 	var plan := plan_world(params, asset_folder)
@@ -178,10 +180,15 @@ static func _by_chunk_name(
 
 
 ## Rebuilt on every generate: the shader needs the current voxel size to find each cube.
-func _ensure_materials() -> void:
+## False when no params are set: a host provides its own WorldParams, the addon has no default.
+func _ensure_materials() -> bool:
 	if params == null:
-		params = OverworldParams.new()
+		VoxelLog.error(
+			"WorldGenerator.params is not set; assign a WorldParams resource", "Generator"
+		)
+		return false
 	_materials = WorldMaterials.new(params)
+	return true
 
 
 func _build_meshes(stats: Dictionary, plan: WorldPlan) -> Dictionary[Vector3i, ArrayMesh]:

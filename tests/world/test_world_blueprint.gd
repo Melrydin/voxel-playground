@@ -122,6 +122,22 @@ func test_overworld_places_assets_per_area() -> void:
 	assert_gt(alone.size(), 0)
 
 
+## The addon's agent code asks the blueprint for a door and a path; the base defaults are empty,
+## so a world without them still works.
+func test_door_and_path_default_to_empty() -> void:
+	var blueprint := WorldBlueprint.new()
+	assert_eq(blueprint.door_offset(&"cabin"), Vector2i.ZERO)
+	assert_true(blueprint.path_points().is_empty())
+
+
+func test_overworld_blueprint_hands_over_door_and_path() -> void:
+	var blueprint := OverworldParams.new().create_blueprint()
+	var door := OverworldLayout.CABIN_DOOR_OFFSET
+	assert_eq(blueprint.door_offset(&"cabin"), Vector2i(door.x, door.z))
+	assert_eq(blueprint.door_offset(&"oak_1"), Vector2i.ZERO)
+	assert_eq(blueprint.path_points(), blueprint.layout.path_points())
+
+
 ## The terrain used to take the placements as an argument; it must not depend on them, so
 ## regions can build it without placing anything first.
 func test_terrain_ignores_placements() -> void:

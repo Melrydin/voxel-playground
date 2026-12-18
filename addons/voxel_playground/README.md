@@ -15,37 +15,45 @@ Addon, sondern im Quell-Repo des Playgrounds.
    die `preload`-Pfade sind literal).
 2. Editor neu starten und einmalig `--headless --editor --quit` ausführen, damit die
    `class_name`s gescannt werden (sonst: „Identifier not declared").
-3. Plugin aktivieren: Project Settings → Plugins → „voxel_playground".
+3. Plugin aktivieren: Project Settings → Plugins → „voxel_playground" (schreibt
+   `res://addons/voxel_playground/plugin.cfg` in den `[editor_plugins]`-Block der
+   `project.godot`, das geht auch von Hand).
 4. Native Library: Linux x86_64 (debug/release) ist enthalten
    (`voxel/native/bin/`). Windows/macOS: Libs aus dem Quell-Repo bauen und in dieselben
    Pfade legen. Ohne Library mesht der Mesher leer (einmaliger Fehler im Log).
 
 Es sind **keine** `project.godot`-Änderungen nötig: Die Shader-Globals (`voxel_palette`,
 `season`, `snow_cover`, `wind_strength`, `wetness`, `cloud_cover`, `cloud_noise`,
-`weather_wind_offset`) registriert das Addon selbst (`ShaderGlobals.ensure()` aus
-`WorldGenerator._ready()` und aus dem Editor-Plugin). Forward+ und Godot 4.8 sind
-Voraussetzung.
+`weather_wind_offset`) registriert das Addon selbst — `ShaderGlobals.ensure()` in
+`voxel/shaders/shader_globals.gd`, aufgerufen aus `WorldGenerator._ready()` und aus dem
+Editor-Plugin. Deklariert der Host einzelne Namen doch selbst in einem `[shader_globals]`-
+Block, werden diese übersprungen (erneutes Anlegen wäre ein Engine-Fehler). Forward+ und
+Godot 4.8 sind Voraussetzung.
 
 ## Schnellstart: eigene Map
 
-1. Szene `res://addons/voxel_playground/scenes/voxel_world.tscn` in die eigene Main-Scene
-   instanziieren.
-2. Am `WorldGenerator` setzen:
-   - `params`: eigene Resource, `class MyMapParams extends WorldParams` mit
-     `world_size() -> int`, `create_blueprint() -> WorldBlueprint`, `cache_suffix() -> String`.
-     Die Blueprint-Subklasse implementiert `place_assets()` / `place_assets_in()`,
-     `build_terrain(grid, palette)`, `flow_map()`, `placeable_assets()`, `ground_height()`,
-     `is_walkable_ground()`. Vertrag: Terrain hängt nie von den Placements ab.
-   - `asset_folders`: Liste der Asset-Packs (siehe unten).
-   - optional `palette_path`: eigene Palette (leer = `DefaultPalette`).
-3. `run/main_scene` des Hosts auf die eigene Szene zeigen lassen.
+1. Eigene Main-Scene anlegen, ein `WorldView` (Node3D) als Root mit:
+   - Kind `Camera` vom Typ `OrbitCamera`,
+   - Kind `WorldGenerator` (daran `params` setzen, s. u.),
+   - optional Kind `AgentDirector` (für Agenten; braucht `door_offset()`/`path_points()`),
+   - Beleuchtung über `scenes/shared/lighting.tscn`.
+2. `params`: eigene Resource, `class MyMapParams extends WorldParams` mit
+   `world_size() -> int`, `create_blueprint() -> WorldBlueprint` und `cache_suffix() -> String`.
+   Die Blueprint-Subklasse implementiert mindestens `build_terrain(grid, palette)`; dazu
+   optional `placeable_assets()`, `place_assets()` / `place_assets_in()`, `ground_height()`,
+   `is_walkable_ground()`, `flow_map()`, `door_offset(asset)`, `path_points()` (die letzten
+   drei defaulten leer bzw. null). Vertrag: Terrain hängt nie von den Placements ab.
+   Die Palette ist `DefaultPalette` — die Materialien der Asset-Packs müssen deren Namen kennen.
+3. Am `WorldGenerator` optional `asset_folder` (ein Asset-Pack, siehe unten) und `use_cache`.
+4. `run/main_scene` des Hosts auf die eigene Szene zeigen lassen.
 
 ## Asset-Packs (extern, aufteilbar)
 
 - Jeder Pack ist ein Ordner mit `*.vxa`-Dateien plus optionalem Unterordner `lod/`
   (Half-Resolution-Kopien für ferne Tiles und Schatten).
-- Mehrere Packs kombinieren: `asset_folders = ["res://assets/packs/forest", "res://assets/packs/village"]`.
-  Namenskollision zwischen Packs: letzter Pack gewinnt, `VoxelLog.warn`.
+- Ein Generator liest genau einen Pack (`asset_folder`); für mehrere Packs kommen die
+  `.vxa`-Dateien in einen gemeinsamen Ordner. Namenskollision: letzter Pack gewinnt,
+  `VoxelLog.warn`.
 - `.vxa` speichert Materialien **per Name** — die Palette (`palette_path` bzw. Default)
   muss alle Namen kennen, die die Packs verwenden. Umgekehrt brechen Palette-Edits die
   Dateien nicht.
@@ -58,9 +66,9 @@ Voraussetzung.
 |---|---|
 | `plugin.cfg` / `plugin.gd` | Editor-Plugin (registriert Shader-Globals im Editor) |
 | `core/log.gd` | `VoxelLog` — leveled Logger (`VoxelLog.info(msg, "Kategorie")`) |
-| `voxel/` | Grid, Palette, Materialien, Formate (`.vxa`/`.gox`), Mesher (nativ), Hollower, Downsampler, Shader, `native/bin/` |
+| `voxel/` | Grid, Palette, Materialien, Formate (`.vxa`/`.gox`), Mesher (nativ), Hollower, Downsampler, Shader inkl. `shaders/shader_globals.gd`, `native/bin/` |
 | `world/` | `generation` (Generator, Blaupausen, Params, Caches), `streaming`, `assets`, `agents` (Herden, NPC-Schedules, Crowds) |
-| `scenes/` | `voxel_world.tscn` (fertige Welt-Szene), `shared/` (`WorldView`, `OrbitCamera`, `CliOptions`, `lighting.tscn`) |
+| `scenes/` | `shared/` (`WorldView`, `OrbitCamera`, `CliOptions`, `lighting.tscn`) |
 
 Nicht enthalten: Assets/Rezepte, die Overworld-Demo, Wetter/Jahreszeiten, Perf-/Benchmark-Tools,
 Tests, GUT. Die liegen im Quell-Repo (voxel-playground).

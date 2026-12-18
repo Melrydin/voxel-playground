@@ -55,3 +55,13 @@ func is_walkable_ground(x: int, z: int) -> bool:
 
 func flow_map() -> Image:
 	return FlowMap.build(layout)
+
+
+func door_offset(asset: StringName) -> Vector2i:
+	if asset == OverworldPlacer.CABIN_ASSET:
+		return Vector2i(OverworldLayout.CABIN_DOOR_OFFSET.x, OverworldLayout.CABIN_DOOR_OFFSET.z)
+	return Vector2i.ZERO
+
+
+func path_points() -> PackedVector2Array:
+	return layout.path_points()

@@ -51,3 +51,15 @@ func is_walkable_ground(_x: int, _z: int) -> bool:
 ## Flow of the world's water for the water shader; null when the world has none.
 func flow_map() -> Image:
 	return null
+
+
+## Offset from a placed asset's pivot to its door in voxels, x and z packed into the Vector2i's
+## x and y; zero for assets without a door. Agents walk to the door of a placed asset.
+func door_offset(_asset: StringName) -> Vector2i:
+	return Vector2i.ZERO
+
+
+## Waypoints of the world's footpath in voxels; empty when the world has no path. Agents on
+## rounds follow them.
+func path_points() -> PackedVector2Array:
+	return PackedVector2Array()

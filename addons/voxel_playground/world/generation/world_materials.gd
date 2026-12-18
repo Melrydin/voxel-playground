@@ -71,6 +71,7 @@ static func make_material(
 
 ## The shaders read every material colour from this global texture, the asset preview too.
 static func apply_palette(palette: VoxelPalette) -> void:
+	ShaderGlobals.ensure()
 	var texture := ImageTexture.create_from_image(SeasonPalette.build_image(palette))
 	RenderingServer.global_shader_parameter_set(&"voxel_palette", texture)
 

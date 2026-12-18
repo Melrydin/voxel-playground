@@ -1,11 +1,8 @@
 @tool
 extends EditorPlugin
-## Scaffold only; the plugin body (shader globals in the editor) lands with addon 03.
+## Registers the addon's shader globals in the editor, so scenes preview correctly before the
+## first run; at runtime WorldGenerator._ready() calls ShaderGlobals.ensure() instead.
 
 
-func _enable_plugin() -> void:
-	pass
-
-
-func _disable_plugin() -> void:
-	pass
+func _enter_tree() -> void:
+	ShaderGlobals.ensure()
