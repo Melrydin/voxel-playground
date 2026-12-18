@@ -284,12 +284,12 @@ After changing a villager `.glb`, bake again and commit the `.res` files.
     subclass, a recipe in `AssetCatalog`, a weather preset), not by growing `match` or
     `if` chains in a central script.
   - *Liskov substitution* — a subclass honours its parent's contract: a `WorldParams`
-    subclass returns a complete `WorldBlueprint`, a mesher backend returns the same arrays.
+	subclass returns a complete `WorldBlueprint`, a mesher backend returns the same arrays.
   - *Interface segregation* — functions take the narrow data they need (a grid, a palette,
-    a few scalars), not a whole generator, view or params object "just in case".
+	a few scalars), not a whole generator, view or params object "just in case".
   - *Dependency inversion* — logic depends on data contracts and injected parameters, not
-    on concrete nodes, autoload-style globals or the scene tree. Keep native calls behind
-    typed GDScript functions.
+	on concrete nodes, autoload-style globals or the scene tree. Keep native calls behind
+	typed GDScript functions.
 
 ## Conventions
 
