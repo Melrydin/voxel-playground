@@ -10,22 +10,18 @@ const SOLID_THRESHOLD := 5
 
 const NATIVE_CLASS := &"VoxelDownsamplerNative"
 
-static var _missing_warned := false
+static var _has_downsample := NativeExtension.has_native_method(NATIVE_CLASS, &"downsample_chunks")
 
 
 ## Native-only: without the library this warns once and returns an empty copy, so the missing
 ## build shows up as no far copy instead of a crash.
 static func downsample(asset: VoxelAsset) -> VoxelAsset:
-	if NativeExtension.has_native_method(NATIVE_CLASS, &"downsample_chunks"):
-		return downsample_native(asset)
-	if not _missing_warned:
-		_missing_warned = true
-		Log.error("voxel_native lacks downsample_chunks; no half-resolution copy", "Downsampler")
-	return _empty_copy(asset)
-
-
-static func downsample_native(asset: VoxelAsset) -> VoxelAsset:
-	var coarse := _empty_copy(asset)
+	var coarse := VoxelAsset.new()
+	coarse.name = asset.name
+	coarse.palette = asset.palette
+	if not _has_downsample:
+		NativeExtension.report_missing(&"downsample_chunks")
+		return coarse
 	var chunks: Dictionary = {}
 	for key in asset.grid.chunk_keys():
 		chunks[key] = asset.grid.get_chunk(key)
@@ -39,13 +35,6 @@ static func downsample_native(asset: VoxelAsset) -> VoxelAsset:
 	)
 	for key: Vector3i in result:
 		coarse.grid.set_chunk(key, result[key])
-	return coarse
-
-
-static func _empty_copy(asset: VoxelAsset) -> VoxelAsset:
-	var coarse := VoxelAsset.new()
-	coarse.name = asset.name
-	coarse.palette = asset.palette
 	return coarse
 
 

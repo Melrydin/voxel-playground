@@ -4,8 +4,6 @@ class_name TerrainBuilder
 ## with grass tufts and flowers growing out of it.
 
 const TUFT_MAX_HEIGHT := 4
-## Between these forest strengths meadow and forest floor mix, so the edge is not a line.
-const EDGE_BAND := Vector2(0.3, 0.5)
 ## WorldHash salts, one per random decision, so the decisions never correlate. 1 to 4 belonged to
 ## the removed island and stay free.
 const SALT_PLANT := 5

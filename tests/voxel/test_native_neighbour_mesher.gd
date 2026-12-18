@@ -6,7 +6,7 @@ const VOXEL_SIZE := Support.VOXEL_SIZE
 
 
 # Reihenfolge der 27 Nachbarn (ohne native Bibliothek lauffähig)
-func test_perf_28_1() -> void:
+func test_neighbour_chunks_keep_their_expected_order() -> void:
 	var grid := Support.make_random_grid(DefaultPalette.build(), RandomNumberGenerator.new(), 3)
 	var key := Vector3i(0, 0, 0)
 	var chunks := VoxelMesher.neighbour_chunks(grid, key)
@@ -20,7 +20,7 @@ func test_perf_28_1() -> void:
 
 
 # Leere Nachbarn am Kartenrand
-func test_perf_28_2() -> void:
+func test_edge_and_empty_neighbours_match_the_reference() -> void:
 	if not _require_neighbour_build():
 		return
 	var palette := DefaultPalette.build()
@@ -40,7 +40,7 @@ func test_perf_28_2() -> void:
 
 
 # Nur der Eck-Nachbar ist belegt: sein Voxel (0,0,0) ist die diagonale AO-Probe des Eckvoxels
-func test_perf_28_3() -> void:
+func test_corner_neighbour_changes_the_diagonal_ao() -> void:
 	if not _require_neighbour_build():
 		return
 	var palette := DefaultPalette.build()
@@ -59,7 +59,7 @@ func test_perf_28_3() -> void:
 
 
 # Parallele Aufrufe auf einem geteilten Grid
-func test_perf_28_4() -> void:
+func test_parallel_calls_on_a_shared_grid_agree() -> void:
 	if not _require_neighbour_build():
 		return
 	var palette := DefaultPalette.build()
@@ -79,18 +79,18 @@ func test_perf_28_4() -> void:
 
 
 # Veraltete Bibliothek: ohne die Methode warnt der Mesher einmalig und liefert leere Oberflächen
-func test_perf_28_5() -> void:
+func test_stale_library_warns_once_and_yields_empty_surfaces() -> void:
 	var palette := DefaultPalette.build()
 	var random := RandomNumberGenerator.new()
 	random.seed = 29
 	var grid := Support.make_random_grid(palette, random, 4)
 	var had_method: bool = VoxelMesher._has_neighbour_build
-	var had_warned: bool = VoxelMesher._missing_library_warned
+	var previous_reports := NativeExtension._reported
 	VoxelMesher._has_neighbour_build = false
-	VoxelMesher._missing_library_warned = false
+	NativeExtension._reported = {}
 	var fallback := _neighbour_native(grid, palette, Vector3i.ZERO)
 	VoxelMesher._has_neighbour_build = had_method
-	VoxelMesher._missing_library_warned = had_warned
+	NativeExtension._reported = previous_reports
 	assert_true(
 		fallback.opaque.is_empty() and fallback.emissive.is_empty() and fallback.water.is_empty(),
 		"stale library yields empty surfaces"

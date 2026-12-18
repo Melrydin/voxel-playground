@@ -9,6 +9,11 @@ const LOD_FOLDER := "res://assets/voxel/lod"
 
 
 func _initialize() -> void:
+	# An empty runtime fallback would overwrite the committed LOD assets.
+	if not NativeExtension.has_native_method(VoxelDownsampler.NATIVE_CLASS, &"downsample_chunks"):
+		Log.error("Build voxel_native before rebuilding assets (see native/README.md)", "Assets")
+		quit(1)
+		return
 	var palette := DefaultPalette.build()
 	DirAccess.make_dir_recursive_absolute(LOD_FOLDER)
 	var only := _only_argument()

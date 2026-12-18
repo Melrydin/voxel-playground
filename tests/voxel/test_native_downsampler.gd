@@ -21,17 +21,19 @@ func test_native_class_registers() -> void:
 	)
 
 
-func test_terrain_like_grid_matches_reference() -> void:
+func test_translated_terrain_has_the_same_coarse_chunks_in_save_order() -> void:
 	if not _native_available():
 		return
-	var asset := _terrain_asset(Vector3i(-3, 5, 7))
-	_assert_same_coarse_grid(asset, "terrain at an odd, negative pivot")
-
-
-func test_terrain_like_grid_matches_at_even_pivot() -> void:
-	if not _native_available():
-		return
-	_assert_same_coarse_grid(_terrain_asset(Vector3i.ZERO), "terrain at pivot zero")
+	var at_origin := VoxelDownsampler.downsample(_terrain_asset(Vector3i.ZERO))
+	var translated := VoxelDownsampler.downsample(_terrain_asset(Vector3i(-3, 5, 7)))
+	var keys: Array[Vector3i] = [
+		Vector3i(-1, 0, -1), Vector3i(-1, 0, 0), Vector3i(0, 0, -1), Vector3i.ZERO
+	]
+	assert_eq(at_origin.grid.chunk_keys(), keys)
+	assert_eq(translated.grid.chunk_keys(), keys)
+	assert_eq(at_origin.grid.get_voxel(Vector3i.ZERO), palette.id_of(&"dirt"))
+	for key in keys:
+		assert_eq(translated.grid.get_chunk(key), at_origin.grid.get_chunk(key), "chunk %s" % key)
 
 
 func test_tie_goes_to_first_material_met() -> void:
@@ -42,9 +44,7 @@ func test_tie_goes_to_first_material_met() -> void:
 	assert_lt(grass, dirt, "the fixture needs the first-met material to differ from the lowest id")
 	for first_met: int in [dirt, grass]:
 		var other := grass if first_met == dirt else dirt
-		var asset := _tie_asset(first_met, other)
-		_assert_same_coarse_grid(asset, "four against four, %d first" % first_met)
-		var coarse := VoxelDownsampler.downsample_native(asset)
+		var coarse := VoxelDownsampler.downsample(_tie_asset(first_met, other))
 		assert_eq(
 			coarse.grid.get_voxel(Vector3i.ZERO), first_met, "the first material met wins a tie"
 		)
@@ -59,13 +59,16 @@ func test_hidden_filler_is_skipped_when_drawn_material_exists() -> void:
 	asset.grid.fill_box(Vector3i(0, 0, 0), Vector3i(1, 1, 1), hidden)
 	asset.grid.set_voxel(Vector3i(0, 0, 0), palette.id_of(&"bark"))
 	asset.grid.fill_box(Vector3i(4, 0, 0), Vector3i(5, 1, 1), hidden)
-	_assert_same_coarse_grid(asset, "hidden filler")
+	var coarse := VoxelDownsampler.downsample(asset)
+	assert_eq(coarse.grid.voxel_count(), 2)
+	assert_eq(coarse.grid.get_voxel(Vector3i.ZERO), palette.id_of(&"bark"))
+	assert_eq(coarse.grid.get_voxel(Vector3i(2, 0, 0)), hidden)
 
 
 func _native_available() -> bool:
-	if not NativeExtension.is_loaded() or not ClassDB.class_exists(NATIVE_CLASS):
+	if not NativeExtension.has_native_method(NATIVE_CLASS, &"downsample_chunks"):
 		if OS.has_environment("VOXEL_REQUIRE_NATIVE"):
-			fail_test("The native downsampler must register.")
+			fail_test("The native downsampler must expose downsample_chunks.")
 		else:
 			pending("Build voxel_native to exercise the native backend.")
 		return false
@@ -122,17 +125,3 @@ func _terrain_asset(pivot: Vector3i) -> VoxelAsset:
 				)
 	asset.grid.fill_box(low + Vector3i(10, 12, 10), low + Vector3i(14, 17, 13), stone)
 	return asset
-
-
-func _assert_same_coarse_grid(asset: VoxelAsset, label: String) -> void:
-	# Called directly, so a silent fallback in the dispatch cannot make this pass vacuously.
-	var coarse := VoxelDownsampler.downsample(asset)
-	var native := VoxelDownsampler.downsample_native(asset)
-	assert_gt(coarse.grid.voxel_count(), 0, "%s: the fixture must not be empty" % label)
-	var keys := coarse.grid.chunk_keys()
-	# Saved files list chunks in this order, so rebuilding assets must not shuffle it.
-	assert_eq(native.grid.chunk_keys(), keys, "%s: dispatch reaches the native path" % label)
-	for key in keys:
-		assert_eq(
-			native.grid.get_chunk(key), coarse.grid.get_chunk(key), "%s: chunk %s" % [label, key]
-		)

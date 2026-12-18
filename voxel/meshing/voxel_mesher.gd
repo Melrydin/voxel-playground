@@ -31,7 +31,6 @@ const CORNER_SIGNS: Array[Vector2i] = [
 static var _has_neighbour_build: bool = NativeExtension.has_native_method(
 	NATIVE_CLASS, &"build_arrays_from_neighbours"
 )
-static var _missing_library_warned := false
 
 # Built once at class load, before any worker thread reads it. Each chunk works on its
 # own duplicate: shared RefCounted objects or shared array buffers make every worker
@@ -114,8 +113,8 @@ static func backend_id() -> String:
 static func build_chunk_arrays(
 	grid: VoxelGrid, palette: VoxelPalette, key: Vector3i, voxel_size: float
 ) -> Dictionary:
-	if not NativeExtension.is_loaded() or not _has_neighbour_build:
-		_warn_missing_library()
+	if not _has_neighbour_build:
+		NativeExtension.report_missing(&"build_arrays_from_neighbours")
 		return {"opaque": [], "emissive": [], "water": []}
 	return ClassDB.class_call_static(
 		NATIVE_CLASS,
@@ -124,16 +123,6 @@ static func build_chunk_arrays(
 		PaletteTable.new(palette).to_dictionaries(),
 		_face_table.duplicate_for_thread().to_dictionaries(),
 		voxel_size
-	)
-
-
-static func _warn_missing_library() -> void:
-	if _missing_library_warned:
-		return
-	_missing_library_warned = true
-	Log.error(
-		"voxel_native is not loaded or too old (build it, see native/README.md); meshing needs it",
-		"VoxelMesher"
 	)
 
 

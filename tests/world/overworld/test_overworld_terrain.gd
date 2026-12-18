@@ -137,6 +137,41 @@ static func _build_region(world: OverworldParams, area: Rect2i) -> VoxelGrid:
 	return built
 
 
+func test_region_overwrites_generated_cells_and_preserves_other_voxels() -> void:
+	var world := _small()
+	world.flower_density = 1.0
+	var world_layout := OverworldLayout.new(world)
+	var area := Rect2i(164, 87, 9, 3)
+	var expected := _build_region(world, area)
+	var built := VoxelGrid.new()
+	var marker := palette.id_of(&"hidden")
+	var meadow := Vector3i(168, top, 88)
+	var generated := [meadow, meadow + Vector3i.DOWN, meadow + Vector3i.UP * 3]
+	var preserved := [meadow + Vector3i.UP * 4, Vector3i(163, top, 88), Vector3i(0, top, 0)]
+	for position: Vector3i in generated + preserved:
+		built.set_voxel(position, marker)
+	OverworldTerrain.build_region(built, palette, world, world_layout, area)
+	for position: Vector3i in generated:
+		assert_ne(expected.get_voxel(position), 0, "generated at %s" % position)
+		assert_eq(
+			built.get_voxel(position), expected.get_voxel(position), "overwritten at %s" % position
+		)
+	for position: Vector3i in preserved:
+		assert_eq(built.get_voxel(position), marker, "preserved at %s" % position)
+
+
+func test_region_clears_the_puddle_surface_in_a_populated_grid() -> void:
+	var puddle := layout.puddle_centres()[0]
+	var built := VoxelGrid.new()
+	var marker := palette.id_of(&"hidden")
+	var surface := Vector3i(puddle.x, top - 1, puddle.y)
+	built.fill_box(surface + Vector3i.DOWN, surface + Vector3i.UP, marker)
+	OverworldTerrain.build_region(built, palette, params, layout, Rect2i(puddle, Vector2i.ONE))
+	assert_eq(built.get_voxel(surface), 0)
+	assert_eq(built.get_voxel(surface + Vector3i.DOWN), palette.id_of(&"water"))
+	assert_eq(built.get_voxel(surface + Vector3i.UP), marker)
+
+
 ## Pins the native column output from 566178a across the river, boulders and puddled trail.
 func test_native_region_cutout_matches_pre_ring_voxels() -> void:
 	var built := _build_region(params, Rect2i(48, 128, 112, 112))

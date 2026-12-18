@@ -31,3 +31,4 @@ func test_loaded_library_reports_known_methods() -> void:
 		pending("no native library")
 		return
 	assert_true(NativeExtension.has_native_method(NativeExtension.MESHER_CLASS, &"build_arrays"))
+	assert_true(NativeExtension.has_native_method(NativeExtension.MESHER_CLASS, &"version"))

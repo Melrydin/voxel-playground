@@ -9,9 +9,8 @@ const DESCRIPTOR := "res://native/bin/voxel_native.gdextension.cfg"
 const LIBRARY := "res://native/bin/libvoxel_native.linux.template_%s.x86_64.so"
 
 static var _id := _load_id()
-# Worker threads ask too, and a Dictionary is not safe to write from several threads.
-static var _capability_mutex := Mutex.new()
-static var _capabilities: Dictionary = {}
+static var _report_mutex := Mutex.new()
+static var _reported: Dictionary[StringName, bool] = {}
 
 
 ## "native-<version>" when the library is loaded, otherwise "missing".
@@ -32,24 +31,34 @@ static func has_binary() -> bool:
 
 ## True when the extension is loaded and `native_class` offers `method`. An older library lacks newer methods.
 static func has_native_method(native_class: StringName, method: StringName) -> bool:
-	if not is_loaded():
-		return false
-	var key := "%s.%s" % [native_class, method]
-	_capability_mutex.lock()
-	if not _capabilities.has(key):
-		_capabilities[key] = ClassDB.class_has_method(native_class, method)
-	var known: bool = _capabilities[key]
-	_capability_mutex.unlock()
-	return known
+	return (
+		is_loaded()
+		and ClassDB.class_exists(native_class)
+		and ClassDB.class_has_method(native_class, method)
+	)
+
+
+## Several region workers can encounter the same missing method at once.
+static func report_missing(method: StringName) -> void:
+	_report_mutex.lock()
+	var first := not _reported.has(method)
+	_reported[method] = true
+	_report_mutex.unlock()
+	if first:
+		Log.error(
+			"voxel_native is not loaded or too old for %s (see native/README.md)" % method,
+			"NativeExtension"
+		)
 
 
 static func _load_id() -> String:
-	# Autodiscovery attempts to open missing libraries before the script can fall back.
+	# Check the files first so a missing build does not trigger an engine load error.
 	if not ClassDB.class_exists(MESHER_CLASS) and has_binary():
 		GDExtensionManager.load_extension(DESCRIPTOR)
 	if (
 		not ClassDB.class_exists(MESHER_CLASS)
 		or not ClassDB.class_has_method(MESHER_CLASS, &"build_arrays")
+		or not ClassDB.class_has_method(MESHER_CLASS, &"version")
 	):
 		return ""
 	return "native-%s" % ClassDB.class_call_static(MESHER_CLASS, &"version")
