@@ -305,8 +305,6 @@ After changing a villager `.glb`, bake again and commit the `.res` files.
 
 ## How the work goes
 
-- **Trunk based.** Every commit goes straight to `main` in small focused steps. No feature
-  branch, no pull request.
 - **Commit only when asked.** Commit steps in a plan Clemens has approved count as asked.
   Conventional commits (`feat`, `fix`, `refactor`, `perf`, `style`, `test`, `docs`, `build`,
   `ops`, `chore`, optional scope, imperative, lowercase, no trailing dot). Every commit ends

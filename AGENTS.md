@@ -201,8 +201,6 @@ and startup deletes the generator's `obsolete_cache_roots` (default `MeshCache.O
 
 ## How the work goes
 
-- **Trunk based.** Every commit goes straight to `main` in small focused steps. No feature
-  branch, no pull request.
 - **Commit only when asked.** Commit steps in a plan Clemens has approved count as asked.
   Conventional commits (`feat`, `fix`, `refactor`, `perf`, `style`, `test`, `docs`, `build`,
   `ops`, `chore`, optional scope, imperative, lowercase, no trailing dot). Every commit ends
