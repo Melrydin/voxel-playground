@@ -9,10 +9,8 @@ signal generated(stats: Dictionary)
 
 ## Folders whose scripts shape the meshes; their source is part of the cache key.
 ## Recipes are not listed: they reach the world only through the asset files, which are in
-## the key on their own.
-## The engine code lives in the addon; the playground keeps its own world code (overworld,
-## weather, seasons) under res://demo/world, and that shapes the meshes too.
-const CODE_FOLDERS: Array[String] = [AddonPaths.VOXEL, AddonPaths.WORLD, "res://demo/world"]
+## the key on their own. The host's own map code is added per world, in host_code_sources().
+const CODE_FOLDERS: Array[String] = [AddonPaths.VOXEL, AddonPaths.WORLD]
 const CODE_EXCLUDED: Array[String] = ["mesh_cache.gd"]
 ## Agents walk on the terrain but never shape it.
 const CODE_EXCLUDED_FOLDERS: Array[String] = [AddonPaths.WORLD + "/agents/"]
@@ -110,15 +108,33 @@ static func _in_excluded_folder(path: String) -> bool:
 	return CODE_EXCLUDED_FOLDERS.any(func(folder: String) -> bool: return path.begins_with(folder))
 
 
+## The host's own map code shapes the world too: the params script plus every .gd in its folder
+## tree (the blueprint, the terrain, everything of that world type, e.g. demo/world/overworld/).
+## Without them an edit to the map code would serve stale terrain meshes from the cache.
+static func host_code_sources(world: WorldParams) -> PackedStringArray:
+	var script := world.get_script() as GDScript
+	if script == null or script.resource_path.is_empty():
+		return PackedStringArray()
+	return MeshCache.collect_scripts(script.resource_path.get_base_dir())
+
+
 ## The asset key and the palette belong in it too: asset sizes move the placements, and those
 ## shape the terrain (needle spots, the footpath); the palette gives the terrain its material ids.
+## The host's map code is in it as well, so editing the map invalidates the terrain cache.
 static func cache_key_for(world: WorldParams, asset_key: String, palette: VoxelPalette) -> String:
 	var sources := (
 		"%s:%s:%s" % [VoxelMesher.backend_id(), asset_key, AssetLibrary.palette_digest(palette)]
 	)
 	for path in code_sources():
 		sources += (load(path) as GDScript).source_code
+	for path in host_code_sources(world):
+		sources += _source_of(path)
 	return "%s_%x" % [world.cache_key(), hash(sources)]
+
+
+## Re-read from disk, so a regenerate after a map edit hashes the new source, not a cached one.
+static func _source_of(path: String) -> String:
+	return FileAccess.get_file_as_string(path)
 
 
 static func plan_world(world: WorldParams, folders: Array[String]) -> WorldPlan:
@@ -187,9 +203,11 @@ static func _by_chunk_name(
 ## False when no params are set: a host provides its own WorldParams, the addon has no default.
 func _ensure_materials() -> bool:
 	if params == null:
-		VoxelLog.error(
-			"WorldGenerator.params is not set; assign a WorldParams resource", "Generator"
-		)
+		# In the editor a VoxelWorld instance has not forwarded its params yet; stay quiet there.
+		if not Engine.is_editor_hint():
+			VoxelLog.error(
+				"WorldGenerator.params is not set; assign a WorldParams resource", "Generator"
+			)
 		return false
 	_materials = WorldMaterials.new(params)
 	return true

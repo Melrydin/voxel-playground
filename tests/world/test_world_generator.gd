@@ -239,6 +239,7 @@ func test_cache_key_covers_builder_code() -> void:
 
 
 ## Every script that can change a mesh must be in the key; a hand-kept list missed some.
+## The host's own map code is covered per world by host_code_sources(), see test_host_cache_key.
 func test_code_sources_cover_all_voxel_and_world_scripts() -> void:
 	var sources := WorldGenerator.code_sources()
 	for source in AssetLibrary.code_sources():
@@ -246,7 +247,6 @@ func test_code_sources_cover_all_voxel_and_world_scripts() -> void:
 	var folders: Array[String] = []
 	for section in ["assets", "generation", "streaming"]:
 		folders.append(AddonPaths.WORLD.path_join(section))
-	folders.append("res://demo/world/overworld")
 	for folder in folders:
 		for file in DirAccess.get_files_at(folder):
 			if file.ends_with(".gd") and file != "mesh_cache.gd":

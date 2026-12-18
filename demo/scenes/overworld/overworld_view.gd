@@ -40,8 +40,6 @@ func _ready() -> void:
 	_apply_season()
 	_start_weather()
 	_start_agents()
-	if _options.has("screenshot"):
-		_screenshot_when_ready.call_deferred()
 
 
 func _exit_tree() -> void:
@@ -104,18 +102,6 @@ func _world_size(streamer: WorldStreamer) -> String:
 		return "%d regions" % streamer.loaded_count()
 	var cubes: int = _generator.last_stats.get("cubes", 0)
 	return "%.1f M cubes" % (cubes / 1_000_000.0)
-
-
-## Whether every region in view is in the scene; always true without streaming.
-func _view_complete() -> bool:
-	var streamer := _streamer()
-	return streamer == null or (streamer.pending_in_view() == 0 and not streamer.busy())
-
-
-func _screenshot_when_ready() -> void:
-	while not _view_complete():
-		await get_tree().process_frame
-	CliOptions.save_screenshot_and_quit(get_tree(), get_viewport(), _options.screenshot)
 
 
 ## --spawn-us=<n> limits the time a frame spends spawning streamed regions; 0 keeps the cap alone.

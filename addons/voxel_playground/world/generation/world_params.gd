@@ -3,6 +3,12 @@ class_name WorldParams
 extends Resource
 ## The knobs every world shares; each world type adds its own and says how it is built.
 ## All sizes are in voxels; voxel_size only scales the display.
+##
+## The host map contract: a map is a WorldParams subclass that implements world_size(),
+## create_blueprint() (returning its own WorldBlueprint subclass) and cache_suffix(); the base
+## class asserts on the first two. The blueprint's build_terrain() never depends on the
+## placements. The terrain cache key hashes this script and every .gd in its folder tree, so
+## editing map code invalidates cached terrain (WorldGenerator.host_code_sources()).
 
 @export var world_seed: int = 1
 @export var voxel_size: float = 0.05
