@@ -13,16 +13,15 @@ scons -C native platform=linux target=template_release
 ```
 
 Start or restart Godot after building. The editor and debug runs load
-`template_debug`. Release runs load `template_release`. Godot uses GDScript
-when the matching library and descriptor are absent. Both live in
+`template_debug`. Release runs load `template_release`. Meshing, Overworld column generation and
+downsampling require the matching library and descriptor. Both live in
 `native/bin/`, which is ignored by Git. These commands cover runs from the project
 directory. To use the native backend in an exported build, configure the
 export to ship the descriptor and shared library as loose files.
 
 To require the extension in GUT, run the suite with `VOXEL_REQUIRE_NATIVE=1`.
-The native tests compare the mesh arrays, Overworld voxel chunks and
-half-resolution grids with their GDScript reference implementations. The asset
-build tool downsamples natively when the extension is present, and the output
+The native tests cover mesh arrays, Overworld voxel chunks and half-resolution
+grids. The asset build tool downsamples natively, and the output
 must stay byte-identical: rebuilding the assets must leave `assets/voxel/lod/`
 unchanged in Git.
 

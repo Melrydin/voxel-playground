@@ -117,8 +117,8 @@ sway. The overworld's map edge hides behind dense `FogVolume` walls over a wide 
 (`overworld_lighting.tscn`): mist shows only on geometry, never on the plain background colour.
 
 Each terrain chunk's 34³ buffer is built in C++: `VoxelMesherNative.build_arrays_from_neighbours`
-takes the 27 neighbour chunks. Without the library the mesher warns once and returns empty surfaces.
-Assets, agents and the hollower keep `build_padded`. `tools/perf/region_phases.gd` prints the phase
+takes the 27 neighbour chunks. Without the library the mesher logs an error once and returns empty surfaces.
+The hollower and reference benchmark use `build_padded`. `tools/perf/region_phases.gd` prints the phase
 breakdown (script padding timed for reference) and a hash of the region arrays in the reference UV
 vertex format.
 
@@ -184,8 +184,8 @@ and startup deletes the generator's `obsolete_cache_roots` (default `MeshCache.O
   - *Interface segregation* — functions take the narrow data they need (a grid, a palette,
     a few scalars), not a whole generator, view or params object "just in case".
   - *Dependency inversion* — logic depends on data contracts and injected parameters, not
-    on concrete nodes, autoload-style globals or the scene tree. Backends (native or
-    GDScript) are chosen at one seam and hidden behind the same function signature.
+    on concrete nodes, autoload-style globals or the scene tree. Keep native calls behind
+    typed GDScript functions.
 
 ## Conventions
 

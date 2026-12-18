@@ -56,7 +56,7 @@ Format and lint:
 tools/quality/gate.sh   # gdformat + gdlint + check_gdscript (uses the gdtoolkit pipx venv)
 ```
 
-Build the optional mesher, Overworld column builder and downsampler with SCons on Linux x86-64.
+Build the required mesher, Overworld column builder and downsampler with SCons on Linux x86-64.
 
 ```bash
 git submodule update --init native/godot-cpp
@@ -65,9 +65,10 @@ scons -C native platform=linux target=template_debug
 scons -C native platform=linux target=template_release
 ```
 
-The editor and debug runs use the debug build. Godot selects GDScript when the
-matching native build is absent and logs the selected backend when the generator
-starts. `NativeExtension` loads the library and answers every capability check in one place. Set `VOXEL_REQUIRE_NATIVE=1` for GUT runs that must exercise the extension.
+The editor and debug runs use the debug build. The generator logs the native backend ID at startup.
+Build the extension before running the game or rebuilding assets.
+`NativeExtension` loads the library and checks which methods it exposes.
+Set `VOXEL_REQUIRE_NATIVE=1` for GUT runs that must exercise the extension.
 See [native/README.md](native/README.md) for the binding version and cache rules.
 
 Look and performance checks without a person at the mouse (not headless):
@@ -180,8 +181,8 @@ texture stays within 1024 × 1024 texels, and the mist and fallback ground exten
 A streamed region's terrain casts no shadow itself; a shadow-only copy casts within
 `WorldParams.terrain_shadow_distance` (30 m by default, 0 turns terrain shadows off).
 Each terrain chunk's 34³ buffer is built in C++: `VoxelMesherNative.build_arrays_from_neighbours`
-takes the 27 neighbour chunks. Without the library the mesher warns once and returns empty surfaces.
-Assets, agents and the hollower keep `build_padded`. `tools/perf/region_phases.gd` prints the phase
+takes the 27 neighbour chunks. Without the library the mesher logs an error once and returns empty surfaces.
+The hollower and reference benchmark use `build_padded`. `tools/perf/region_phases.gd` prints the phase
 breakdown (script padding timed for reference) and a hash of the region arrays in the reference UV
 vertex format.
 
@@ -287,8 +288,8 @@ After changing a villager `.glb`, bake again and commit the `.res` files.
   - *Interface segregation* — functions take the narrow data they need (a grid, a palette,
     a few scalars), not a whole generator, view or params object "just in case".
   - *Dependency inversion* — logic depends on data contracts and injected parameters, not
-    on concrete nodes, autoload-style globals or the scene tree. Backends (native or
-    GDScript) are chosen at one seam and hidden behind the same function signature.
+    on concrete nodes, autoload-style globals or the scene tree. Keep native calls behind
+    typed GDScript functions.
 
 ## Conventions
 
