@@ -130,7 +130,7 @@ func test_cleanup_keeps_active_root() -> void:
 	for expected_hit: bool in [false, true]:
 		var generator := WorldGenerator.new()
 		generator.params = params
-		generator.asset_folder = assets
+		generator.asset_folders = [assets]
 		generator.terrain_cache_base = prefix
 		generator.obsolete_cache_roots = [obsolete]
 		add_child_autofree(generator)

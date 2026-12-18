@@ -28,7 +28,9 @@ const VILLAGE_SIZE_METRES := 100.0
 
 @export var params: WorldParams
 @export var use_cache: bool = true
-@export var asset_folder: String = AssetLibrary.ASSET_FOLDER
+## Asset packs to merge, in order: each a folder of .vxa files plus an optional lod/ subfolder.
+## On a name collision the first pack wins (AssetLibrary warns).
+@export var asset_folders: Array[String] = [AssetLibrary.ASSET_FOLDER]
 @export var asset_cache_root: String = AssetLibrary.CACHE_ROOT
 @export_tool_button("Neu generieren") var regenerate_action: Callable = regenerate
 
@@ -45,8 +47,8 @@ var _seasonal := SeasonalAssets.new()
 
 ## Everything the terrain and the asset instances are derived from.
 class WorldPlan:
-	## The folder `assets` were loaded from; its .vxa bytes key their meshes.
-	var asset_folder: String
+	## The packs `assets` were loaded from; their .vxa bytes key the meshes.
+	var asset_folders: Array[String]
 	var palette: VoxelPalette
 	var blueprint: WorldBlueprint
 	var assets: Dictionary[StringName, VoxelAsset]
@@ -72,7 +74,7 @@ func generate(force: bool = false) -> void:
 		return
 	var start := Time.get_ticks_msec()
 	var stats := {"voxels": 0, "from_cache": false}
-	var plan := plan_world(params, asset_folder)
+	var plan := plan_world(params, asset_folders)
 	WorldMaterials.apply_palette(plan.palette)
 	last_plan = plan
 	if params.streaming:
@@ -108,21 +110,23 @@ static func _in_excluded_folder(path: String) -> bool:
 	return CODE_EXCLUDED_FOLDERS.any(func(folder: String) -> bool: return path.begins_with(folder))
 
 
-## The asset key belongs in it too: asset sizes move the placements, and those shape the
-## terrain (needle spots, the footpath).
-static func cache_key_for(world: WorldParams, asset_key: String) -> String:
-	var sources := "%s:%s" % [VoxelMesher.backend_id(), asset_key]
+## The asset key and the palette belong in it too: asset sizes move the placements, and those
+## shape the terrain (needle spots, the footpath); the palette gives the terrain its material ids.
+static func cache_key_for(world: WorldParams, asset_key: String, palette: VoxelPalette) -> String:
+	var sources := (
+		"%s:%s:%s" % [VoxelMesher.backend_id(), asset_key, AssetLibrary.palette_digest(palette)]
+	)
 	for path in code_sources():
 		sources += (load(path) as GDScript).source_code
 	return "%s_%x" % [world.cache_key(), hash(sources)]
 
 
-static func plan_world(world: WorldParams, folder: String) -> WorldPlan:
+static func plan_world(world: WorldParams, folders: Array[String]) -> WorldPlan:
 	var plan := WorldPlan.new()
-	plan.asset_folder = folder
-	plan.palette = DefaultPalette.build()
+	plan.asset_folders = folders
+	plan.palette = world.palette()
 	plan.blueprint = world.create_blueprint()
-	plan.assets = AssetLibrary.load_folder(folder, plan.palette)
+	plan.assets = AssetLibrary.load_folders(folders, plan.palette)
 	for asset_name in plan.assets:
 		var asset := plan.assets[asset_name]
 		plan.footprints[asset_name] = AssetPlacer.footprint_of(asset)
@@ -149,9 +153,9 @@ func _load_or_build(
 ) -> Dictionary[Vector3i, ArrayMesh]:
 	if not use_cache:
 		return _build_meshes(stats, plan)
-	var asset_key := AssetLibrary.cache_key(asset_folder, params.voxel_size, plan.assets)
+	var asset_key := AssetLibrary.cache_key(asset_folders, params.voxel_size, plan.assets)
 	var cache := MeshCache.new(
-		cache_key_for(params, asset_key), terrain_cache_base + params.cache_suffix()
+		cache_key_for(params, asset_key, plan.palette), terrain_cache_base + params.cache_suffix()
 	)
 	if not force and cache.has_all():
 		var cached := cache.load_all()
@@ -286,8 +290,8 @@ func _spawn_assets(plan: WorldPlan) -> int:
 ## Meshes (or loads from the cache) the full and half-resolution copies of the named assets
 ## and their leafless twins; an empty selection means every asset.
 func load_asset_tiles(plan: WorldPlan, selection: Dictionary) -> AssetTiles:
-	var lod_folder := asset_folder.path_join(AssetLibrary.LOD_SUBFOLDER)
-	var lod_available := AssetLibrary.load_folder(lod_folder, plan.palette)
+	var lod_folders := AssetLibrary.lod_folders(asset_folders)
+	var lod_available := AssetLibrary.load_folders(lod_folders, plan.palette)
 	var tiles := AssetTiles.new()
 	tiles.voxel_size = params.voxel_size
 	tiles.lod_distance = params.lod_distance
@@ -302,18 +306,18 @@ func load_asset_tiles(plan: WorldPlan, selection: Dictionary) -> AssetTiles:
 		params.voxel_size,
 		_materials.sway_opaque,
 		_materials.sway_emissive,
-		asset_folder,
+		asset_folders,
 		asset_cache_root
 	)
 	_keep_still(tiles.full, _materials.opaque, _materials.emissive)
-	tiles.half = _load_lod_meshes(_selected(lod_available, selection), lod_folder)
+	tiles.half = _load_lod_meshes(_selected(lod_available, selection), lod_folders)
 	_seasonal.remember(tiles.full, tiles.half)
 	return tiles
 
 
 ## The half-resolution copies, without those that cast their own shadow.
 func _load_lod_meshes(
-	lod_assets: Dictionary[StringName, VoxelAsset], lod_folder: String
+	lod_assets: Dictionary[StringName, VoxelAsset], lod_folders: Array[String]
 ) -> Dictionary[StringName, ArrayMesh]:
 	for asset_name in OWN_SHADOW_ASSETS:
 		lod_assets.erase(asset_name)
@@ -322,7 +326,7 @@ func _load_lod_meshes(
 		params.voxel_size * 2.0,
 		_materials.lod_opaque,
 		_materials.lod_emissive,
-		lod_folder,
+		lod_folders,
 		asset_cache_root + AssetLibrary.LOD_CACHE_SUFFIX
 	)
 	_keep_still(

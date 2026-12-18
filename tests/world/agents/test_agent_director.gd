@@ -1,4 +1,6 @@
 extends GutTest
+
+const PACK_FOLDERS: Array[String] = [AssetLibrary.ASSET_FOLDER]
 ## The director wires the agents into the overworld scene: what it spawns there is what the
 ## user asked for, twelve sheep in the pen and a man and a woman walking round the cabin.
 
@@ -12,7 +14,7 @@ func before_all() -> void:
 	var scene := (load("res://demo/scenes/overworld/overworld.tscn") as PackedScene).instantiate()
 	params = (scene.get_node("WorldGenerator") as WorldGenerator).params
 	scene.free()
-	var plan := WorldGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
+	var plan := WorldGenerator.plan_world(params, PACK_FOLDERS)
 	director = AgentDirector.new()
 	director.cache_root = CACHE
 	add_child(director)
@@ -46,7 +48,7 @@ func test_sheep_only_world_needs_no_villager_views_or_paths() -> void:
 	sheep_only.cache_root = CACHE
 	sheep_only.npc_count = 0
 	add_child_autofree(sheep_only)
-	sheep_only.start(WorldGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER), params)
+	sheep_only.start(WorldGenerator.plan_world(params, PACK_FOLDERS), params)
 	sheep_only.step(1.0 / 30.0)
 	assert_null(sheep_only._astar)
 	assert_true(sheep_only.villagers().is_empty())
@@ -79,7 +81,7 @@ func test_agents_stand_on_the_ground() -> void:
 func test_large_streaming_map_keeps_agent_navigation_local() -> void:
 	var large := params.duplicate() as OverworldParams
 	large.map_size = 20000
-	var plan := WorldGenerator.plan_world(large, AssetLibrary.ASSET_FOLDER)
+	var plan := WorldGenerator.plan_world(large, PACK_FOLDERS)
 	var area := Rect2i(9000, 9000, 2000, 2000)
 	assert_eq(plan.placement_area, area)
 	assert_true(
@@ -103,7 +105,7 @@ func _sheep_folder(root: String, depth: int) -> WorldGenerator.WorldPlan:
 	var lod := root.path_join(AssetLibrary.LOD_SUBFOLDER)
 	DirAccess.make_dir_recursive_absolute(lod)
 	var plan := WorldGenerator.WorldPlan.new()
-	plan.asset_folder = root
+	plan.asset_folders = [root]
 	plan.palette = palette
 	for target in [root, lod]:
 		var asset := VoxelAsset.new()

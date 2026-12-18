@@ -27,6 +27,7 @@ var last_spawn_us := 0
 var _metrics: Array[Dictionary] = []
 var _discarded := 0
 var _params: WorldParams
+var _palette: VoxelPalette
 var _materials: Dictionary = {}
 var _seasonal: SeasonalAssets
 var _regions: RegionStreamer
@@ -45,6 +46,7 @@ class RegionJob:
 	extends RefCounted
 	var region: Vector2i
 	var params: WorldParams
+	var palette: VoxelPalette
 	var footprints: Dictionary[StringName, int]
 	var bounds: Dictionary[StringName, Rect2i]
 	var measure := false
@@ -52,9 +54,7 @@ class RegionJob:
 	var result: RegionResult
 
 	func run() -> void:
-		result = RegionBuild.build(
-			params, DefaultPalette.build(), footprints, bounds, region, measure
-		)
+		result = RegionBuild.build(params, palette, footprints, bounds, region, measure)
 
 
 ## materials maps surface names ("opaque", "emissive", "water") to their materials.
@@ -67,6 +67,7 @@ func setup(
 	bounds: Dictionary[StringName, Rect2i] = {}
 ) -> void:
 	_params = world
+	_palette = world.palette()
 	tiles = asset_tiles
 	_materials = materials
 	_seasonal = seasonal
@@ -206,6 +207,8 @@ func _submit(wanted: Array[Vector2i]) -> void:
 
 func _submit_job(job: RegionJob) -> void:
 	job.params = _params.duplicate()
+	# Shared read-only: WorldParams.palette() pre-built the name index, so jobs never mutate it.
+	job.palette = _palette
 	job.task_id = WorkerThreadPool.add_task(job.run)
 	_jobs[job.region] = job
 

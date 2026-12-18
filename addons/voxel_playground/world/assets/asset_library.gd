@@ -4,6 +4,7 @@ class_name AssetLibrary
 ## instances of it. Each asset becomes one mesh whose vertices are measured from its pivot;
 ## meshes are cached per asset, under <root>/<asset>/<key>/.
 
+## The playground's own pack; hosts point asset_folders at their own folders instead.
 const ASSET_FOLDER := "res://assets/voxel"
 const CACHE_ROOT := "user://voxel_cache_asset_meshes"
 ## Half-resolution shadow copies of the assets, written by the build tool next to them.
@@ -25,6 +26,52 @@ static func load_folder(
 	return assets
 
 
+## Loads every pack and merges the dictionaries. A name collision between packs keeps the
+## first pack's asset and warns: silently overwriting would hide a misnamed pack.
+static func load_folders(
+	folders: Array[String], palette: VoxelPalette
+) -> Dictionary[StringName, VoxelAsset]:
+	var merged: Dictionary[StringName, VoxelAsset] = {}
+	for folder in folders:
+		var assets := load_folder(folder, palette)
+		for asset_name in assets:
+			if merged.has(asset_name):
+				VoxelLog.warn(
+					(
+						"asset %s in %s is shadowed by an earlier pack; first pack wins"
+						% [asset_name, folder]
+					),
+					"Assets"
+				)
+				continue
+			merged[asset_name] = assets[asset_name]
+	return merged
+
+
+## The lod subfolder of one pack, when the pack has one (it is optional).
+static func lod_folder(folder: String) -> String:
+	return folder.path_join(LOD_SUBFOLDER)
+
+
+## Every pack's existing lod subfolder, in pack order; a missing one is not an error.
+static func lod_folders(folders: Array[String]) -> Array[String]:
+	var lods: Array[String] = []
+	for folder in folders:
+		var lod := lod_folder(folder)
+		if DirAccess.dir_exists_absolute(lod):
+			lods.append(lod)
+	return lods
+
+
+## The first pack's file for the asset name, or "" when no pack has it.
+static func find_asset_file(folders: Array[String], asset_name: String) -> String:
+	for folder in folders:
+		var path := folder.path_join(asset_name + ".vxa")
+		if FileAccess.file_exists(path):
+			return path
+	return ""
+
+
 ## Asset name → its mesh; assets that mesh to nothing are left out. Each asset has its own
 ## cache under cache_root/<name>/<key>, so a changed or unselected asset touches no other.
 static func load_meshes(
@@ -32,13 +79,13 @@ static func load_meshes(
 	voxel_size: float,
 	opaque: Material,
 	emissive: Material,
-	folder: String = ASSET_FOLDER,
+	folders: Array[String] = [ASSET_FOLDER],
 	cache_root: String = CACHE_ROOT
 ) -> Dictionary[StringName, ArrayMesh]:
 	var digest := code_digest()
 	var caches: Dictionary[StringName, MeshCache] = {}
 	for asset_name in assets:
-		var key := asset_key(assets[asset_name], folder, voxel_size, digest)
+		var key := asset_key(assets[asset_name], folders, voxel_size, digest)
 		caches[asset_name] = MeshCache.new(key, cache_root.path_join(asset_name))
 	var named := _load_cached(caches)
 	named.merge(_build_missing(assets, caches, named, voxel_size))
@@ -78,17 +125,30 @@ static func _build_missing(
 	return built
 
 
-## One asset's cache key: the voxel code, its file, voxel size and its own palette.
+## One asset's cache key: the voxel code, its file in whichever pack holds it, voxel size and
+## its own palette.
 static func asset_key(
-	asset: VoxelAsset, folder: String, voxel_size: float, code_digest: String
+	asset: VoxelAsset, folders: Array[String], voxel_size: float, code_digest: String
 ) -> String:
 	var hashing := HashingContext.new()
 	hashing.start(HashingContext.HASH_MD5)
 	hashing.update(code_digest.to_utf8_buffer())
-	var path := folder.path_join(String(asset.name) + ".vxa")
-	hashing.update(FileAccess.get_file_as_bytes(path))
+	var path := find_asset_file(folders, String(asset.name))
+	if path.is_empty():
+		VoxelLog.warn("no .vxa for asset %s in %s" % [asset.name, str(folders)], "Assets")
+	else:
+		hashing.update(FileAccess.get_file_as_bytes(path))
 	hashing.update(var_to_bytes(voxel_size))
-	_hash_palette(hashing, asset.palette)
+	hashing.update(palette_digest(asset.palette).to_utf8_buffer())
+	return hashing.finish().hex_encode()
+
+
+## Hash of everything the mesh build reads from the palette. Colours are excluded on purpose:
+## the shaders look them up at runtime, so a recolour never rebuilds a mesh.
+static func palette_digest(palette: VoxelPalette) -> String:
+	var hashing := HashingContext.new()
+	hashing.start(HashingContext.HASH_MD5)
+	_hash_palette(hashing, palette)
 	return hashing.finish().hex_encode()
 
 
@@ -102,22 +162,23 @@ static func code_digest() -> String:
 	return hashing.finish().hex_encode()
 
 
-## Covers file contents, voxel code, voxel size, and the palette data needed to build the mesh.
-## The shaders look up the palette colours at runtime.
+## Covers every pack's file contents, voxel code, voxel size, and the palette data needed to
+## build the meshes. The shaders look up the palette colours at runtime.
 static func cache_key(
-	folder: String, voxel_size: float, assets: Dictionary[StringName, VoxelAsset]
+	folders: Array[String], voxel_size: float, assets: Dictionary[StringName, VoxelAsset]
 ) -> String:
 	var hashing := HashingContext.new()
 	hashing.start(HashingContext.HASH_MD5)
 	hashing.update(VoxelMesher.backend_id().to_utf8_buffer())
-	for file in _asset_files(folder):
-		hashing.update(file.to_utf8_buffer())
-		hashing.update(FileAccess.get_file_as_bytes(folder.path_join(file)))
+	for folder in folders:
+		for file in _asset_files(folder):
+			hashing.update(file.to_utf8_buffer())
+			hashing.update(FileAccess.get_file_as_bytes(folder.path_join(file)))
 	for path in code_sources():
 		hashing.update((load(path) as GDScript).source_code.to_utf8_buffer())
 	hashing.update(var_to_bytes(voxel_size))
 	for asset_name in assets:
-		_hash_palette(hashing, assets[asset_name].palette)
+		hashing.update(palette_digest(assets[asset_name].palette).to_utf8_buffer())
 	return hashing.finish().hex_encode()
 
 

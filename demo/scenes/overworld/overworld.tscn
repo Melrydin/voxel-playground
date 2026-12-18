@@ -28,6 +28,7 @@ script = ExtResource("1_view")
 [node name="WorldGenerator" type="Node3D" parent="."]
 script = ExtResource("2_gen")
 params = SubResource("Resource_overworld")
+asset_folders = ["res://assets/voxel"]
 
 [node name="AgentDirector" type="Node3D" parent="."]
 script = ExtResource("6_agents")

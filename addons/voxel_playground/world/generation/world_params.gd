@@ -25,6 +25,9 @@ extends Resource
 @export var streaming: bool = false
 ## Metres around the camera's focus in which a streaming world keeps its regions.
 @export var view_radius: float = 60.0
+## Path to a VoxelPalette resource (.tres) whose material names the asset packs use; empty
+## builds DefaultPalette. `.vxa` files store materials by name, so only the names must match.
+@export var palette_path: String = ""
 
 
 ## Voxels along one side of the square world; every world type must say.
@@ -42,6 +45,20 @@ func create_blueprint() -> WorldBlueprint:
 ## Appended to the terrain cache root, so each world type keeps its own cache.
 func cache_suffix() -> String:
 	return ""
+
+
+## The world's palette: the resource at palette_path, or DefaultPalette when empty or broken.
+## The name index is built here, on the calling thread, so worker threads only read it.
+func palette() -> VoxelPalette:
+	if palette_path.is_empty():
+		return DefaultPalette.build()
+	var loaded: Resource = ResourceLoader.load(palette_path)
+	if not loaded is VoxelPalette:
+		VoxelLog.error("palette_path is not a VoxelPalette: %s" % palette_path, "Generator")
+		return DefaultPalette.build()
+	var palette := loaded as VoxelPalette
+	palette.index_names()
+	return palette
 
 
 func cache_key() -> String:

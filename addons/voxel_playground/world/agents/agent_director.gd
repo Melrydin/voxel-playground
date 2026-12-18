@@ -171,20 +171,21 @@ func _make_sheep_view(plan: WorldGenerator.WorldPlan) -> HerdView:
 
 
 ## The full and the half-resolution sheep mesh, cached apart from the world's assets, since
-## each cache root keeps only its newest key. Both are keyed by the plan's own asset folder.
+## each cache root keeps only its newest key. Both are keyed by the plan's own asset packs:
+## the first pack whose lod/ holds a sheep.vxa provides the half-resolution copy.
 static func sheep_meshes(
 	plan: WorldGenerator.WorldPlan, voxel_size: float, root: String
 ) -> Array[Mesh]:
-	var folder := plan.asset_folder
-	var lod_folder := folder.path_join(AssetLibrary.LOD_SUBFOLDER)
+	var lod_folders := AssetLibrary.lod_folders(plan.asset_folders)
+	var lod_file := AssetLibrary.find_asset_file(lod_folders, String(SHEEP_ASSET))
 	var full: Dictionary[StringName, VoxelAsset] = {SHEEP_ASSET: plan.assets[SHEEP_ASSET]}
 	var half: Dictionary[StringName, VoxelAsset] = {
-		SHEEP_ASSET: VoxelAssetFile.load_file(lod_folder.path_join("sheep.vxa"), plan.palette)
+		SHEEP_ASSET: VoxelAssetFile.load_file(lod_file, plan.palette)
 	}
 	var unused := StandardMaterial3D.new()
-	var near := AssetLibrary.load_meshes(full, voxel_size, unused, unused, folder, root)
+	var near := AssetLibrary.load_meshes(full, voxel_size, unused, unused, plan.asset_folders, root)
 	var far := AssetLibrary.load_meshes(
-		half, voxel_size * 2.0, unused, unused, lod_folder, root + AssetLibrary.LOD_CACHE_SUFFIX
+		half, voxel_size * 2.0, unused, unused, lod_folders, root + AssetLibrary.LOD_CACHE_SUFFIX
 	)
 	return [near[SHEEP_ASSET], far[SHEEP_ASSET]]
 

@@ -64,20 +64,29 @@ Godot 4.8 sind Voraussetzung.
    optional `placeable_assets()`, `place_assets()` / `place_assets_in()`, `ground_height()`,
    `is_walkable_ground()`, `flow_map()`, `door_offset(asset)`, `path_points()` (die letzten
    drei defaulten leer bzw. null). Vertrag: Terrain hängt nie von den Placements ab.
-   Die Palette ist `DefaultPalette` — die Materialien der Asset-Packs müssen deren Namen kennen.
-3. Am `WorldGenerator` optional `asset_folder` (ein Asset-Pack, siehe unten) und `use_cache`.
+   Die Palette ist `DefaultPalette`, außer `params.palette_path` zeigt auf eine eigene
+   `VoxelPalette`-Resource (.tres) — die Materialien der Asset-Packs müssen deren Namen kennen.
+3. Am `WorldGenerator` optional `asset_folders` (eine Liste von Asset-Packs, siehe unten) und
+   `use_cache`.
 4. `run/main_scene` des Hosts auf die eigene Szene zeigen lassen.
 
 ## Asset-Packs (extern, aufteilbar)
 
 - Jeder Pack ist ein Ordner mit `*.vxa`-Dateien plus optionalem Unterordner `lod/`
-  (Half-Resolution-Kopien für ferne Tiles und Schatten).
-- Ein Generator liest genau einen Pack (`asset_folder`); für mehrere Packs kommen die
-  `.vxa`-Dateien in einen gemeinsamen Ordner. Namenskollision: letzter Pack gewinnt,
-  `VoxelLog.warn`.
-- `.vxa` speichert Materialien **per Name** — die Palette (`palette_path` bzw. Default)
-  muss alle Namen kennen, die die Packs verwenden. Umgekehrt brechen Palette-Edits die
-  Dateien nicht.
+  (Half-Resolution-Kopien für ferne Tiles und Schatten; ein Pack ohne `lod/` ist erlaubt).
+- Ein Generator liest eine Liste von Packs: `WorldGenerator.asset_folders =
+  ["res://assets/packs/forest", "res://assets/packs/village"]`. Die Packs werden in
+  Reihenfolge gemergt; Namenskollision: der **erste** Pack gewinnt, `VoxelLog.warn`.
+  Pro Asset liegt der Mesh-Cache unter dem eigenen Root (`user://voxel_cache_asset_meshes/
+  <asset>/<key>/`), also kollidieren zwei Packs mit gleichem Namen nicht im Cache.
+- `.vxa` speichert Materialien **per Name** — die Palette muss alle Namen kennen, die die
+  Packs verwenden. Umgekehrt brechen Palette-Edits die Dateien nicht.
+- Die Palette pro Welt: `WorldParams.palette_path` auf eine `VoxelPalette`-Resource (.tres)
+  setzen; leer (Default) baut das Addon `DefaultPalette.build()`. Der Generator löst sie
+  einmal pro Welt auf (`WorldParams.palette()`), reicht sie an Mesher/Materialien/Streamer
+  weiter und setzt die `voxel_palette`-Textur zur Laufzeit (`WorldMaterials.apply_palette`).
+  Terrain- und Asset-Cache-Keys decken die Palette ab (Variation ja, reine Farb-Edits nein —
+  die liest der Shader zur Laufzeit).
 - Mesh-Caches liegen unter `user://voxel_cache_asset_meshes*/` pro Host-Projekt
   (`app_userdata/<Projektname>`), ebenso der Terrain-Cache unter `user://voxel_cache/`.
 

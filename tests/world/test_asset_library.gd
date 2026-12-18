@@ -3,6 +3,7 @@ extends GutTest
 ## and survive a broken file next to them.
 
 const FOLDER := "user://test_asset_lib"
+const SECOND := "user://test_asset_lib_second"
 const CACHE := "user://test_asset_lib_cache"
 
 var palette: VoxelPalette
@@ -11,12 +12,15 @@ var palette: VoxelPalette
 func before_each() -> void:
 	palette = DefaultPalette.build()
 	_clear(FOLDER)
+	_clear(SECOND)
 	DirAccess.make_dir_recursive_absolute(FOLDER)
+	DirAccess.make_dir_recursive_absolute(SECOND)
 	MeshCache.clear_all(CACHE)
 
 
 func after_all() -> void:
 	_clear(FOLDER)
+	_clear(SECOND)
 	MeshCache.clear_all(CACHE)
 
 
@@ -25,15 +29,19 @@ func _clear(folder: String) -> void:
 		return
 	for file in DirAccess.get_files_at(folder):
 		DirAccess.remove_absolute(folder.path_join(file))
+	for dir in DirAccess.get_directories_at(folder):
+		DirAccess.remove_absolute(folder.path_join(dir))
 
 
-func _write(asset_name: String, positions: Array[Vector3i], pivot: Vector3i) -> void:
+func _write(
+	asset_name: String, positions: Array[Vector3i], pivot: Vector3i, folder: String = FOLDER
+) -> void:
 	var asset := VoxelAsset.new()
 	asset.palette = palette
 	asset.pivot = pivot
 	for position in positions:
 		asset.grid.set_voxel(position, palette.id_of(&"brick"))
-	VoxelAssetFile.save_file(asset, FOLDER.path_join(asset_name + ".vxa"))
+	VoxelAssetFile.save_file(asset, folder.path_join(asset_name + ".vxa"))
 
 
 func test_loads_every_vxa_in_folder() -> void:
@@ -58,7 +66,7 @@ func test_broken_file_is_skipped() -> void:
 func test_mesh_is_relative_to_pivot() -> void:
 	_write("two", [Vector3i(1, 0, 1), Vector3i(40, 0, 1)], Vector3i(16, 0, 16))
 	var assets := AssetLibrary.load_folder(FOLDER, palette)
-	var meshes := AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
+	var meshes := AssetLibrary.load_meshes(assets, 0.05, null, null, [FOLDER], CACHE)
 	var mesh: ArrayMesh = meshes[&"two"]
 	var bounds := mesh.get_aabb()
 	assert_true(bounds.position.is_equal_approx(Vector3(-0.75, 0, -0.75)), str(bounds))
@@ -70,17 +78,17 @@ func test_cache_roundtrip_and_key_changes_with_file() -> void:
 	_write("a", [Vector3i.ZERO], Vector3i.ZERO)
 	var assets := AssetLibrary.load_folder(FOLDER, palette)
 	var key := _key_of(assets[&"a"], 0.05)
-	AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
+	AssetLibrary.load_meshes(assets, 0.05, null, null, [FOLDER], CACHE)
 	assert_true(MeshCache.new(key, CACHE.path_join("a")).has_all())
-	var cached := AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
+	var cached := AssetLibrary.load_meshes(assets, 0.05, null, null, [FOLDER], CACHE)
 	assert_true(cached[&"a"] is ArrayMesh)
 	_write("a", [Vector3i.ZERO, Vector3i.ONE], Vector3i.ZERO)
 	assert_ne(_key_of(assets[&"a"], 0.05), key)
 	assert_ne(_key_of(assets[&"a"], 0.1), _key_of(assets[&"a"], 0.05))
 
 
-func _key_of(asset: VoxelAsset, voxel_size: float) -> String:
-	return AssetLibrary.asset_key(asset, FOLDER, voxel_size, AssetLibrary.code_digest())
+func _key_of(asset: VoxelAsset, voxel_size: float, folders: Array[String] = [FOLDER]) -> String:
+	return AssetLibrary.asset_key(asset, folders, voxel_size, AssetLibrary.code_digest())
 
 
 func _mesh_path(asset_name: String, asset: VoxelAsset) -> String:
@@ -94,15 +102,15 @@ func test_smaller_selection_keeps_other_assets_cached() -> void:
 	_write("a", [Vector3i.ZERO], Vector3i.ZERO)
 	_write("b", [Vector3i.ONE], Vector3i.ZERO)
 	var assets := AssetLibrary.load_folder(FOLDER, palette)
-	AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
+	AssetLibrary.load_meshes(assets, 0.05, null, null, [FOLDER], CACHE)
 	var b_path := _mesh_path("b", assets[&"b"])
 	assert_true(FileAccess.file_exists(b_path), b_path)
 	var b_time := FileAccess.get_modified_time(b_path)
 	var only_a: Dictionary[StringName, VoxelAsset] = {&"a": assets[&"a"]}
 	# Godot's mtime ticks in whole seconds: a rebuild after this wait must show a later time.
 	OS.delay_msec(1100)
-	AssetLibrary.load_meshes(only_a, 0.05, null, null, FOLDER, CACHE)
-	AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
+	AssetLibrary.load_meshes(only_a, 0.05, null, null, [FOLDER], CACHE)
+	AssetLibrary.load_meshes(assets, 0.05, null, null, [FOLDER], CACHE)
 	assert_true(DirAccess.dir_exists_absolute(CACHE.path_join("b")))
 	assert_eq(FileAccess.get_modified_time(b_path), b_time)
 	assert_gt(FileAccess.get_modified_time(_mesh_path("a", assets[&"a"])), 0)
@@ -112,14 +120,14 @@ func test_changed_asset_rebuilds_only_itself() -> void:
 	_write("a", [Vector3i.ZERO], Vector3i.ZERO)
 	_write("b", [Vector3i.ONE], Vector3i.ZERO)
 	var assets := AssetLibrary.load_folder(FOLDER, palette)
-	AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
+	AssetLibrary.load_meshes(assets, 0.05, null, null, [FOLDER], CACHE)
 	var a_key_before := _key_of(assets[&"a"], 0.05)
 	var b_path := _mesh_path("b", assets[&"b"])
 	assert_true(FileAccess.file_exists(b_path))
 	var b_time := FileAccess.get_modified_time(b_path)
 	OS.delay_msec(1100)
 	_write("a", [Vector3i.ZERO, Vector3i.ONE], Vector3i.ZERO)
-	AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
+	AssetLibrary.load_meshes(assets, 0.05, null, null, [FOLDER], CACHE)
 	var a_key_after := _key_of(assets[&"a"], 0.05)
 	assert_ne(a_key_after, a_key_before)
 	assert_true(FileAccess.file_exists(_mesh_path("a", assets[&"a"])))
@@ -133,7 +141,8 @@ func test_code_change_changes_every_asset_key() -> void:
 	_write("a", [Vector3i.ZERO], Vector3i.ZERO)
 	var a: VoxelAsset = AssetLibrary.load_folder(FOLDER, palette)[&"a"]
 	assert_ne(
-		AssetLibrary.asset_key(a, FOLDER, 0.05, "x"), AssetLibrary.asset_key(a, FOLDER, 0.05, "y")
+		AssetLibrary.asset_key(a, [FOLDER], 0.05, "x"),
+		AssetLibrary.asset_key(a, [FOLDER], 0.05, "y")
 	)
 
 
@@ -141,22 +150,22 @@ func test_emissive_toggle_changes_asset_key() -> void:
 	_write("a", [Vector3i.ZERO], Vector3i.ZERO)
 	var asset: VoxelAsset = AssetLibrary.load_folder(FOLDER, palette)[&"a"]
 	var digest := AssetLibrary.code_digest()
-	var before := AssetLibrary.asset_key(asset, FOLDER, 0.05, digest)
+	var before := AssetLibrary.asset_key(asset, [FOLDER], 0.05, digest)
 	var material := asset.palette.get_def(asset.palette.id_of(&"brick"))
 	material.emissive = not material.emissive
-	assert_ne(AssetLibrary.asset_key(asset, FOLDER, 0.05, digest), before)
+	assert_ne(AssetLibrary.asset_key(asset, [FOLDER], 0.05, digest), before)
 
 
 ## A crash between the .res and the manifest must not leave a folder has_all() accepts.
 func test_folder_without_manifest_rebuilds() -> void:
 	_write("a", [Vector3i.ZERO], Vector3i.ZERO)
 	var assets := AssetLibrary.load_folder(FOLDER, palette)
-	AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
+	AssetLibrary.load_meshes(assets, 0.05, null, null, [FOLDER], CACHE)
 	var a_key := _key_of(assets[&"a"], 0.05)
 	var a_cache := MeshCache.new(a_key, CACHE.path_join("a"))
 	DirAccess.remove_absolute(CACHE.path_join("a").path_join(a_key).path_join(MeshCache.MANIFEST))
 	assert_false(a_cache.has_all())
-	var meshes := AssetLibrary.load_meshes(assets, 0.05, null, null, FOLDER, CACHE)
+	var meshes := AssetLibrary.load_meshes(assets, 0.05, null, null, [FOLDER], CACHE)
 	assert_true(meshes[&"a"] is ArrayMesh)
 	assert_true(a_cache.has_all())
 
@@ -167,7 +176,7 @@ func test_materials_are_set_on_surfaces() -> void:
 	var assets := AssetLibrary.load_folder(FOLDER, palette)
 	for attempt in 2:  # built, then from cache
 		var mesh: ArrayMesh = (
-			AssetLibrary.load_meshes(assets, 0.05, opaque, null, FOLDER, CACHE)[&"a"]
+			AssetLibrary.load_meshes(assets, 0.05, opaque, null, [FOLDER], CACHE)[&"a"]
 		)
 		assert_same(mesh.surface_get_material(0), opaque)
 
@@ -176,19 +185,93 @@ func test_missing_folder_gives_no_assets() -> void:
 	assert_eq(AssetLibrary.load_folder("user://no_such_asset_folder", palette).size(), 0)
 
 
+## Several packs merge into one library; a name collision keeps the first pack's asset and
+## warns, so a misnamed pack cannot silently replace an asset.
+func test_load_folders_merges_packs_first_pack_wins() -> void:
+	_write("a", [Vector3i.ZERO], Vector3i.ZERO)
+	_write("b", [Vector3i.ONE], Vector3i.ZERO)
+	_write("c", [Vector3i.ZERO], Vector3i.ZERO, SECOND)
+	_write("a", [Vector3i.ZERO, Vector3i.ONE], Vector3i(1, 0, 1), SECOND)
+	var folders: Array[String] = [FOLDER, SECOND]
+	var merged := AssetLibrary.load_folders(folders, palette)
+	assert_push_warning("shadowed by an earlier pack")
+	assert_eq_deep(merged.keys(), [&"a", &"b", &"c"])
+	assert_eq(merged[&"a"].grid.voxel_count(), 1, "the first pack wins the collision")
+	assert_eq(merged[&"a"].pivot, Vector3i.ZERO)
+	assert_eq(merged[&"c"].grid.voxel_count(), 1, "assets of the second pack load too")
+
+
+func test_find_asset_file_searches_every_pack_in_order() -> void:
+	_write("a", [Vector3i.ZERO], Vector3i.ZERO)
+	_write("a", [Vector3i.ZERO, Vector3i.ONE], Vector3i.ZERO, SECOND)
+	var folders: Array[String] = [FOLDER, SECOND]
+	var only_second: Array[String] = ["user://no_pack", SECOND]
+	assert_eq(AssetLibrary.find_asset_file(folders, "a"), FOLDER.path_join("a.vxa"))
+	assert_eq(AssetLibrary.find_asset_file(only_second, "a"), SECOND.path_join("a.vxa"))
+	assert_eq(AssetLibrary.find_asset_file(folders, "no_such_asset"), "")
+
+
+## A pack may have no lod/ subfolder; only the existing ones are searched, silently.
+func test_lod_folders_skips_packs_without_lod() -> void:
+	DirAccess.make_dir_recursive_absolute(AssetLibrary.lod_folder(SECOND))
+	var folders: Array[String] = [FOLDER, SECOND, "user://no_pack"]
+	assert_eq(AssetLibrary.lod_folders(folders), [AssetLibrary.lod_folder(SECOND)])
+
+
+## Assets from several packs mesh into per-asset cache folders under one root, so a pack
+## collision cannot mix the meshes; the lod copies of two packs share the lod root the same way.
+func test_meshes_from_two_packs_cache_apart_per_asset() -> void:
+	_write("a", [Vector3i.ZERO], Vector3i.ZERO)
+	_write("b", [Vector3i.ONE], Vector3i.ZERO, SECOND)
+	var lod_second := AssetLibrary.lod_folder(SECOND)
+	DirAccess.make_dir_recursive_absolute(lod_second)
+	_write("b", [Vector3i.ONE], Vector3i.ZERO, lod_second)
+	var folders: Array[String] = [FOLDER, SECOND]
+	var assets := AssetLibrary.load_folders(folders, palette)
+	var meshes := AssetLibrary.load_meshes(assets, 0.05, null, null, folders, CACHE)
+	assert_eq_deep(meshes.keys(), [&"a", &"b"])
+	assert_true(
+		MeshCache.new(_key_of(assets[&"b"], 0.05, folders), CACHE.path_join("b")).has_all(),
+		"the second pack's asset keys by its own file"
+	)
+	var lod_folders: Array[String] = [lod_second]
+	var lod_assets := AssetLibrary.load_folders(lod_folders, palette)
+	var lod_meshes := AssetLibrary.load_meshes(
+		lod_assets, 0.1, null, null, lod_folders, CACHE + AssetLibrary.LOD_CACHE_SUFFIX
+	)
+	assert_true(lod_meshes.has(&"b"))
+
+
+## The cache key spans every pack: dropping a pack or editing a file in any of them must
+## change it, or a stale mesh would be served.
+func test_cache_key_covers_every_pack() -> void:
+	_write("a", [Vector3i.ZERO], Vector3i.ZERO)
+	_write("b", [Vector3i.ONE], Vector3i.ZERO, SECOND)
+	var folders: Array[String] = [FOLDER, SECOND]
+	var assets := AssetLibrary.load_folders(folders, palette)
+	var key := AssetLibrary.cache_key(folders, 0.05, assets)
+	var only_first: Array[String] = [FOLDER]
+	assert_ne(
+		AssetLibrary.cache_key(only_first, 0.05, assets), key, "the second pack is in the key"
+	)
+	_write("b", [Vector3i.ONE, Vector3i(2, 0, 0)], Vector3i.ZERO, SECOND)
+	assets = AssetLibrary.load_folders(folders, palette)
+	assert_ne(AssetLibrary.cache_key(folders, 0.05, assets), key, "a pack file edit is in the key")
+
+
 ## Colours come from the season palette in the shader, so a colour edit keeps the meshes;
 ## the variation still sits in UV.x and must miss the cache.
 func test_cache_key_ignores_palette_colours_but_not_variation() -> void:
 	_write("a", [Vector3i.ZERO], Vector3i.ZERO)
-	var before := AssetLibrary.cache_key(FOLDER, 0.05, AssetLibrary.load_folder(FOLDER, palette))
+	var before := AssetLibrary.cache_key([FOLDER], 0.05, AssetLibrary.load_folder(FOLDER, palette))
 	var recoloured := DefaultPalette.build()
 	recoloured.get_def(recoloured.id_of(&"brick")).color = Color.WHITE
 	var assets := AssetLibrary.load_folder(FOLDER, recoloured)
-	assert_eq(AssetLibrary.cache_key(FOLDER, 0.05, assets), before)
+	assert_eq(AssetLibrary.cache_key([FOLDER], 0.05, assets), before)
 	var jittered := DefaultPalette.build()
 	jittered.get_def(jittered.id_of(&"brick")).variation = 0.5
 	assets = AssetLibrary.load_folder(FOLDER, jittered)
-	assert_ne(AssetLibrary.cache_key(FOLDER, 0.05, assets), before)
+	assert_ne(AssetLibrary.cache_key([FOLDER], 0.05, assets), before)
 
 
 ## A renamed asset leaves its old file behind; the game would still load and mesh it.

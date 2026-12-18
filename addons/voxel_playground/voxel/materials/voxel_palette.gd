@@ -49,3 +49,9 @@ func _rebuild_index() -> void:
 	_ids_by_name.clear()
 	for index in materials.size():
 		_ids_by_name[materials[index].name] = index + 1
+
+
+## Builds the name index now instead of lazily on the first lookup, so that worker threads
+## (streamed region builds) only ever read it.
+func index_names() -> void:
+	_rebuild_index()

@@ -37,9 +37,10 @@ func _generator(params: GroveParams, use_cache: bool) -> WorldGenerator:
 
 
 func generator_key(params: GroveParams) -> String:
-	var assets := AssetLibrary.load_folder(AssetLibrary.ASSET_FOLDER, DefaultPalette.build())
-	var asset_key := AssetLibrary.cache_key(AssetLibrary.ASSET_FOLDER, params.voxel_size, assets)
-	return WorldGenerator.cache_key_for(params, asset_key)
+	var folders: Array[String] = [AssetLibrary.ASSET_FOLDER]
+	var assets := AssetLibrary.load_folders(folders, params.palette())
+	var asset_key := AssetLibrary.cache_key(folders, params.voxel_size, assets)
+	return WorldGenerator.cache_key_for(params, asset_key, params.palette())
 
 
 func _instance_count(generator: WorldGenerator) -> int:
@@ -95,7 +96,8 @@ func test_stats_count_terrain_and_asset_cubes() -> void:
 	watch_signals(generator)
 	add_child_autofree(generator)
 	var stats: Dictionary = get_signal_parameters(generator, "generated")[0]
-	var plan := WorldGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
+	var folders: Array[String] = [AssetLibrary.ASSET_FOLDER]
+	var plan := WorldGenerator.plan_world(params, folders)
 	assert_eq(stats.voxels, WorldGenerator.build_grid(plan).voxel_count())
 	var asset_voxels := 0
 	for placement in plan.placements:
@@ -142,7 +144,8 @@ func test_terrain_is_merged_into_regions() -> void:
 	var params := _small()
 	var generator := _generator(params, false)
 	add_child_autofree(generator)
-	var plan := WorldGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
+	var folders: Array[String] = [AssetLibrary.ASSET_FOLDER]
+	var plan := WorldGenerator.plan_world(params, folders)
 	var regions := {}
 	for key in WorldGenerator.build_grid(plan).chunk_keys():
 		regions[RegionMeshing.region_of(key, params.terrain_region_chunks)] = true
@@ -223,12 +226,14 @@ func test_cache_ignored_after_param_change() -> void:
 ## Editing a builder must invalidate cached meshes, not only changing parameters.
 func test_cache_key_covers_builder_code() -> void:
 	var params := _small()
-	var key := WorldGenerator.cache_key_for(params, "assets")
+	var key := WorldGenerator.cache_key_for(params, "assets", params.palette())
 	assert_ne(key, params.cache_key())
 	assert_string_starts_with(key, params.cache_key())
-	assert_eq(key, WorldGenerator.cache_key_for(params, "assets"))
+	assert_eq(key, WorldGenerator.cache_key_for(params, "assets", params.palette()))
 	assert_ne(
-		key, WorldGenerator.cache_key_for(params, "other assets"), "placement follows the assets"
+		key,
+		WorldGenerator.cache_key_for(params, "other assets", params.palette()),
+		"placement follows the assets"
 	)
 	assert_has(WorldGenerator.code_sources(), AddonPaths.WORLD.path_join("assets/asset_placer.gd"))
 
@@ -326,7 +331,8 @@ func test_instances_are_split_into_tiles() -> void:
 	var params := _small()
 	var generator := _generator(params, false)
 	add_child_autofree(generator)
-	var plan := WorldGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
+	var folders: Array[String] = [AssetLibrary.ASSET_FOLDER]
+	var plan := WorldGenerator.plan_world(params, folders)
 	var expected := {}
 	for placement in plan.placements:
 		var tile := Vector2i(placement.position.x, placement.position.z) / params.asset_tile_size
@@ -425,3 +431,68 @@ func test_set_leafless_swaps_oak_tiles_only() -> void:
 # Hütte behält eigene Schatten
 func test_cabin_keeps_its_own_shadow() -> void:
 	assert_true(WorldGenerator.OWN_SHADOW_ASSETS.has(&"cabin"))
+
+
+## An empty palette_path builds the default palette; a .tres path loads that resource into the
+## plan; a path that is no VoxelPalette falls back to the default with an error.
+func test_palette_path_resolves_per_world() -> void:
+	var params := _small()
+	var folders: Array[String] = [AssetLibrary.ASSET_FOLDER]
+	var plan := WorldGenerator.plan_world(params, folders)
+	var default_variation: float = plan.palette.get_def(plan.palette.id_of(&"brick")).variation
+	assert_almost_eq(default_variation, 0.10, 0.0001, "empty palette_path keeps the default")
+
+	var custom := DefaultPalette.build()
+	custom.get_def(custom.id_of(&"brick")).variation = 0.42
+	var path := "user://test_world_palette.tres"
+	assert_eq(ResourceSaver.save(custom, path), OK)
+	params.palette_path = path
+	plan = WorldGenerator.plan_world(params, folders)
+	assert_almost_eq(
+		plan.palette.get_def(plan.palette.id_of(&"brick")).variation,
+		0.42,
+		0.0001,
+		"the .tres palette reaches the plan"
+	)
+
+	var not_a_palette := VoxelMaterialDef.new()
+	not_a_palette.name = &"brick"
+	var bad_path := "user://test_world_not_a_palette.tres"
+	assert_eq(ResourceSaver.save(not_a_palette, bad_path), OK)
+	params.palette_path = bad_path
+	plan = WorldGenerator.plan_world(params, folders)
+	assert_push_error("palette_path is not a VoxelPalette")
+	assert_almost_eq(
+		plan.palette.get_def(plan.palette.id_of(&"brick")).variation,
+		default_variation,
+		0.0001,
+		"a broken path falls back to the default"
+	)
+	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(bad_path)
+
+
+## The terrain cache key must cover the palette the terrain is built with: the variation sits
+## in the mesh (UV.x), while colours are read by the shader at runtime and must not rebuild.
+func test_terrain_cache_key_covers_palette_but_not_colours() -> void:
+	var params := _small()
+	var folders: Array[String] = [AssetLibrary.ASSET_FOLDER]
+	var assets := AssetLibrary.load_folders(folders, params.palette())
+	var asset_key := AssetLibrary.cache_key(folders, params.voxel_size, assets)
+	var key := WorldGenerator.cache_key_for(params, asset_key, params.palette())
+	var recoloured := DefaultPalette.build()
+	recoloured.get_def(recoloured.id_of(&"brick")).color = Color.WHITE
+	assert_eq(WorldGenerator.cache_key_for(params, asset_key, recoloured), key)
+	var jittered := DefaultPalette.build()
+	jittered.get_def(jittered.id_of(&"brick")).variation = 0.5
+	assert_ne(WorldGenerator.cache_key_for(params, asset_key, jittered), key)
+
+
+## Several packs merge into the plan; the plan remembers all of them for the mesh keys.
+func test_plan_world_merges_asset_packs() -> void:
+	var params := _small()
+	var folders: Array[String] = [AssetLibrary.ASSET_FOLDER, "user://no_such_second_pack"]
+	var plan := WorldGenerator.plan_world(params, folders)
+	assert_eq(plan.asset_folders, folders)
+	assert_true(plan.assets.has(&"cabin"), "the real pack's assets load")
+	assert_false(plan.assets.is_empty())

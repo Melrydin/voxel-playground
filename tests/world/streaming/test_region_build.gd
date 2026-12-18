@@ -1,4 +1,6 @@
 extends GutTest
+
+const PACK_FOLDERS: Array[String] = [AssetLibrary.ASSET_FOLDER]
 ## Streamed region builds must agree across worker threads.
 
 var params: OverworldParams
@@ -17,7 +19,7 @@ func before_all() -> void:
 	params.river_meander = 10
 	params.puddle_count = 2
 	params.terrain_region_chunks = 4
-	plan = WorldGenerator.plan_world(params, AssetLibrary.ASSET_FOLDER)
+	plan = WorldGenerator.plan_world(params, PACK_FOLDERS)
 	for asset_name in plan.assets:
 		footprints[asset_name] = AssetPlacer.footprint_of(plan.assets[asset_name])
 		bounds[asset_name] = AssetPlacer.footprint_rect_of(plan.assets[asset_name])
