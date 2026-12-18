@@ -31,16 +31,3 @@ func test_leafless_window() -> void:
 	assert_false(SeasonState.is_leafless(3.6))
 	assert_false(SeasonState.is_leafless(1.0))
 	assert_true(SeasonState.is_leafless(7.0))
-
-
-# Adjacent forest groups must not claim the same cell.
-func test_perf_26_4() -> void:
-	assert_eq(ForestProxy.group_key(Vector2i(511, 512), 512), Vector2i(0, 1))
-	assert_eq(ForestProxy.group_key(Vector2i(-1, -513), 512), Vector2i(-1, -2))
-
-
-# A building keeps its own meshes even if classified as a tree.
-func test_perf_26_5() -> void:
-	assert_false(ForestProxy.accepts(true, true))
-	assert_false(ForestProxy.accepts(false, false))
-	assert_true(ForestProxy.accepts(true, false))

@@ -44,11 +44,6 @@ func apply(near: Node3D, shadows: Node3D, far: Node3D) -> void:
 	_swap_layer(far, _half)
 
 
-func apply_proxy(proxy: MeshInstance3D) -> void:
-	var variant := ForestProxy.LEAFLESS_META if leafless else ForestProxy.LEAFED_META
-	proxy.mesh = proxy.get_meta(variant)
-
-
 func _swap_layer(layer: Node3D, meshes: Dictionary[StringName, ArrayMesh]) -> void:
 	for child in layer.get_children():
 		var asset_name: StringName = child.get_meta(ASSET_META, &"")
