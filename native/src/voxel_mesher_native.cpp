@@ -8,8 +8,6 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
-#include <optional>
-#include <type_traits>
 #include <vector>
 
 using namespace godot;
@@ -24,7 +22,6 @@ constexpr int NEIGHBOUR_COUNT = 27;
 constexpr int CENTER_CHUNK = 13;
 constexpr int FACE_COUNT = 6;
 constexpr int CORNER_COUNT = 4;
-constexpr int MAX_COLUMN = 255;
 constexpr int MAX_NEIGHBOUR_OFFSET = 1 + PADDED + STRIDE_Z;
 constexpr std::array<int, FACE_COUNT> U_AXIS = {2, 1, 0, 2, 1, 0};
 constexpr std::array<int, FACE_COUNT> V_AXIS = {1, 2, 2, 0, 0, 1};
@@ -148,61 +145,6 @@ struct ArrayOutput {
     }
 };
 
-struct PackedOutput {
-    std::vector<uint8_t> opaque;
-    std::vector<uint8_t> emissive;
-    std::vector<uint8_t> water;
-    std::array<std::optional<float>, MAX_COLUMN + 1> variations;
-    bool requires_classic = false;
-
-    static void append_word(std::vector<uint8_t> &bytes, uint32_t word) {
-        for (int shift = 0; shift < 32; shift += 8) {
-            bytes.push_back(static_cast<uint8_t>(word >> shift));
-        }
-    }
-
-    void add_quad(const PaletteTable &palette, int face, const Vector3i &cell, uint8_t material,
-                  int width, int height, const CornerLevels &levels, bool flip) {
-        if (requires_classic) {
-            return;
-        }
-        const int column = palette.color_ids[material];
-        const float variation = palette.variations[material];
-        if (column < 1 || column > MAX_COLUMN || (variations[column] && *variations[column] != variation)) {
-            requires_classic = true;
-            return;
-        }
-        variations[column] = variation;
-        std::vector<uint8_t> &bytes =
-            palette.liquid[material] ? water : (palette.emissive[material] ? emissive : opaque);
-        // QuadCodec reserves all other bits and writes both words in little-endian order.
-        const uint32_t word_0 = cell.x | (cell.y << 5) | (cell.z << 10) | ((width - 1) << 15) |
-                                ((height - 1) << 20) | (face << 25) | (static_cast<uint32_t>(flip) << 28);
-        const uint32_t word_1 =
-            column | (levels[0] << 8) | (levels[1] << 10) | (levels[2] << 12) | (levels[3] << 14);
-        append_word(bytes, word_0);
-        append_word(bytes, word_1);
-    }
-
-    Dictionary finish(real_t) const {
-        Dictionary columns;
-        if (!requires_classic) {
-            for (int column = 1; column <= MAX_COLUMN; ++column) {
-                if (variations[column]) {
-                    columns[column] = *variations[column];
-                }
-            }
-        }
-        Dictionary result;
-        result["opaque"] = requires_classic ? PackedByteArray() : pack<PackedByteArray>(opaque);
-        result["emissive"] = requires_classic ? PackedByteArray() : pack<PackedByteArray>(emissive);
-        result["water"] = requires_classic ? PackedByteArray() : pack<PackedByteArray>(water);
-        result["variations"] = columns;
-        result["requires_classic"] = requires_classic;
-        return result;
-    }
-};
-
 int run_width(const Mask &mask, int u, int v, uint16_t key) {
     int width = 1;
     while (u + width < SIZE && mask[u + width + v * SIZE] == key) {
@@ -255,11 +197,11 @@ SliceBounds build_slice_bounds(const uint8_t *slice) {
     return bounds;
 }
 
-template <bool IsPacked> struct ChunkMesh {
+struct ChunkMesh {
     const uint8_t *padded;
     const PaletteTable &palette;
     const FaceTable &faces;
-    std::conditional_t<IsPacked, PackedOutput, ArrayOutput> output;
+    ArrayOutput output;
     std::array<std::unique_ptr<Mask>, FACE_COUNT * SIZE> masks;
     // The GDScript dictionary flushes masks in insertion order, which determines array order.
     std::vector<int> mask_order;
@@ -293,15 +235,11 @@ template <bool IsPacked> struct ChunkMesh {
             return;
         }
         const bool flip = levels[0] + levels[2] < levels[1] + levels[3];
-        if constexpr (IsPacked) {
-            output.add_quad(palette, face, local, material, 1, 1, levels, flip);
-        } else {
-            CornerColors colors;
-            for (int corner = 0; corner < CORNER_COUNT; ++corner) {
-                colors[corner] = faces.shade(face, levels[corner]);
-            }
-            output.opaque.add_quad(faces, face, Vector3(local), palette.uv(material), colors, flip);
+        CornerColors colors;
+        for (int corner = 0; corner < CORNER_COUNT; ++corner) {
+            colors[corner] = faces.shade(face, levels[corner]);
         }
+        output.opaque.add_quad(faces, face, Vector3(local), palette.uv(material), colors, flip);
     }
 
     void emit_voxel(const Vector3i &local, uint8_t material, int center) {
@@ -352,20 +290,16 @@ template <bool IsPacked> struct ChunkMesh {
         base[NORMAL_AXIS[face]] = slice;
         base[U_AXIS[face]] = u;
         base[V_AXIS[face]] = v;
-        if constexpr (IsPacked) {
-            output.add_quad(palette, face, base, material, width, height, {level, level, level, level}, false);
-        } else {
-            const bool is_water = palette.liquid[material] != 0;
-            const bool is_emissive = palette.emissive[material] != 0;
-            Surface &surface = is_water ? output.water : (is_emissive ? output.emissive : output.opaque);
-            const Color color = is_water || is_emissive ? Color(1, 1, 1) : faces.shade(face, level);
-            Vector3 stretch_u;
-            Vector3 stretch_v;
-            stretch_u[U_AXIS[face]] = width - 1;
-            stretch_v[V_AXIS[face]] = height - 1;
-            surface.add_quad(faces, face, Vector3(base), palette.uv(material), {color, color, color, color}, false,
-                             {Vector3(), stretch_u, stretch_u + stretch_v, stretch_v});
-        }
+        const bool is_water = palette.liquid[material] != 0;
+        const bool is_emissive = palette.emissive[material] != 0;
+        Surface &surface = is_water ? output.water : (is_emissive ? output.emissive : output.opaque);
+        const Color color = is_water || is_emissive ? Color(1, 1, 1) : faces.shade(face, level);
+        Vector3 stretch_u;
+        Vector3 stretch_v;
+        stretch_u[U_AXIS[face]] = width - 1;
+        stretch_v[V_AXIS[face]] = height - 1;
+        surface.add_quad(faces, face, Vector3(base), palette.uv(material), {color, color, color, color}, false,
+                         {Vector3(), stretch_u, stretch_u + stretch_v, stretch_v});
     }
 
     void merge_mask(int slot) {
@@ -394,14 +328,13 @@ template <bool IsPacked> struct ChunkMesh {
     }
 };
 
-template <bool IsPacked>
 Dictionary build_chunk(const uint8_t *padded, const uint8_t *chunk, const Dictionary &palette, const Dictionary &faces,
                        real_t voxel_size) {
     const PaletteTable materials{palette["color_ids"], palette["variations"], palette["emissive"], palette["hidden"],
                                  palette["liquid"]};
     const FaceTable directions{faces["normals"], faces["normal_offsets"], faces["shades"],
                                faces["corners"], faces["ao_offsets"],     faces["ao_curve"]};
-    ChunkMesh<IsPacked> mesh(padded, materials, directions);
+    ChunkMesh mesh(padded, materials, directions);
     if (chunk != nullptr) {
         ERR_FAIL_COND_V(!materials.is_valid() || !directions.is_valid(), Dictionary());
         ERR_FAIL_COND_V(!mesh.mesh(chunk), Dictionary());
@@ -409,12 +342,11 @@ Dictionary build_chunk(const uint8_t *padded, const uint8_t *chunk, const Dictio
     return mesh.finish(voxel_size);
 }
 
-template <bool IsPacked>
 Dictionary build_chunk(const PackedByteArray &padded, const PackedByteArray &chunk, const Dictionary &palette,
                        const Dictionary &faces, real_t voxel_size) {
     ERR_FAIL_COND_V(!chunk.is_empty() && (padded.size() != PADDED * STRIDE_Z || chunk.size() != CHUNK_VOLUME),
                     Dictionary());
-    return build_chunk<IsPacked>(padded.ptr(), chunk.is_empty() ? nullptr : chunk.ptr(), palette, faces, voxel_size);
+    return build_chunk(padded.ptr(), chunk.is_empty() ? nullptr : chunk.ptr(), palette, faces, voxel_size);
 }
 
 void fill_padded(const std::array<const uint8_t *, NEIGHBOUR_COUNT> &neighbours, uint8_t *out) {
@@ -456,13 +388,11 @@ void VoxelMesherNative::_bind_methods() {
     ClassDB::bind_static_method(
         "VoxelMesherNative", D_METHOD("build_arrays_from_neighbours", "neighbours", "palette", "faces", "voxel_size"),
         &VoxelMesherNative::build_arrays_from_neighbours);
-    ClassDB::bind_static_method("VoxelMesherNative", D_METHOD("build_packed", "padded", "chunk", "palette", "faces"),
-                                &VoxelMesherNative::build_packed);
 }
 
 Dictionary VoxelMesherNative::build_arrays(const PackedByteArray &padded, const PackedByteArray &chunk,
                                             const Dictionary &palette, const Dictionary &faces, double voxel_size) {
-    return build_chunk<false>(padded, chunk, palette, faces, voxel_size);
+    return build_chunk(padded, chunk, palette, faces, voxel_size);
 }
 
 Dictionary VoxelMesherNative::build_arrays_from_neighbours(const Array &neighbours, const Dictionary &palette,
@@ -480,14 +410,9 @@ Dictionary VoxelMesherNative::build_arrays_from_neighbours(const Array &neighbou
     }
     const uint8_t *center = chunk_data[CENTER_CHUNK];
     if (center == nullptr) {
-        return build_chunk<false>(nullptr, nullptr, palette, faces, voxel_size);
+        return build_chunk(nullptr, nullptr, palette, faces, voxel_size);
     }
     std::array<uint8_t, PADDED * STRIDE_Z> padded;
     fill_padded(chunk_data, padded.data());
-    return build_chunk<false>(padded.data(), center, palette, faces, voxel_size);
-}
-
-Dictionary VoxelMesherNative::build_packed(const PackedByteArray &padded, const PackedByteArray &chunk,
-                                            const Dictionary &palette, const Dictionary &faces) {
-    return build_chunk<true>(padded, chunk, palette, faces, 0.0);
+    return build_chunk(padded.data(), center, palette, faces, voxel_size);
 }

@@ -12,23 +12,6 @@ class SurfaceBuilder:
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
 
-	## A quad at explicit positions; the flip bit picks the diagonal like QuadGeometry.corner_order.
-	func add_corners(
-		positions: PackedVector3Array,
-		normal: Vector3,
-		quad_colors: PackedColorArray,
-		uv: Vector2,
-		flip: bool
-	) -> void:
-		var first := vertices.size()
-		for i in 4:
-			vertices.append(positions[i])
-			normals.append(normal)
-			uvs.append(uv)
-		colors.append_array(quad_colors)
-		for corner in QuadGeometry.corner_order(flip):
-			indices.append(first + corner)
-
 	func to_arrays() -> Array:
 		if vertices.is_empty():
 			return []
@@ -82,12 +65,6 @@ static func _append_surface(target: SurfaceBuilder, arrays: Array, offset: Vecto
 	target.uvs.append_array(arrays[Mesh.ARRAY_TEX_UV])
 	for vertex_index: int in arrays[Mesh.ARRAY_INDEX]:
 		target.indices.append(vertex_index + first)
-
-
-static func scaled(surface: SurfaceBuilder, voxel_size: float) -> Array:
-	for i in surface.vertices.size():
-		surface.vertices[i] *= voxel_size
-	return surface.to_arrays()
 
 
 static func _add_surface(
