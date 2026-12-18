@@ -31,8 +31,8 @@ Top-level folders are domains. `addons/voxel_playground/` is the reusable addon:
 groups scripts into `data/`, `formats/`, `materials/`, `meshing/` and `shaders/` (incl.
 `shader_globals.gd`); `world/` keeps shared terrain and caching in `generation/`, asset
 loading and placement in `assets/`, region streaming in `streaming/` and animals and
-villagers in `agents/`; `scenes/shared/` holds lighting, camera, command-line options and
-`world_view.gd`; `core/` contains `VoxelLog`; `plugin.cfg`/`plugin.gd` is the editor plugin.
+villagers in `agents/`; `scenes/` holds the ready-made `voxel_world.tscn` for hosts, and
+`scenes/shared/` lighting, camera, command-line options and `world_view.gd`; `core/` contains `VoxelLog`; `plugin.cfg`/`plugin.gd` is the editor plugin.
 The plugin and `WorldGenerator._ready()` call `ShaderGlobals.ensure()`, which registers the
 eight shader globals (`voxel_palette`, `season`, `snow_cover`, `wind_strength`, `wetness`,
 `cloud_cover`, `cloud_noise`, `weather_wind_offset`) unless the host's `[shader_globals]`
@@ -201,6 +201,7 @@ The streaming overworld has no terrain mesh cache. A whole-map build (the tests'
 overworld) caches its terrain under `WorldGenerator.terrain_cache_base` (`user://voxel_cache`) plus the
 world's `WorldParams.cache_suffix()` (`_overworld_full` for the overworld), in
 `<root>/<params-hash>_<code-hash>/`. The terrain key covers every parameter,
+the `.gd` files in the params script's folder tree (host map code),
 the scripts in `addons/voxel_playground/voxel/` and `addons/voxel_playground/world/` recursively (excluding `mesh_cache.gd` and the agents),
 and the folder-wide asset key from `AssetLibrary.cache_key()`. Meshes from `.vxa` assets are
 cached per asset under `<root>/<asset_name>/<asset_key>/`, so scenes that load different

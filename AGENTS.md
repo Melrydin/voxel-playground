@@ -28,8 +28,8 @@ Only what applies here is repeated below; Dungeon-Factory's architecture rules (
 Top-level folders are domains. `addons/voxel_playground/` is the reusable addon: `voxel/`
 (grid, palette, mesher with greedy face merging, shader, hollower, downsampler, `.vxa` reader
 and writer, `.gox` writer, `shaders/shader_globals.gd`, `native/bin/`), `world/` (generation,
-streaming, assets, agents), `scenes/shared/` (lighting, camera, command-line options,
-`world_view.gd`), `core/` (`VoxelLog`) and `plugin.cfg`/`plugin.gd` (the editor plugin; it and
+streaming, assets, agents), `scenes/voxel_world.tscn` (ready-made world scene for hosts),
+`scenes/shared/` (lighting, camera, command-line options, `world_view.gd`), `core/` (`VoxelLog`) and `plugin.cfg`/`plugin.gd` (the editor plugin; it and
 `WorldGenerator._ready()` call `ShaderGlobals.ensure()`, which registers the eight shader
 globals (`voxel_palette`, `season`, `snow_cover`, `wind_strength`, `wetness`, `cloud_cover`,
 `cloud_noise`, `weather_wind_offset`) unless the host's `[shader_globals]` block declares them).
@@ -154,7 +154,7 @@ terrain meshes under `WorldGenerator.terrain_cache_base` (`user://voxel_cache`) 
 `user://voxel_cache_asset_meshes_lod/`, the agents' under `user://voxel_cache_agent_meshes[_lod]/`
 (`~/.local/share/godot/app_userdata/voxel-playground/`). Each asset keeps only its newest key,
 and startup deletes the generator's `obsolete_cache_roots` (default `MeshCache.OBSOLETE_ROOTS`, among them the old
-`voxel_cache_overworld`); an active root never belongs on that list. The terrain key covers every parameter, every script under
+`voxel_cache_overworld`); an active root never belongs on that list. The terrain key covers every parameter, the `.gd` files in the params script's folder tree, every script under
 `addons/voxel_playground/voxel/` and `addons/voxel_playground/world/` (recursively, without `mesh_cache.gd` and
 `world/agents/`) and the folder-wide
 `AssetLibrary.cache_key()`. Each asset's mesh key covers the mesher backend ID, every script in

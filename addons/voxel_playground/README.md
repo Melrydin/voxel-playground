@@ -36,7 +36,7 @@ Addon:
 ```sh
 git submodule update --init native/godot-cpp
 scons -C native platform=linux target=template_debug
-scons -C native platform=template_release
+scons -C native platform=linux target=template_release
 tools/native/publish_bin.sh
 ```
 
@@ -53,22 +53,29 @@ Godot 4.8 sind Voraussetzung.
 
 ## Schnellstart: eigene Map
 
-1. Eigene Main-Scene anlegen, ein `WorldView` (Node3D) als Root mit:
-   - Kind `Camera` vom Typ `OrbitCamera`,
-   - Kind `WorldGenerator` (daran `params` setzen, s. u.),
-   - optional Kind `AgentDirector` (für Agenten; braucht `door_offset()`/`path_points()`),
-   - Beleuchtung über `scenes/shared/lighting.tscn`.
-2. `params`: eigene Resource, `class MyMapParams extends WorldParams` mit
-   `world_size() -> int`, `create_blueprint() -> WorldBlueprint` und `cache_suffix() -> String`.
+1. Eigene Main-Scene anlegen und darin `res://addons/voxel_playground/scenes/voxel_world.tscn`
+   instanziieren (Kamera, Licht, View, Generator und AgentDirector sind verdrahtet).
+2. Am Root der Instanz `params` setzen: eine eigene Resource,
+   `class_name MyMapParams extends WorldParams`, mit `world_size() -> int`,
+   `create_blueprint() -> WorldBlueprint` und `cache_suffix() -> String`.
    Die Blueprint-Subklasse implementiert mindestens `build_terrain(grid, palette)`; dazu
    optional `placeable_assets()`, `place_assets()` / `place_assets_in()`, `ground_height()`,
-   `is_walkable_ground()`, `flow_map()`, `door_offset(asset)`, `path_points()` (die letzten
-   drei defaulten leer bzw. null). Vertrag: Terrain hängt nie von den Placements ab.
-   Die Palette ist `DefaultPalette`, außer `params.palette_path` zeigt auf eine eigene
-   `VoxelPalette`-Resource (.tres) — die Materialien der Asset-Packs müssen deren Namen kennen.
-3. Am `WorldGenerator` optional `asset_folders` (eine Liste von Asset-Packs, siehe unten) und
-   `use_cache`.
+   `is_walkable_ground()`, `flow_map()`, `door_offset(asset)` und `path_points()` (ohne
+   Überschreiben liefern sie nichts bzw. 0). Vertrag: Terrain hängt nie von den Placements ab.
+3. Optional am selben Root: `asset_folders` (Asset-Packs, siehe unten), `palette_path`
+   (eigene `VoxelPalette`-Resource, sonst `DefaultPalette`) und `run_agents`.
 4. `run/main_scene` des Hosts auf die eigene Szene zeigen lassen.
+
+Die Werte am Root erreichen den Generator nur zur Laufzeit; im Editor gibt es keine Vorschau.
+Die Kamera startet in der Kartenmitte, `-- --target=<x>,<z>` (Meter) setzt sie woanders hin.
+
+**Map-Code in einen eigenen Ordner legen.** Der Terrain-Cache-Key hasht das Params-Skript und
+jedes `.gd` in dessen Ordnerbaum, damit Änderungen an der Map den Cache verwerfen. Liegt das
+Skript direkt unter `res://`, wird jedes Skript des Projekts gehasht.
+
+**`run_agents`** braucht zusätzlich: `sheep.vxa` (mit `lod/`-Kopie) in einem Pack und die
+gebackenen Dorfbewohner unter `res://assets/characters/baked/`. Beides liegt nicht im Addon;
+ohne diese Dateien bricht der Start der Agenten mit Fehlern ab.
 
 ## Asset-Packs (extern, aufteilbar)
 
@@ -98,7 +105,7 @@ Godot 4.8 sind Voraussetzung.
 | `core/log.gd` | `VoxelLog` — leveled Logger (`VoxelLog.info(msg, "Kategorie")`) |
 | `voxel/` | Grid, Palette, Materialien, Formate (`.vxa`/`.gox`), Mesher (nativ), Hollower, Downsampler, Shader inkl. `shaders/shader_globals.gd`, `native/bin/` |
 | `world/` | `generation` (Generator, Blaupausen, Params, Caches), `streaming`, `assets`, `agents` (Herden, NPC-Schedules, Crowds) |
-| `scenes/` | `shared/` (`WorldView`, `OrbitCamera`, `CliOptions`, `lighting.tscn`) |
+| `scenes/` | `voxel_world.tscn` / `voxel_world.gd` (fertige Welt-Szene), `shared/` (`WorldView`, `OrbitCamera`, `CliOptions`, `lighting.tscn`) |
 
 Nicht enthalten: Assets/Rezepte, die Overworld-Demo, Wetter/Jahreszeiten, Perf-/Benchmark-Tools,
 Tests, GUT. Die liegen im Quell-Repo (voxel-playground).
