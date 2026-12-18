@@ -223,6 +223,38 @@ int run_height(const Mask &mask, int u, int v, int width, uint16_t key) {
     return height;
 }
 
+struct ColumnBounds {
+    uint8_t min_y = SIZE;
+    uint8_t max_y = 0;
+};
+
+struct SliceBounds {
+    std::array<ColumnBounds, SIZE> columns;
+    int min_y = SIZE;
+    int max_y = -1;
+};
+
+SliceBounds build_slice_bounds(const uint8_t *slice) {
+    constexpr std::array<uint8_t, SIZE> empty{};
+    SliceBounds bounds;
+    for (int y = 0; y < SIZE; ++y) {
+        const auto *row = slice + y * SIZE;
+        if (std::memcmp(row, empty.data(), SIZE) == 0) {
+            continue;
+        }
+        bounds.min_y = std::min(bounds.min_y, y);
+        bounds.max_y = y;
+        for (int x = 0; x < SIZE; ++x) {
+            if (row[x] != 0) {
+                auto &column = bounds.columns[x];
+                column.min_y = std::min(column.min_y, static_cast<uint8_t>(y));
+                column.max_y = y;
+            }
+        }
+    }
+    return bounds;
+}
+
 template <bool IsPacked> struct ChunkMesh {
     const uint8_t *padded;
     const PaletteTable &palette;
@@ -290,12 +322,17 @@ template <bool IsPacked> struct ChunkMesh {
     bool mesh(const uint8_t *chunk) {
         const int64_t material_count = palette.color_ids.size();
         const uint8_t *hidden = palette.hidden.ptr();
-        int index = 0;
         for (int z = 0; z < SIZE; ++z) {
-            for (int y = 0; y < SIZE; ++y) {
+            const auto *slice = chunk + z * SIZE * SIZE;
+            const auto bounds = build_slice_bounds(slice);
+            for (int y = bounds.min_y; y <= bounds.max_y; ++y) {
                 const int row = 1 + (y + 1) * PADDED + (z + 1) * STRIDE_Z;
                 for (int x = 0; x < SIZE; ++x) {
-                    const uint8_t material = chunk[index++];
+                    const auto &column = bounds.columns[x];
+                    if (y < column.min_y || y > column.max_y) {
+                        continue;
+                    }
+                    const uint8_t material = slice[y * SIZE + x];
                     if (material >= material_count) {
                         return false;
                     }
@@ -406,7 +443,7 @@ void fill_padded(const std::array<const uint8_t *, NEIGHBOUR_COUNT> &neighbours,
 
 } // namespace
 
-String VoxelMesherNative::version() { return "3"; }
+String VoxelMesherNative::version() { return "4"; }
 
 void VoxelMesherNative::_bind_methods() {
     ClassDB::bind_static_method("VoxelMesherNative",

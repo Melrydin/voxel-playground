@@ -474,3 +474,21 @@ func _color8_source() -> Dictionary:
 	var far_part := VoxelMesher.build_chunk_arrays(far_grid, far_palette, Vector3i.ZERO, 0.05)
 	var parts: Array[Dictionary] = [_mesh(_all_surfaces_grid()), far_part]
 	return VoxelMeshArrays.merge_arrays(parts, PackedVector3Array([Vector3.ZERO, Vector3(5, 0, 5)]))
+
+
+func test_column_bounds_include_hidden_and_skip_air() -> void:
+	var grid := VoxelGrid.new()
+	grid.set_voxel(Vector3i(0, 0, 0), palette.id_of(&"brick"))
+	grid.set_voxel(Vector3i(0, 3, 0), palette.id_of(&"brick"))
+	grid.set_voxel(Vector3i(1, 4, 0), palette.id_of(&"hidden"))
+	var bounds := VoxelMesher.build_column_bounds(grid.get_chunk(Vector3i.ZERO))
+	assert_eq(bounds.slice(0, 5), PackedByteArray([0, 3, 4, 4, 255]))
+	var reference := VoxelMesher.build_chunk_arrays_gdscript(grid, palette, Vector3i.ZERO, 0.05)
+	assert_eq_deep(reference, _mesh(grid))
+
+
+func test_empty_reference_chunk_has_no_surfaces() -> void:
+	var grid := VoxelGrid.new()
+	var arrays := VoxelMesher.build_chunk_arrays_gdscript(grid, palette, Vector3i.ZERO, 0.05)
+	for surface: Array in arrays.values():
+		assert_true(surface.is_empty())

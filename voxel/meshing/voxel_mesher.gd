@@ -269,18 +269,35 @@ static func _padded_row(
 	return row
 
 
+static func build_column_bounds(chunk: PackedByteArray) -> PackedByteArray:
+	var bounds := PackedByteArray()
+	bounds.resize(SIZE * SIZE * 2)
+	bounds.fill(255)
+	for z in SIZE:
+		for y in SIZE:
+			var start := (z * SIZE + y) * SIZE
+			for x in SIZE:
+				if chunk[start + x] != 0:
+					var column := (z * SIZE + x) * 2
+					bounds[column] = mini(bounds[column], y)
+					bounds[column + 1] = y
+	return bounds
+
+
 ## The exposure test is inlined on purpose: GDScript calls are what limits threaded
 ## meshing, and most solid voxels are buried and need no call at all.
 static func mesh_chunk_into(context: ChunkContext, chunk: PackedByteArray) -> void:
 	var padded := context.padded
 	var hidden := context.palette.hidden
-	var index := 0
+	var bounds := build_column_bounds(chunk)
 	for z in SIZE:
 		for y in SIZE:
 			var row := 1 + (y + 1) * STRIDE_Y + (z + 1) * STRIDE_Z
 			for x in SIZE:
-				var id := chunk[index]
-				index += 1
+				var column := (z * SIZE + x) * 2
+				if y < bounds[column] or y > bounds[column + 1]:
+					continue
+				var id := chunk[(z * SIZE + y) * SIZE + x]
 				var c := row + x
 				if (
 					id != 0
