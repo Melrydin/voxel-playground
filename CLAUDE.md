@@ -81,7 +81,6 @@ Look and performance checks without a person at the mouse (not headless):
 <GODOT> --path <PROJ> -- --map-size=20000 --target=500,500   # a 1 km overworld at 5 cm per voxel
 tools/perf/benchmark.sh [seconds]   # cabin, river, edge, far, crowd (500 + 1000) and storm
 <GODOT> --path <PROJ> -- --fps-report=8 --perf-detail   # adds frame times and streaming statistics
-<GODOT> --path <PROJ> -- --chunk-padding=script   # GDScript chunk padding instead of native (default)
 <GODOT> --fixed-fps 60 --path <PROJ> -- --screenshot=/abs/path.png --route=bounded --route-time=20
 tools/perf/benchmark.sh --pair [--spots=cabin,far] [--pairs=5] 8 -- --<flag>=<value>
 tools/perf/routes.sh --baseline | --compare --<flag>=<value>   # camera rides over growing maps
@@ -102,10 +101,9 @@ and a Markdown report; the scripts set `--session-id`, `--revision`, `--variant`
 themselves, so none of them may be the experiment. `benchmark.sh --pair` and `routes.sh --compare` run
 the default (baseline) against one `--<flag>=<value>` (candidate) in alternating order. Pair 0 is a
 warm-up and dropped. `compare_runs.py report --experiment` lets only the declared flag change its own
-reported field (`chunk-padding` changes `padding`); everything else must match. Before generation
-`StartupOverrides.resolve` applies the command-line world overrides (map size, terrain format, padding,
-rings, terrain shadow) to one copy of the params (`--vegetation` stays an `ExperimentFlags` switch on the
-generator); `PerfRun` drives warm-up, ride, endpoint
+reported field; everything else must match. Before generation
+`StartupOverrides.resolve` applies the command-line world overrides (map size, terrain shadow) to one
+copy of the params; `PerfRun` drives warm-up, ride, endpoint
 and reload clock and hands the report to `PerfReport`. `PERF_MAP_SIZES="2000 5000"`
 picks a prefix of the map-size ladder, `PERF_PAIRS` sets the pairs per rung (default 5). Results go to
 `PERF_RESULTS_DIR` (default `$TMPDIR`); point it at `docs/superpowers/results/` (git-ignored). The scripts
@@ -152,8 +150,7 @@ the material's variation and `UV.y` its column in the season palette; `voxel.gds
 each cube its brightness from a hash of its cell. Only then can the mesher merge equal faces
 (same material, same AO at all four corners) into rectangles. Surfaces are added with compressed
 attributes (16-bit positions within the surface AABB), so the cell lookup keeps its half-voxel
-offset. Streamed terrain (`WorldParams.terrain_color8`, on by default; `--terrain-format=uv` brings
-the UV stream back for comparisons) has no UV stream: `COLOR.a` holds the palette column / 255
+offset. Streamed terrain has no UV stream: `COLOR.a` holds the palette column / 255
 (`TerrainAttributes`), the variation comes from the palette's alpha, and `WorldMaterials` builds its
 materials from the shaders with `TERRAIN_COLOR8` defined. The colours come from the global shader
 texture `voxel_palette` (`SeasonPalette`, 256 × 4, linear; rows spring, summer, autumn, winter from `DefaultPalette.SEASONS`), set by
@@ -182,13 +179,11 @@ for the initial regions. Startup logs the time to the first full view and to the
 texture stays within 1024 × 1024 texels, and the mist and fallback ground extend to the map edges.
 A streamed region's terrain casts no shadow itself; a shadow-only copy casts within
 `WorldParams.terrain_shadow_distance` (30 m by default, 0 turns terrain shadows off).
-`WorldParams.native_padding` (on by default) builds each terrain chunk's 34³ buffer in C++:
-`VoxelMesherNative.build_arrays_from_neighbours` takes the 27 neighbour chunks. `--chunk-padding=script`
-selects the GDScript reference path. A library without the method falls back to script padding on
-its own; the generator's start log and the PerfJSON field `padding` show the effective path
-(`VoxelMesher.effective_padding`). Assets, agents and the hollower keep `build_padded`.
-`tools/perf/region_phases.gd` prints the phase breakdown and a hash of the region arrays; an explicit
-`--chunk-padding=native` without the method exits 1.
+Each terrain chunk's 34³ buffer is built in C++: `VoxelMesherNative.build_arrays_from_neighbours`
+takes the 27 neighbour chunks. Without the library the mesher warns once and returns empty surfaces.
+Assets, agents and the hollower keep `build_padded`. `tools/perf/region_phases.gd` prints the phase
+breakdown (script padding timed for reference) and a hash of the region arrays in the reference UV
+vertex format.
 
 The streaming overworld has no terrain mesh cache. A whole-map build (the tests' worlds, the editor's
 overworld) caches its terrain under `WorldGenerator.terrain_cache_base` (`user://voxel_cache`) plus the
