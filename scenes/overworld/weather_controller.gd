@@ -112,8 +112,8 @@ func advance_weather(delta: float) -> void:
 
 func _advance_interval(delta: float) -> void:
 	var previous_wind: float = _applied.wind
-	_mix.advance(delta)
-	_apply_weather()
+	if _mix.advance(delta):
+		_apply_weather()
 	# Integrate the frequency change so changing wind never retimes the whole animation.
 	var wind: float = _applied.wind
 	var offset := _wind_offset + (previous_wind + wind - 1.0) * delta / 3.0

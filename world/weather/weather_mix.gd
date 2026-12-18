@@ -21,7 +21,8 @@ func set_target(state: WeatherState, seconds: float) -> void:
 		_values = _target.duplicate()
 
 
-func advance(delta: float) -> void:
+func advance(delta: float) -> bool:
+	var previous_wetness := _wetness
 	delta = maxf(0.0, delta)
 	var blend_step := minf(delta, _remaining)
 	if blend_step > 0.0:
@@ -32,6 +33,7 @@ func advance(delta: float) -> void:
 			_values[field] = lerpf(_source[field], _target[field], share)
 		_apply_wetness(blend_step, (old_rain + _values.rain) * 0.5)
 	_apply_wetness(delta - blend_step, _values.rain)
+	return blend_step > 0.0 or previous_wetness != _wetness
 
 
 func current() -> Dictionary:
