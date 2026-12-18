@@ -5,5 +5,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 mkdir -p addons/voxel_playground/voxel/native/bin
-cp native/bin/voxel_native.gdextension.cfg native/bin/*.so addons/voxel_playground/voxel/native/bin/
+cp native/bin/voxel_native.gdextension.cfg addons/voxel_playground/voxel/native/bin/voxel_native.gdextension
+cp native/bin/*.so addons/voxel_playground/voxel/native/bin/
 echo "published native/bin/* -> addons/voxel_playground/voxel/native/bin/"

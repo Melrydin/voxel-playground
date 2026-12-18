@@ -1,12 +1,12 @@
 @tool
 class_name NativeExtension
 extends RefCounted
-## Finds and loads the C++ extension once and answers what it offers. Everything native is
+## Checks the C++ extension once and answers what it offers. Everything native is
 ## required — there is no script fallback; nothing here knows what the native classes compute.
 
 const MESHER_CLASS := &"VoxelMesherNative"
 # Literal addon paths: the binaries ship inside the addon, so a host project only copies it.
-const DESCRIPTOR := "res://addons/voxel_playground/voxel/native/bin/voxel_native.gdextension.cfg"
+const DESCRIPTOR := "res://addons/voxel_playground/voxel/native/bin/voxel_native.gdextension"
 const LIBRARY := "res://addons/voxel_playground/voxel/native/bin/libvoxel_native.linux.template_%s.x86_64.so"
 # TODO add the windows .dll / macOS .dylib names and let has_binary() pick per platform,
 # once the distribution target is fixed and those binaries are built and committed.
@@ -26,6 +26,8 @@ static func is_loaded() -> bool:
 
 
 static func has_binary() -> bool:
+	if is_loaded():
+		return true
 	if not OS.has_feature("linux") or not OS.has_feature("x86_64"):
 		return false
 	var mode := "debug" if OS.is_debug_build() else "release"
@@ -55,9 +57,6 @@ static func report_missing(method: StringName) -> void:
 
 
 static func _load_id() -> String:
-	# Check the files first so a missing build does not trigger an engine load error.
-	if not ClassDB.class_exists(MESHER_CLASS) and has_binary():
-		GDExtensionManager.load_extension(DESCRIPTOR)
 	if (
 		not ClassDB.class_exists(MESHER_CLASS)
 		or not ClassDB.class_has_method(MESHER_CLASS, &"build_arrays")
