@@ -212,7 +212,7 @@ func test_every_lod_file_is_in_the_catalog() -> void:
 func test_cache_key_covers_every_voxel_script() -> void:
 	var expected := PackedStringArray()
 	for folder in ["", "data", "formats", "materials", "meshing", "shaders"]:
-		var path := "res://voxel".path_join(folder) if folder else "res://voxel"
+		var path := AddonPaths.VOXEL.path_join(folder) if folder else AddonPaths.VOXEL
 		for file in DirAccess.get_files_at(path):
 			if file.ends_with(".gd"):
 				expected.append(path.path_join(file))

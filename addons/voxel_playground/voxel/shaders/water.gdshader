@@ -22,7 +22,7 @@ varying flat float palette_column;
 #define MATERIAL_COLUMN UV.y
 #endif
 
-#include "res://voxel/shaders/voxel_common.gdshaderinc"
+#include "res://addons/voxel_playground/voxel/shaders/voxel_common.gdshaderinc"
 
 float hash(vec2 cell) {
 	return fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);

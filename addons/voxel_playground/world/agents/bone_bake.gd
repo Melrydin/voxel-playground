@@ -3,7 +3,7 @@ class_name BoneBake
 ## from the Animation resources and applied to the Skeleton3D by hand, so baking needs no
 ## scene tree and no AnimationPlayer processing.
 
-const VILLAGER_DETAIL := preload("res://world/agents/villager_detail.gd")
+const VILLAGER_DETAIL := preload("res://addons/voxel_playground/world/agents/villager_detail.gd")
 
 
 static func bake(scene: PackedScene, fps: int) -> BakedVillager:

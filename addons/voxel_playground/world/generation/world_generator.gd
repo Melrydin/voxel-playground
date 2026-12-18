@@ -10,10 +10,12 @@ signal generated(stats: Dictionary)
 ## Folders whose scripts shape the meshes; their source is part of the cache key.
 ## Recipes are not listed: they reach the world only through the asset files, which are in
 ## the key on their own.
-const CODE_FOLDERS: Array[String] = ["res://voxel", "res://world"]
+## The engine code lives in the addon; the playground keeps its own world code (overworld,
+## weather, seasons) under res://world, and that shapes the meshes too.
+const CODE_FOLDERS: Array[String] = [AddonPaths.VOXEL, AddonPaths.WORLD, "res://world"]
 const CODE_EXCLUDED: Array[String] = ["mesh_cache.gd"]
 ## Agents walk on the terrain but never shape it.
-const CODE_EXCLUDED_FOLDERS: Array[String] = ["res://world/agents/"]
+const CODE_EXCLUDED_FOLDERS: Array[String] = [AddonPaths.WORLD + "/agents/"]
 ## Each terrain region mesh carries its voxel count, so a cached start still knows it.
 const VOXEL_COUNT_META := &"voxel_count"
 ## One voxel thin details (window frames) vanish from a half-resolution shadow copy; placed

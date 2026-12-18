@@ -189,7 +189,7 @@ static func sheep_meshes(
 
 func _creature_material(voxel_size: float) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
-	material.shader = preload("res://voxel/shaders/creature.gdshader")
+	material.shader = preload("res://addons/voxel_playground/voxel/shaders/creature.gdshader")
 	material.set_shader_parameter(&"voxel_size", voxel_size)
 	material.set_shader_parameter(&"leg_top_m", SheepRecipe.LEG_TOP * _params.voxel_size)
 	return material

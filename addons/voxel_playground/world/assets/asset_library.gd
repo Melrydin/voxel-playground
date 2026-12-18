@@ -11,7 +11,7 @@ const LOD_SUBFOLDER := "lod"
 const LOD_FOLDER := ASSET_FOLDER + "/" + LOD_SUBFOLDER
 ## The copies are meshed per asset too, under a root of their own.
 const LOD_CACHE_SUFFIX := "_lod"
-const VOXEL_CODE_FOLDER := "res://voxel"
+const VOXEL_CODE_FOLDER := AddonPaths.VOXEL
 
 
 static func load_folder(

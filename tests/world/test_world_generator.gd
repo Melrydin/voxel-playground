@@ -230,7 +230,7 @@ func test_cache_key_covers_builder_code() -> void:
 	assert_ne(
 		key, WorldGenerator.cache_key_for(params, "other assets"), "placement follows the assets"
 	)
-	assert_has(WorldGenerator.code_sources(), "res://world/assets/asset_placer.gd")
+	assert_has(WorldGenerator.code_sources(), AddonPaths.WORLD.path_join("assets/asset_placer.gd"))
 
 
 ## Every script that can change a mesh must be in the key; a hand-kept list missed some.
@@ -238,8 +238,11 @@ func test_code_sources_cover_all_voxel_and_world_scripts() -> void:
 	var sources := WorldGenerator.code_sources()
 	for source in AssetLibrary.code_sources():
 		assert_has(sources, source)
-	for section in ["assets", "generation", "overworld"]:
-		var folder := "res://world".path_join(section)
+	var folders: Array[String] = []
+	for section in ["assets", "generation", "streaming"]:
+		folders.append(AddonPaths.WORLD.path_join(section))
+	folders.append("res://world/overworld")
+	for folder in folders:
 		for file in DirAccess.get_files_at(folder):
 			if file.ends_with(".gd") and file != "mesh_cache.gd":
 				assert_has(sources, folder.path_join(file))
@@ -248,7 +251,7 @@ func test_code_sources_cover_all_voxel_and_world_scripts() -> void:
 ## Agents walk on the terrain but never shape it; their edits must not cost a 25 s rebuild.
 func test_code_sources_skip_agent_scripts() -> void:
 	for source in WorldGenerator.code_sources():
-		assert_false(source.begins_with("res://world/agents/"), source)
+		assert_false(source.begins_with(AddonPaths.WORLD + "/agents/"), source)
 
 
 ## Each world keeps its own cache root: MeshCache keeps only the newest key per root, so a

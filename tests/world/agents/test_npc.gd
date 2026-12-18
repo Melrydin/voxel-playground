@@ -102,7 +102,9 @@ func test_far_npc_stands_without_a_path() -> void:
 
 ## The driver only writes the action byte; mapping it to a clip belongs to the renderer.
 func test_npc_actions_without_renderer() -> void:
-	var source := FileAccess.get_file_as_string("res://world/agents/npc_driver.gd")
+	var source := FileAccess.get_file_as_string(
+		"res://addons/voxel_playground/world/agents/npc_driver.gd"
+	)
 	assert_false(source.contains("VillagerCrowd"), "driver does not reach into the view")
 	var herd := Herd.new(&"villager_man")
 	herd.add(Vector2(2, 2), 0.0)

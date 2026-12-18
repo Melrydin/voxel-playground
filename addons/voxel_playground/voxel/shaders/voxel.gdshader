@@ -22,8 +22,8 @@ varying flat vec3 instance_origin;
 varying flat float palette_column;
 #endif
 
-#include "res://voxel/shaders/voxel_common.gdshaderinc"
-#include "res://voxel/shaders/weather_surface.gdshaderinc"
+#include "res://addons/voxel_playground/voxel/shaders/voxel_common.gdshaderinc"
+#include "res://addons/voxel_playground/voxel/shaders/weather_surface.gdshaderinc"
 
 void vertex() {
 	// The cell hash in fragment() reads these unswayed values, so a swaying crown keeps every

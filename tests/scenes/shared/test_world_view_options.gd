@@ -1,7 +1,7 @@
 extends GutTest
 ## `--fps-report` without a value must not turn into float("") = 0 s, which would quit at once.
 
-const WorldView := preload("res://scenes/shared/world_view.gd")
+const WorldView := preload("res://addons/voxel_playground/scenes/shared/world_view.gd")
 
 
 func test_empty_report_value_defaults_to_eight_seconds() -> void:
