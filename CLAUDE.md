@@ -27,24 +27,23 @@ Only what applies here is repeated below; Dungeon-Factory's architecture rules (
 | Design and plan | `docs/superpowers/specs/`, `docs/superpowers/plans/` (git-ignored, as in Dungeon-Factory) |
 | Style references | `docs/references/` |
 
-Top-level folders are domains. `addons/voxel_playground/` is the reusable addon: `voxel/`
+Top-level folders are domains. `addons/voxel-mesher/` is the reusable addon: `voxel/`
 groups scripts into `data/`, `formats/`, `materials/`, `meshing/` and `shaders/` (incl.
 `shader_globals.gd`); `world/` keeps shared terrain and caching in `generation/`, asset
-loading and placement in `assets/`, region streaming in `streaming/` and animals and
-villagers in `agents/`; `scenes/` holds the ready-made `voxel_world.tscn` for hosts, and
+loading and placement in `assets/` and region streaming in `streaming/`. `scenes/` holds `voxel_world.tscn` for hosts, and
 `scenes/shared/` lighting, camera, command-line options and `world_view.gd`; `core/` contains `VoxelLog`; `plugin.cfg`/`plugin.gd` is the editor plugin.
 The plugin and `WorldGenerator._ready()` call `ShaderGlobals.ensure()`, which registers the
 eight shader globals (`voxel_palette`, `season`, `snow_cover`, `wind_strength`, `wetness`,
 `cloud_cover`, `cloud_noise`, `weather_wind_offset`) unless the host's `[shader_globals]`
 block declares them — hosts need no such block.
 `demo/` is the playground itself: `world/` keeps the overworld's settings and layout in
-`overworld/` and the weather in `weather/`, `scenes/` holds `overworld/` (the start scene),
+`overworld/`, animals and villagers in `agents/` and the weather in `weather/`, `scenes/` holds `overworld/` (the start scene),
 `asset_preview/` and `shared/`, `core/` the perf samplers. The top-level `assets/` holds the recipes, the built `voxel/*.vxa`,
 their half-resolution copies `voxel/lod/*.vxa` and the Goxel exports `gox/*.gox`;
 `characters/` holds the rigged villagers (`*.glb`, from `blender/characters/`) and their
 baked copies `characters/baked/*.res`.
 `tests/` groups tests by domain, `tools/` contains project utilities,
-and `addons/` contains GUT (git-ignored) and `voxel_playground`.
+and `addons/` contains GUT (git-ignored) and `voxel-mesher`.
 
 ## Commands
 
@@ -75,7 +74,7 @@ tools/native/publish_bin.sh   # copies cfg + .so from native/bin/ into the addon
 ```
 
 The built binaries ship inside the addon at
-`addons/voxel_playground/voxel/native/bin/`; the git-ignored `/native/bin/` is only the
+`addons/voxel-mesher/voxel/native/bin/`; the git-ignored `/native/bin/` is only the
 SCons output. The editor and debug runs use the debug build. The generator logs the native backend ID at startup.
 Build the extension before running the game or rebuilding assets.
 `NativeExtension` loads the library and checks which methods it exposes.
@@ -173,7 +172,7 @@ A loaded `.vxa` keeps its file-local ids, so its palette's `color_ids` name the 
 `SeasonState` and calls `WorldGenerator.set_leafless`, which swaps every oak tile in all three
 layers for its `oak_<n>_bare` twin (`SeasonalAssets`); a season change rebuilds nothing.
 Materials marked `liquid` (`water`, `water_deep`) still cull their neighbours, as the water is
-drawn opaque, but go into a third surface `water`, drawn by `addons/voxel_playground/voxel/shaders/water.gdshader` with the
+drawn opaque, but go into a third surface `water`, drawn by `addons/voxel-mesher/voxel/shaders/water.gdshader` with the
 flow map (RG direction, B speed, A foam). Wind is `wind_sway` in `voxel.gdshader` (metres at a
 5 m crown, from `WorldParams.wind_sway`, 0 by default); the cell hash reads the unswayed
 position, and `WorldGenerator.STILL_ASSETS` (cabin, factory hall, workshop, sheep pen) never sway.
@@ -202,20 +201,20 @@ overworld) caches its terrain under `WorldGenerator.terrain_cache_base` (`user:/
 world's `WorldParams.cache_suffix()` (`_overworld_full` for the overworld), in
 `<root>/<params-hash>_<code-hash>/`. The terrain key covers every parameter,
 the `.gd` files in the params script's folder tree (host map code),
-the scripts in `addons/voxel_playground/voxel/` and `addons/voxel_playground/world/` recursively (excluding `mesh_cache.gd` and the agents),
+the scripts in `addons/voxel-mesher/voxel/` and `addons/voxel-mesher/world/` recursively (excluding `mesh_cache.gd`),
 and the folder-wide asset key from `AssetLibrary.cache_key()`. Meshes from `.vxa` assets are
 cached per asset under `<root>/<asset_name>/<asset_key>/`, so scenes that load different
 selections no longer evict each other. The roots are `user://voxel_cache_asset_meshes` and
 `user://voxel_cache_asset_meshes_lod` for the world's assets, and
 `user://voxel_cache_agent_meshes` and `user://voxel_cache_agent_meshes_lod` for the agents.
 An asset's key covers the mesher backend ID, which carries the native version for C++ builds,
-every script under `addons/voxel_playground/voxel/`, its `.vxa` bytes, the voxel size and its own palette's names,
+every script under `addons/voxel-mesher/voxel/`, its `.vxa` bytes, the voxel size and its own palette's names,
 variations, colour columns and `emissive`, `hidden` and `liquid` flags. Each asset keeps only its newest key, so a changed asset
 rebuilds alone. That terrain key includes the mesher backend ID too. At startup
 `WorldGenerator.generate` deletes the roots in its `obsolete_cache_roots` (default `MeshCache.OBSOLETE_ROOTS`:
 the old `voxel_cache_overworld`, `voxel_cache_assets[_lod]` and `voxel_cache_agents[_lod]`); an active root
 never belongs on that list.
-Once the agents have started, `overworld_view.gd` (in a host: `voxel_world.gd`) calls
+Once the agents have started, `overworld_view.gd` calls
 `WorldGenerator.release_voxel_assets()`,
 which empties `last_plan.assets` and frees about 30 MB of static memory.
 The editor also builds the world through the `@tool` generator. Its runtime dependencies
@@ -236,7 +235,7 @@ covers terrain and roofs. It refreshes when nearby regions appear and the precip
 active. Weather adjusts the existing fog and sun without remeshing terrain. Compare the
 `storm` and `cabin` spots at 1080p in the same sitting.
 
-Agents (`addons/voxel_playground/world/agents/`) never touch the scene tree per agent. A `Herd` keeps one species in
+Agents (`demo/world/agents/`) never touch the scene tree per agent. A `Herd` keeps one species in
 packed arrays; `AgentSimulation` steps it with `SpatialHash` separation, and `WalkMap`
 (0.5 m cells, built from the blueprint and the placements) keeps it out of the river, the
 buildings, tree trunks and the pen's fence. On a large streaming map the walk grid covers the
@@ -247,7 +246,7 @@ every 15th. Far villagers stand at their `NpcSchedule` stop. Near ones walk the 
 `AStarGrid2D` (`NpcWalker`, `NpcDriver`) and work a few seconds at each. `VillagerBody` keeps each
 body's herd, walkers and schedules; `NpcDriver` writes `Herd.Action` values, which `VillagerCrowd` maps to
 clips. `AgentDirector` in
-`overworld.tscn` owns them all; `overworld_view.gd` starts it and `world_view.gd` feeds it the camera target.
+`overworld.tscn` owns them all; `overworld_view.gd` starts it and feeds it the camera target.
 Agent scripts stay out of the terrain cache key.
 
 Each villager body uses one MultiMesh. Sheep use a near and a far MultiMesh. Each is
@@ -259,7 +258,7 @@ sheep, the near layer also uses the half-resolution asset. With 256 or more vill
 bodies use coarser baked meshes with the same bone animation. These large populations omit
 individual cast shadows.
 
-Sheep use `HerdView` with `addons/voxel_playground/voxel/shaders/creature.gdshader`. It swings every vertex below
+Sheep use `HerdView` with `demo/world/agents/creature.gdshader`. It swings every vertex below
 the leg top (`SHEEP_LEG_TOP_VOXELS` in the addon's `agent_director.gd`, kept equal to the
 recipe's `SheepRecipe.LEG_TOP`) by the gait phase in `INSTANCE_CUSTOM` and shares the cell hash with
 `voxel.gdshader` through `voxel_common.gdshaderinc`. Villagers use `VillagerCrowd` with
@@ -279,7 +278,7 @@ After changing a villager `.glb`, bake again and commit the `.res` files.
 - **`RefCounted` / `Resource` for logic and data**, `Node` only when the scene tree,
   `_process` or a transform is genuinely needed. Builders and the mesher are static
   functions on plain classes and never touch nodes.
-- **Logging goes through `VoxelLog`** (`addons/voxel_playground/core/log.gd`):
+- **Logging goes through `VoxelLog`** (`addons/voxel-mesher/core/log.gd`):
   `VoxelLog.info(msg, "Generator")`, `VoxelLog.debug`,
   `VoxelLog.warn`, `VoxelLog.error`. Direct console output is restricted to `VoxelLog` itself;
   `tools/quality/check_gdscript.py` enforces this.

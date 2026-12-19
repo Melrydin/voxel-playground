@@ -16,10 +16,11 @@ Start or restart Godot after building. The editor and debug runs load
 `template_debug`. Release runs load `template_release`. Meshing, Overworld column generation and
 downsampling require the matching library and descriptor. SCons writes both into
 `native/bin/`, which is ignored by Git; `tools/native/publish_bin.sh` then copies them into
-`addons/voxel_playground/voxel/native/bin/`, where the descriptor and libraries are committed
-and ship with the addon. The publish script renames the staging descriptor to
-`voxel_native.gdextension` so Godot discovers it automatically. Linux x86_64 exports
-include the matching shared library next to the executable. Distribute both with the PCK.
+`addons/voxel-mesher/voxel/native/bin/`, where the descriptor and libraries are committed
+and ship with the addon. NativeExtension loads the `.gdextension.cfg` explicitly because
+Godot 4.8 can crash on shutdown when a fresh scan discovers a `.gdextension`. The plugin
+exports the descriptor and copies the Linux x86_64 library beside the executable.
+Run `GODOT=/path/to/godot tools/native/test_fresh_import.sh` to test a clean host.
 
 To require the extension in GUT, run the suite with `VOXEL_REQUIRE_NATIVE=1`.
 The native tests cover mesh arrays, Overworld voxel chunks and half-resolution
