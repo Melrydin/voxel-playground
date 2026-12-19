@@ -1,82 +1,82 @@
-# voxel-mesher — Voxel-Welt-Addon für Godot 4.8 (Forward+)
+# voxel-mesher — Voxel worlds for Godot 4.8 (Forward+)
 
-Das Addon erzeugt und rendert Voxel-Welten. Für eine eigene Karte lieferst du die
-Kartengröße und den Terrain-Code. Modelle sind optional. Die mitgelieferte Szene
-`scenes/voxel_world.tscn` verbindet Generator, Kamera und Licht.
+This add-on generates and renders voxel worlds. To create a map, provide its size and
+the code that builds its terrain. Models are optional. The included scene
+`scenes/voxel_world.tscn` connects the generator, camera and lighting.
 
-**Voraussetzungen** sind Godot 4.8 mit Forward+ und die native Bibliothek. Für Linux
-x86_64 liegen Debug- und Release-Bibliotheken bei.
+**Requirements** include Godot 4.8 with Forward+ and the native library. The add-on
+ships with debug and release builds for Linux x86_64.
 
-## Was steckt im Addon?
+## What's in the add-on?
 
-| Pfad | Aufgabe |
+| Path | Purpose |
 |---|---|
-| `voxel/data/` | Voxel-Gitter und Datenmodell für einzelne Assets |
-| `voxel/formats/` | `.vxa` lesen und schreiben, `.gox` für Goxel schreiben |
-| `voxel/materials/` | Materialdefinitionen, Standardpalette und saisonale Farben |
-| `voxel/meshing/` | Sichtbare Flächen zusammenfassen, Mesh-Daten erzeugen, Modelle aushöhlen und verkleinern |
-| `voxel/native_extension.gd`, `voxel/native/bin/` | Native C++-Bibliothek laden und verfügbare Methoden prüfen |
-| `voxel/shaders/` | Voxel, Wasserströmung, Wind, Schnee, Nässe und globale Shader-Parameter |
-| `world/assets/` | Asset-Packs laden, Platzierungen beschreiben und Modellgrößen berechnen |
-| `world/generation/` | Kartenparameter, Blaupausen, Terrain, MultiMesh-Kacheln, LOD, Schatten, Mesh-Caches und Generierungsstatistik |
-| `world/streaming/` | Regionen im Hintergrund vorbereiten, vorausladen und pro Frame mit begrenztem Aufwand einfügen |
-| `scenes/` | Fertige Welt-Szene, Orbit-Kamera, Beleuchtung, Kameraparameter und Steuerung des Streamings |
-| `plugin.cfg`, `plugin.gd`, `asset_export.gd` | Editor-Plugin, Shader-Registrierung und automatischer Export von Modellen und nativer Bibliothek |
-| `core/log.gd`, `voxel/addon_paths.gd` | Protokollierung über `VoxelLog` und zentrale Addon-Pfade |
+| `voxel/data/` | Voxel grid and data model for individual assets |
+| `voxel/formats/` | Read and write `.vxa` files and write `.gox` files for Goxel |
+| `voxel/materials/` | Material definitions, default palette and seasonal colors |
+| `voxel/meshing/` | Merge visible faces, generate mesh data, hollow out models and downsample them |
+| `voxel/native_extension.gd`, `voxel/native/bin/` | Load the native C++ library and check which methods are available |
+| `voxel/shaders/` | Voxel rendering, water flow, wind, snow, wetness and global shader parameters |
+| `world/assets/` | Load asset packs, describe placements and calculate model dimensions |
+| `world/generation/` | Map parameters, blueprints, terrain, MultiMesh tiles, LOD, shadows, mesh caches and generation statistics |
+| `world/streaming/` | Prepare regions in the background, preload them and add them to the scene within a per-frame budget |
+| `scenes/` | Ready-to-use world scene, orbit camera, lighting, camera settings and streaming controls |
+| `plugin.cfg`, `plugin.gd`, `asset_export.gd` | Editor plugin, shader registration and automatic export of models and the native library |
+| `core/log.gd`, `voxel/addon_paths.gd` | Logging through `VoxelLog` and shared add-on paths |
 
-### Was bleibt im Playground?
+### What stays in the playground?
 
-- Die Overworld-Karte, ihre Platzierungsregeln, Wettersteuerung und Jahreszeitenuhr liegen in `demo/`.
-- Schafe, Dorfbewohner, Tagesabläufe, Bewegung und Figuren-Shader liegen in `demo/world/agents/`.
-  Die Addon-Szene enthält keinen `AgentDirector`. Die frühere Option `run_agents` entfällt.
-- Modelle, Rezepte und gebackene Figuren liegen in `assets/`. Vorschau, Build-Werkzeuge,
-  Performance-Messungen, Tests und C++-Quellen gehören ebenfalls zum Quellprojekt.
+- `demo/` contains the Overworld map, placement rules, weather controller and season clock.
+- `demo/world/agents/` contains sheep, villagers, daily routines, movement and character shaders.
+  The add-on scene has no `AgentDirector`. The `run_agents` option has been removed.
+- `assets/` contains models, recipes and baked characters. The asset preview, build tools,
+  performance benchmarks, tests and C++ sources also stay in the source project.
 
-Die Demo bringt ihre eigene Palette, Vegetation, Modellgruppen und native
-Terrainberechnung mit. Das separate Editor-Plugin `addons/overworld_export/` verpackt
-die Terrainbibliothek der Demo. Für eigene Karten genügt `addons/voxel-mesher/`.
+The demo provides its own palette, vegetation, model groups and native terrain generation.
+A separate editor plugin in `addons/overworld_export/` packages the demo's terrain library.
+For your own maps, you only need `addons/voxel-mesher/`.
 
-### Vorgaben pro Karte
+### Map defaults
 
-Eine neue `WorldParams`-Unterklasse startet ohne Modellregeln. Die folgenden Felder
-lassen sich im Inspektor oder im Skript der Karte setzen.
+A new `WorldParams` subclass starts without any model-specific rules. You can set the
+following fields in the Inspector or in your map script.
 
-| Feld | Standard | Wirkung |
+| Field | Default | Effect |
 |---|---|---|
-| `still_assets` | `[]` | Die genannten Modelle bleiben bei Wind unbewegt. |
-| `full_shadow_assets` | `[]` | Für diese Modelle entfällt die LOD-Kopie. Das volle Mesh bleibt auch für Schatten und Fernansicht erhalten. |
-| `leafless_variants` | `{}` | Ordnet Modellnamen ihre kahlen Varianten zu. `WorldGenerator.set_leafless(true)` aktiviert sie. |
-| `initial_placement_size` | `0.0` | Seitenlänge des zentralen Platzierungsplans in Metern. Null erfasst die ganze Karte. Bei Streaming bleiben die einzelnen Regionen unabhängig davon erreichbar. |
-| `palette_path` | leer | Verwendet die Standardpalette der Karte. Die Basisklasse liefert ein weißes Material namens `solid`. |
+| `still_assets` | `[]` | Listed models stay still in the wind. |
+| `full_shadow_assets` | `[]` | Listed models skip the LOD copy and use the full mesh for shadows and distant views. |
+| `leafless_variants` | `{}` | Maps model names to their leafless variants. Call `WorldGenerator.set_leafless(true)` to activate them. |
+| `initial_placement_size` | `0.0` | Side length in meters of the initial placement area centered on the map. Zero covers the entire map. Streaming can still reach every region regardless of this setting. |
+| `palette_path` | empty | Uses the map's default palette. The base class provides one white material named `solid`. |
 
-Für eine Palette aus Code überschreibst du `build_default_palette() -> VoxelPalette`.
-Ein gültiger `palette_path` hat Vorrang. Beim Umstieg von der Playground-Version müssen
-Karten mit deren Materialnamen eine passende Palette mitbringen.
+To define a palette in code, override `build_default_palette() -> VoxelPalette`.
+A valid `palette_path` takes precedence. If you're migrating a map that uses material
+names from the playground, supply a palette that defines those names.
 
-## Installation im Host-Projekt
+## Install in a host project
 
-1. Diesen Ordner nach `res://addons/voxel-mesher/` kopieren (der Ordnername ist fest —
-   die `preload`-Pfade sind literal).
-2. Das Projekt im Editor öffnen und den ersten Scan abwarten. Alternativ einmal
-   `godot --headless --path /pfad/zum/projekt --import` ausführen.
-3. Plugin aktivieren: Project Settings → Plugins → „voxel-mesher" (schreibt
-   `res://addons/voxel-mesher/plugin.cfg` in den `[editor_plugins]`-Block der
-   `project.godot`, das geht auch von Hand).
-4. Native Library: Linux x86_64 (debug/release) ist committed enthalten
-   (`voxel/native/bin/voxel_native.gdextension.cfg` plus die beiden `.so`). Ohne Library
-   mesht der Mesher leer (einmaliger Fehler im Log) — die Library ist Pflichtbestandteil
-   des Addons. Für Windows und macOS fehlen noch die Bibliotheken und die zugehörigen
-   Einträge im GDExtension-Descriptor.
+1. Copy this folder to `res://addons/voxel-mesher/`. Keep the folder name unchanged
+   because the `preload` paths are hardcoded.
+2. Open the project in the editor and wait for the initial scan to finish. Alternatively,
+   run `godot --headless --path /path/to/project --import` once.
+3. Enable **voxel-mesher** under **Project Settings → Plugins**. This adds
+   `res://addons/voxel-mesher/plugin.cfg` to the `[editor_plugins]` section of
+   `project.godot`. You can also add it manually.
+4. Check that the native library is present. The repository includes
+   `voxel/native/bin/voxel_native.gdextension.cfg` and both `.so` files for Linux x86_64
+   (debug and release). Without the library, the mesher logs an error once and returns
+   empty meshes. Windows and macOS still need binaries and matching entries in the
+   GDExtension descriptor.
 
-Beim Update den bisherigen Addon-Ordner vollständig ersetzen. Die alte `.gdextension`
-darf nicht zurückbleiben. Das Addon lädt die Bibliothek über `.gdextension.cfg`, um einen
-Absturz beim ersten Import mit Godot 4.8 zu vermeiden.
+When updating, replace the entire add-on folder. Remove any leftover `.gdextension`
+file. The add-on loads the library through `.gdextension.cfg` to avoid a crash during
+the first import in Godot 4.8.
 
-### Native Library bauen (nur im Quell-Repo nötig)
+### Build the native library (source repository only)
 
-SCons baut den Mesher aus `native/src/` und die Demo-Bibliothek aus `native/overworld/`
-getrennt. Das Veröffentlichungsskript kopiert nur den Mesher mit dem Downsampler ins
-Addon. Die Bibliothek für die Overworld landet in `demo/native/bin/`.
+SCons builds the mesher from `native/src/` and the demo library from `native/overworld/`
+separately. The publish script copies only the mesher and downsampler into the add-on.
+It places the Overworld library in `demo/native/bin/`.
 
 ```sh
 git submodule update --init native/godot-cpp
@@ -85,73 +85,80 @@ scons -C native platform=linux target=template_release
 tools/native/publish_bin.sh
 ```
 
-Nach dem Bauen Godot neu starten. Bei geänderter Mesh-Ausgabe die Versionsnummer in
-`VoxelMesherNative::version()` erhöhen, damit die Cache-Schlüssel wechseln.
+Restart Godot after building. If the mesh output changes, bump the version number
+in `VoxelMesherNative::version()` to invalidate the cache keys.
 
-## Shader-Parameter
+## Shader parameters
 
-Die Shader-Globals (`voxel_palette`,
-`season`, `snow_cover`, `wind_strength`, `wetness`, `cloud_cover`, `cloud_noise`,
-`weather_wind_offset`) registriert das Addon selbst — `ShaderGlobals.ensure()` in
-`voxel/shaders/shader_globals.gd`, aufgerufen aus `WorldGenerator._ready()` und aus dem
-Editor-Plugin. Deklariert der Host einzelne Namen doch selbst in einem `[shader_globals]`-
-Block, werden diese übersprungen (erneutes Anlegen wäre ein Engine-Fehler). Forward+ und
-Godot 4.8 sind Voraussetzung.
+The add-on registers eight global shader parameters automatically (`voxel_palette`,
+`season`, `snow_cover`, `wind_strength`, `wetness`, `cloud_cover`, `cloud_noise` and
+`weather_wind_offset`). Both `WorldGenerator._ready()` and the editor plugin call
+`ShaderGlobals.ensure()` in `voxel/shaders/shader_globals.gd`. It skips any names
+the host already declares in its `[shader_globals]` section because registering a
+name twice causes an engine error. This requires Godot 4.8 with Forward+.
 
-## Schnellstart: eigene Map
+## Create your first map
 
-1. Eigene Main-Scene anlegen und darin `res://addons/voxel-mesher/scenes/voxel_world.tscn`
-   instanziieren (Kamera, Licht, View und Generator sind verdrahtet).
-2. Am Root der Instanz `params` setzen: eine eigene Resource,
-   `class_name MyMapParams extends WorldParams`, mit `world_size() -> int` und `create_blueprint() -> WorldBlueprint`.
-   `cache_suffix() -> String` ist optional.
-   Die Blueprint-Subklasse implementiert mindestens `build_terrain(grid, palette)`; dazu
-   optional `build_terrain_region()` für effizientes Streaming, `placeable_assets()`, `place_assets()` / `place_assets_in()`, `ground_height()`,
-   `is_walkable_ground()`, `flow_map()`, `door_offset(asset)` und `path_points()` (ohne
-   Überschreiben liefern sie nichts bzw. 0, `is_walkable_ground()` liefert `true`). Vertrag: Terrain hängt nie von den Placements ab.
-3. Optional am selben Root: `asset_folders` (Asset-Packs, siehe unten).
-   Eine eigene Palette setzt `palette_path` an der Params-Resource.
-4. `run/main_scene` des Hosts auf die eigene Szene zeigen lassen.
+1. Create a main scene and instantiate `res://addons/voxel-mesher/scenes/voxel_world.tscn`
+   in it. The camera, lighting, view and generator are already connected.
+2. Assign a custom resource to `params` on the instance root. Define it with
+   `class_name MyMapParams extends WorldParams` and implement `world_size() -> int`
+   and `create_blueprint() -> WorldBlueprint`. You can also override `cache_suffix() -> String`.
 
-Die Werte am Root erreichen den Generator nur zur Laufzeit; im Editor gibt es keine Vorschau.
-Die Kamera startet in der Kartenmitte, `-- --target=<x>,<z>` (Meter) setzt sie woanders hin.
+   Your blueprint subclass must implement `build_terrain(grid, palette)`.
+   **Terrain generation must be independent of asset placements.** For efficient
+   streaming, implement `build_terrain_region()`. Other optional methods include
+   `placeable_assets()`, `place_assets()`, `place_assets_in()`, `ground_height()`,
+   `is_walkable_ground()`, `flow_map()`, `door_offset(asset)` and `path_points()`.
+   The defaults return empty results or zero, except for `is_walkable_ground()`,
+   which returns `true`.
+3. Optionally, set `asset_folders` on the same root to load asset packs (see below).
+   For a custom palette, set `palette_path` on the parameters resource.
+4. Set the host project's `run/main_scene` to your main scene.
 
-**Map-Code in einen eigenen Ordner legen.** Der Terrain-Cache-Key hasht das Params-Skript und
-jedes `.gd` in dessen Ordnerbaum, damit Änderungen an der Map den Cache verwerfen. Liegt das
-Skript direkt unter `res://`, wird jedes Skript des Projekts gehasht.
+The root passes these settings to the generator at runtime, so the editor shows no
+preview. The camera starts at the center of the map. Pass `-- --target=<x>,<z>` to
+choose a different target in meters.
 
-## Asset-Packs (extern, aufteilbar)
+**Keep map code in its own folder.** The terrain cache key includes a hash of the
+parameters script and every `.gd` file in its directory tree so that map changes
+invalidate the cache. Placing the script directly under `res://` causes every script
+in the project to be hashed.
 
-Ohne `asset_folders` lädt der Generator keine Modelle. Für eine reine Terrain-Karte
-brauchst du keinen Asset-Ordner. Auch vorhandene Packs müssen explizit eingetragen werden.
+## Asset packs
 
-- Jeder Pack ist ein Ordner mit `*.vxa`-Dateien plus optionalem Unterordner `lod/`
-  (Half-Resolution-Kopien für ferne Tiles und Schatten; ein Pack ohne `lod/` ist erlaubt,
-  dann zeigt das Addon auch in der Ferne das volle Mesh). Eine Kopie gilt nur für das Asset
-  desselben Packs.
-- Ein Generator liest eine Liste von Packs: `WorldGenerator.asset_folders =
-  ["res://assets/packs/forest", "res://assets/packs/village"]`. Die Packs werden in
-  Reihenfolge gelesen. Bei gleichen Namen gewinnt das erste erfolgreich geladene
-  Modell. `VoxelLog` meldet die Kollision.
-- `.vxa` speichert Materialien **per Name** — die Palette muss alle Namen kennen, die die
-  Packs verwenden. Umgekehrt brechen Palette-Edits die Dateien nicht.
-- Die Palette pro Welt: `WorldParams.palette_path` auf eine `VoxelPalette`-Resource (.tres)
-  setzen. Generator und Streamer
-  lösen sie über `WorldParams.palette()` auf und setzen die `voxel_palette`-Textur zur
-  Laufzeit (`WorldMaterials.apply_palette`). Die Textur ist ein Shader-Global: Pro laufendem
-  Spiel gilt **eine** Palette, die der zuletzt gebauten Welt.
-  Terrain- und Asset-Cache-Keys decken die Palette ab (Variation ja, reine Farb-Edits nein —
-  die liest der Shader zur Laufzeit).
-- Mesh-Caches liegen unter `user://voxel_cache_asset_meshes*/` pro Host-Projekt
-  (`app_userdata/<Projektname>`), ebenso der Terrain-Cache unter `user://voxel_cache/`.
+The generator loads models only from packs listed in `asset_folders`. Register each
+pack explicitly, even if it already exists in the project. Terrain-only maps need
+no asset folder.
+
+- Each pack is a folder of `*.vxa` files. An optional `lod/` subfolder holds
+  half-resolution copies for distant tiles and shadows. Each copy applies only to
+  the matching asset in the same pack. Without `lod/`, the add-on uses the full
+  mesh even at a distance.
+- A generator can load several packs in order, for example
+  `WorldGenerator.asset_folders = ["res://assets/packs/forest", "res://assets/packs/village"]`.
+  If names collide, the first model that loads successfully wins. `VoxelLog` reports
+  the collision.
+- The `.vxa` format stores materials **by name**. The palette must define all names
+  used by the packs. Changing palette values leaves the files valid.
+- To set a world's palette, point `WorldParams.palette_path` to a `VoxelPalette`
+  resource (.tres). The generator and streamer resolve it through `WorldParams.palette()`
+  and call `WorldMaterials.apply_palette` to set the `voxel_palette` texture at runtime.
+  This texture is a global shader parameter, so the running game uses **one palette**
+  shared by all worlds. The most recently built world sets it. Terrain and asset
+  cache keys include material variation but exclude color-only changes because the
+  shader reads colors at runtime.
+- Each host project has its own data directory (`app_userdata/<project_name>`).
+  Asset mesh caches live under `user://voxel_cache_asset_meshes*/` and the terrain
+  cache under `user://voxel_cache/`.
 
 ## Export
 
-Für Linux x86_64 das Plugin aktivieren und im Exportprofil alle Ressourcen exportieren.
-Das Plugin exportiert den Descriptor und legt die passende Debug- oder Release-Library
-neben die ausführbare Datei. Den gesamten Ausgabeordner weitergeben. Ein einzelnes PCK
-enthält die native Library nicht.
+For Linux x86_64, enable the plugin and select all resources in the export preset.
+The plugin exports the descriptor and places the matching debug or release library
+beside the executable. **Distribute the entire output folder.** The PCK alone
+doesn't contain the native library.
 
-Das Plugin packt alle `.vxa` unter `res://` einschließlich `lod/` ein, auch ungenutzte
-Packs. Ein zusätzlicher Exportfilter ist überflüssig. Versteckte Ordner, Verzeichnislinks
-und Ordner mit `.gdignore` werden übersprungen.
+The plugin packages all `.vxa` files under `res://`, including `lod/` folders and
+unused packs. No extra export filter is needed. It skips hidden folders, symbolic
+links to directories and folders containing `.gdignore`.
