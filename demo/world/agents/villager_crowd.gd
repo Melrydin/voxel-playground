@@ -3,7 +3,7 @@ extends Node3D
 ## Every villager of one body type as one MultiMesh, posed by villager.gdshader from the baked
 ## bone texture. Allocated once at capacity like HerdView; only visible_instance_count moves.
 
-const SHADER := preload("res://addons/voxel_playground/voxel/shaders/villager.gdshader")
+const SHADER := preload("res://demo/world/agents/villager.gdshader")
 const IDLE_BELOW := 0.1
 const RUN_FROM := 2.5
 ## Metres per second at which the walk clip's feet do not slide.

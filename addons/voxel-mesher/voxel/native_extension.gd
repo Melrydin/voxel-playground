@@ -6,8 +6,8 @@ extends RefCounted
 
 const MESHER_CLASS := &"VoxelMesherNative"
 # Literal addon paths: the binaries ship inside the addon, so a host project only copies it.
-const DESCRIPTOR := "res://addons/voxel_playground/voxel/native/bin/voxel_native.gdextension"
-const LIBRARY := "res://addons/voxel_playground/voxel/native/bin/libvoxel_native.linux.template_%s.x86_64.so"
+const DESCRIPTOR := "res://addons/voxel-mesher/voxel/native/bin/voxel_native.gdextension.cfg"
+const LIBRARY := "res://addons/voxel-mesher/voxel/native/bin/libvoxel_native.linux.template_%s.x86_64.so"
 # TODO add the windows .dll / macOS .dylib names and let has_binary() pick per platform,
 # once the distribution target is fixed and those binaries are built and committed.
 
@@ -31,7 +31,12 @@ static func has_binary() -> bool:
 	if not OS.has_feature("linux") or not OS.has_feature("x86_64"):
 		return false
 	var mode := "debug" if OS.is_debug_build() else "release"
-	return FileAccess.file_exists(DESCRIPTOR) and FileAccess.file_exists(LIBRARY % mode)
+	var library := LIBRARY % mode
+	var exported := OS.get_executable_path().get_base_dir().path_join(library.get_file())
+	return (
+		FileAccess.file_exists(DESCRIPTOR)
+		and (FileAccess.file_exists(library) or FileAccess.file_exists(exported))
+	)
 
 
 ## True when the extension is loaded and `native_class` offers `method`. An older library lacks newer methods.
@@ -57,6 +62,9 @@ static func report_missing(method: StringName) -> void:
 
 
 static func _load_id() -> String:
+	# Godot 4.8 crashes on shutdown when its first editor scan discovers the extension.
+	if not ClassDB.class_exists(MESHER_CLASS) and has_binary():
+		GDExtensionManager.load_extension(DESCRIPTOR)
 	if (
 		not ClassDB.class_exists(MESHER_CLASS)
 		or not ClassDB.class_has_method(MESHER_CLASS, &"build_arrays")

@@ -3,10 +3,15 @@ extends EditorExportPlugin
 
 
 func _get_name() -> String:
-	return "VoxelPlaygroundAssets"
+	return "VoxelMesherAssets"
 
 
-func _export_begin(_features: PackedStringArray, _debug: bool, _path: String, _flags: int) -> void:
+func _export_begin(features: PackedStringArray, debug: bool, _path: String, _flags: int) -> void:
+	if features.has("linux") and features.has("x86_64"):
+		var descriptor := NativeExtension.DESCRIPTOR
+		add_file(descriptor, FileAccess.get_file_as_bytes(descriptor), false)
+		var mode := "debug" if debug else "release"
+		add_shared_object(NativeExtension.LIBRARY % mode, PackedStringArray(), "")
 	_add_assets("res://")
 
 

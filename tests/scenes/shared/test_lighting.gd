@@ -1,7 +1,7 @@
 extends GutTest
 ## Pins the summer light, so a later tweak does not slide back to the flat, neutral ref1 light.
 
-const LIGHTING := preload("res://addons/voxel_playground/scenes/shared/lighting.tscn")
+const LIGHTING := preload("res://addons/voxel-mesher/scenes/shared/lighting.tscn")
 
 
 func test_sun_is_low_and_warm() -> void:

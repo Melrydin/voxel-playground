@@ -1,8 +1,8 @@
 [gd_scene format=3 uid="uid://c602hjixi7or3"]
 
 [ext_resource type="Script" uid="uid://465vjlxfj7k2" path="res://demo/scenes/asset_preview/asset_preview.gd" id="1_preview"]
-[ext_resource type="PackedScene" path="res://addons/voxel_playground/scenes/shared/lighting.tscn" id="2_light"]
-[ext_resource type="Script" uid="uid://c4owdswc5f3ul" path="res://addons/voxel_playground/scenes/shared/orbit_camera.gd" id="3_cam"]
+[ext_resource type="PackedScene" path="res://addons/voxel-mesher/scenes/shared/lighting.tscn" id="2_light"]
+[ext_resource type="Script" uid="uid://c4owdswc5f3ul" path="res://addons/voxel-mesher/scenes/shared/orbit_camera.gd" id="3_cam"]
 
 [node name="AssetPreview" type="Node3D" unique_id=893234844]
 script = ExtResource("1_preview")

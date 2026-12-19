@@ -5,5 +5,5 @@ compatibility_minimum = "4.8"
 [libraries]
 # The descriptor ships inside the addon; SCons builds into the git-ignored native/bin/ and
 # tools/native/publish_bin.sh copies cfg + libraries to these paths.
-linux.debug.x86_64 = "res://addons/voxel_playground/voxel/native/bin/libvoxel_native.linux.template_debug.x86_64.so"
-linux.release.x86_64 = "res://addons/voxel_playground/voxel/native/bin/libvoxel_native.linux.template_release.x86_64.so"
+linux.debug.x86_64 = "res://addons/voxel-mesher/voxel/native/bin/libvoxel_native.linux.template_debug.x86_64.so"
+linux.release.x86_64 = "res://addons/voxel-mesher/voxel/native/bin/libvoxel_native.linux.template_release.x86_64.so"

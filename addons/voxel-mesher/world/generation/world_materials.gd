@@ -4,8 +4,8 @@ extends RefCounted
 ## The shader materials of one world: opaque and glowing surfaces at full and half resolution,
 ## with and without wind, and the water. Built per generate, as the shader needs the voxel size.
 
-const SHADER := preload("res://addons/voxel_playground/voxel/shaders/voxel.gdshader")
-const WATER_SHADER := preload("res://addons/voxel_playground/voxel/shaders/water.gdshader")
+const SHADER := preload("res://addons/voxel-mesher/voxel/shaders/voxel.gdshader")
+const WATER_SHADER := preload("res://addons/voxel-mesher/voxel/shaders/water.gdshader")
 ## Shared shader energy for all emissive voxel surfaces, including windows and lanterns.
 const WINDOW_EMISSION := 3.0
 

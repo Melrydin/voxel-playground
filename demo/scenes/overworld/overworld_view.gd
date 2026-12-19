@@ -20,6 +20,7 @@ var _measured_viewport := RID()
 var _ride: RouteRide
 var _run: PerfRun
 
+@onready var _director: AgentDirector = get_node_or_null("AgentDirector")
 @onready var _label: Label = $Hud/FpsLabel
 @onready var _lighting := get_node_or_null("Lighting") as OverworldLighting
 @onready var _weather: WeatherController = get_node_or_null("Weather")
@@ -51,6 +52,11 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	super._process(delta)
+	if _director != null:
+		_director.set_focus(Vector2(_camera.target.x, _camera.target.z))
+		var streamer := _streamer()
+		if streamer != null:
+			_director.set_view_bounds(streamer.visible_area)
 	_overlay_remaining -= delta
 	if _overlay_remaining <= 0.0:
 		_overlay_remaining = OVERLAY_INTERVAL

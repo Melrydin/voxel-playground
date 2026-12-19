@@ -1,8 +1,7 @@
 class_name WorldView
 extends Node3D
 ## The minimal world view a host gets from the addon: it drives the WorldStreamer around the
-## camera's target (focus, visible and prefetch area), keeps the AgentDirector's focus and
-## view bounds in sync and applies the camera options
+## camera target and applies the camera options
 ##   -- --target=<x>,<z> [--yaw=<deg>] [--pitch=<deg>] [--distance=<m>]
 ## The playground's demo scene subclasses it for screenshots, perf runs and routes.
 
@@ -16,7 +15,6 @@ var _last_focus := Vector2.INF
 
 @onready var _camera: OrbitCamera = $Camera
 @onready var _generator: WorldGenerator = $WorldGenerator
-@onready var _director: AgentDirector = get_node_or_null("AgentDirector")
 
 
 func _enter_tree() -> void:
@@ -33,8 +31,6 @@ func _process(delta: float) -> void:
 	if streamer != null:
 		_update_streamer(streamer, delta)
 		_log_first_view(streamer)
-	if _director != null:
-		_director.set_focus(Vector2(_camera.target.x, _camera.target.z))
 
 
 ## Milliseconds until every visible region was in the scene once; -1 before that.
@@ -50,8 +46,6 @@ func _update_streamer(streamer: WorldStreamer, delta: float) -> void:
 	var focus := Vector2(_camera.target.x, _camera.target.z)
 	streamer.focus = focus
 	streamer.visible_area = _camera.ground_view_bounds()
-	if _director != null:
-		_director.set_view_bounds(streamer.visible_area)
 	streamer.prefetch_area = _predict_view(streamer.visible_area, focus - _last_focus, delta)
 	_last_focus = focus
 

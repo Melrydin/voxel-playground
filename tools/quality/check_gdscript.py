@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 MAX_STATEMENTS = 20
 # Only the logger itself may write to the console directly.
 CONSOLE_REPORTERS = {
-    "addons/voxel_playground/core/log.gd",
+    "addons/voxel-mesher/core/log.gd",
 }
 CONSOLE_CALLS = {
     "print", "printerr", "prints", "printt", "print_debug", "printraw", "print_rich",

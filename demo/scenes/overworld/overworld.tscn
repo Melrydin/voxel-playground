@@ -1,11 +1,11 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://demo/scenes/overworld/overworld_view.gd" id="1_view"]
-[ext_resource type="Script" path="res://addons/voxel_playground/world/generation/world_generator.gd" id="2_gen"]
+[ext_resource type="Script" path="res://addons/voxel-mesher/world/generation/world_generator.gd" id="2_gen"]
 [ext_resource type="Script" path="res://demo/scenes/overworld/overworld_camera.gd" id="3_cam"]
 [ext_resource type="PackedScene" path="res://demo/scenes/overworld/overworld_lighting.tscn" id="4_light"]
 [ext_resource type="Script" path="res://demo/world/overworld/overworld_params.gd" id="5_params"]
-[ext_resource type="Script" path="res://addons/voxel_playground/world/agents/agent_director.gd" id="6_agents"]
+[ext_resource type="Script" path="res://demo/world/agents/agent_director.gd" id="6_agents"]
 [ext_resource type="Script" path="res://demo/scenes/overworld/season_clock.gd" id="7_season"]
 
 [ext_resource type="PackedScene" path="res://demo/scenes/overworld/precipitation.tscn" id="8_weather"]

@@ -4,7 +4,6 @@
 # Run after `scons -C native platform=linux target=template_debug|template_release`.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-mkdir -p addons/voxel_playground/voxel/native/bin
-cp native/bin/voxel_native.gdextension.cfg addons/voxel_playground/voxel/native/bin/voxel_native.gdextension
-cp native/bin/*.so addons/voxel_playground/voxel/native/bin/
-echo "published native/bin/* -> addons/voxel_playground/voxel/native/bin/"
+mkdir -p addons/voxel-mesher/voxel/native/bin
+cp native/bin/voxel_native.gdextension.cfg native/bin/*.so addons/voxel-mesher/voxel/native/bin/
+echo "published native/bin/* -> addons/voxel-mesher/voxel/native/bin/"

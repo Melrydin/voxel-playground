@@ -1,16 +1,12 @@
 class_name VoxelWorld
 extends WorldView
 ## The addon's ready-made world scene: instance
-## res://addons/voxel_playground/scenes/voxel_world.tscn as your main scene and set `params` to
-## your own WorldParams subclass — camera, lighting, view, generator and the optional
-## AgentDirector are already wired. `asset_folders` overrides the generator's asset packs when
-## set; `run_agents` starts the director once the world is built. The exports reach the
-## generator at runtime only: this script is not @tool, so the editor shows no preview.
+## res://addons/voxel-mesher/scenes/voxel_world.tscn as your main scene and set `params` to
+## your own WorldParams subclass. The root forwards its settings to the generator at runtime.
 
 @export var params: WorldParams
 ## Your asset packs; empty leaves the generator's own default.
 @export var asset_folders: Array[String] = []
-@export var run_agents := false
 
 
 func _enter_tree() -> void:
@@ -21,7 +17,6 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	_centre_camera()
 	super._ready()
-	_start_agents()
 
 
 ## A camera left at the origin would look at the map's corner; --target still wins.
@@ -41,10 +36,3 @@ func _apply_exports() -> void:
 		generator.params = params
 	if not asset_folders.is_empty():
 		generator.asset_folders = asset_folders
-
-
-func _start_agents() -> void:
-	if not run_agents or _director == null or _generator.last_plan == null:
-		return
-	_director.start(_generator.last_plan, _generator.params)
-	_generator.release_voxel_assets()

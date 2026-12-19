@@ -12,8 +12,6 @@ signal generated(stats: Dictionary)
 ## the key on their own. The host's own map code is added per world, in host_code_sources().
 const CODE_FOLDERS: Array[String] = [AddonPaths.VOXEL, AddonPaths.WORLD]
 const CODE_EXCLUDED: Array[String] = ["mesh_cache.gd"]
-## Agents walk on the terrain but never shape it.
-const CODE_EXCLUDED_FOLDERS: Array[String] = [AddonPaths.WORLD + "/agents/"]
 ## Each terrain region mesh carries its voxel count, so a cached start still knows it.
 const VOXEL_COUNT_META := &"voxel_count"
 ## One voxel thin details (window frames) vanish from a half-resolution shadow copy; placed
@@ -100,13 +98,9 @@ static func code_sources() -> PackedStringArray:
 	for folder in CODE_FOLDERS:
 		for path in MeshCache.collect_scripts(folder):
 			var source_name := path.get_file().get_basename() + ".gd"
-			if not CODE_EXCLUDED.has(source_name) and not _in_excluded_folder(path):
+			if not CODE_EXCLUDED.has(source_name):
 				paths.append(path)
 	return paths
-
-
-static func _in_excluded_folder(path: String) -> bool:
-	return CODE_EXCLUDED_FOLDERS.any(func(folder: String) -> bool: return path.begins_with(folder))
 
 
 ## The host's own map code shapes the world too: the params script plus every .gd in its folder

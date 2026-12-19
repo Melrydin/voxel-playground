@@ -4,8 +4,8 @@ shader_type spatial;
 // leg and swings back and forth, the diagonal pairs in opposite step, more at the hoof than at
 // the hip.
 
-#include "res://addons/voxel_playground/voxel/shaders/voxel_common.gdshaderinc"
-#include "res://addons/voxel_playground/voxel/shaders/weather_surface.gdshaderinc"
+#include "res://addons/voxel-mesher/voxel/shaders/voxel_common.gdshaderinc"
+#include "res://addons/voxel-mesher/voxel/shaders/weather_surface.gdshaderinc"
 
 uniform float voxel_size = 0.05;
 uniform float leg_top_m = 0.4;

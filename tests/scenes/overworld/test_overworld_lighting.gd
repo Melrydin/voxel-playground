@@ -170,5 +170,5 @@ func test_flash_returns_to_base() -> void:
 
 
 func test_wind_strength_zero_stops_sway() -> void:
-	var shader := load("res://addons/voxel_playground/voxel/shaders/voxel.gdshader") as Shader
+	var shader := load("res://addons/voxel-mesher/voxel/shaders/voxel.gdshader") as Shader
 	assert_string_contains(shader.code, "wind_sway * wind_strength")
