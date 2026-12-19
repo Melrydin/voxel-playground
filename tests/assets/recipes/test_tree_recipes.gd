@@ -139,8 +139,8 @@ func test_crowns_have_shadow_pockets() -> void:
 func test_exported_bushes_are_darker_than_the_meadow() -> void:
 	var meadow := palette.get_def(palette.id_of(&"meadow_dark"))
 	var brightness := meadow.color.srgb_to_linear().get_luminance()
-	for folder in [AssetLibrary.ASSET_FOLDER, AssetLibrary.LOD_FOLDER]:
-		for asset_name in AssetPlacer.BUSHES:
+	for folder in [PlaygroundParams.ASSET_FOLDER, PlaygroundParams.LOD_FOLDER]:
+		for asset_name in PlaygroundParams.BUSHES:
 			var path := String(folder).path_join(asset_name + ".vxa")
 			var asset := VoxelAssetFile.load_file(path, palette)
 			assert_not_null(asset, path)

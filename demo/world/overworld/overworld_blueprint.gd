@@ -15,8 +15,8 @@ func _init(overworld: OverworldParams) -> void:
 
 func placeable_assets() -> Array[StringName]:
 	var names: Array[StringName] = []
-	names.append_array(AssetPlacer.OAKS)
-	names.append_array(AssetPlacer.BUSHES)
+	names.append_array(PlaygroundParams.OAKS)
+	names.append_array(PlaygroundParams.BUSHES)
 	names.append_array(
 		[OverworldPlacer.CABIN_ASSET, OverworldPlacer.HALL_ASSET, OverworldPlacer.PEN_ASSET]
 	)

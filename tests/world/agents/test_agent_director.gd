@@ -1,6 +1,6 @@
 extends GutTest
 
-const PACK_FOLDERS: Array[String] = [AssetLibrary.ASSET_FOLDER]
+const PACK_FOLDERS: Array[String] = [PlaygroundParams.ASSET_FOLDER]
 ## The director wires the agents into the overworld scene: what it spawns there is what the
 ## user asked for, twelve sheep in the pen and a man and a woman walking round the cabin.
 

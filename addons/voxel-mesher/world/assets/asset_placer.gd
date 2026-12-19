@@ -1,9 +1,6 @@
 @tool
 class_name AssetPlacer
-## The asset families placers pick from, and how far an asset reaches from its pivot.
-
-const OAKS: Array[StringName] = [&"oak_1", &"oak_2", &"oak_3"]
-const BUSHES: Array[StringName] = [&"bush_1", &"bush_2", &"bush_3"]
+## Horizontal extent of an asset relative to its pivot.
 
 
 ## Widest horizontal reach of any voxel from the pivot; turning by 90° keeps it.

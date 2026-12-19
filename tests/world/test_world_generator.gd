@@ -28,6 +28,7 @@ func _small() -> GroveParams:
 
 func _generator(params: GroveParams, use_cache: bool) -> WorldGenerator:
 	var generator := WorldGenerator.new()
+	generator.asset_folders = [PlaygroundParams.ASSET_FOLDER]
 	generator.params = params
 	generator.use_cache = use_cache
 	generator.asset_cache_root = ASSET_CACHE
@@ -37,7 +38,7 @@ func _generator(params: GroveParams, use_cache: bool) -> WorldGenerator:
 
 
 func generator_key(params: GroveParams) -> String:
-	var folders: Array[String] = [AssetLibrary.ASSET_FOLDER]
+	var folders: Array[String] = [PlaygroundParams.ASSET_FOLDER]
 	var assets := AssetLibrary.load_folders(folders, params.palette())
 	var asset_key := AssetLibrary.cache_key(folders, params.voxel_size, assets)
 	return WorldGenerator.cache_key_for(params, asset_key, params.palette())
@@ -64,6 +65,7 @@ func test_generate_creates_terrain_and_asset_instances() -> void:
 
 func test_streaming_start_writes_no_terrain_cache() -> void:
 	var generator := WorldGenerator.new()
+	generator.asset_folders = [PlaygroundParams.ASSET_FOLDER]
 	var params := OverworldParams.new()
 	params.map_size = 128
 	generator.params = params
@@ -83,6 +85,7 @@ func test_regenerate_with_empty_placement_clears_asset_layers() -> void:
 	for layer in layers:
 		assert_gt(generator.get_node(layer).get_child_count(), 0, layer)
 	generator.params = SLAB_PARAMS.new()
+	generator.asset_folders = []
 	generator.regenerate()
 	for layer in layers:
 		assert_eq(generator.get_node(layer).get_child_count(), 0, layer)
@@ -96,7 +99,7 @@ func test_stats_count_terrain_and_asset_cubes() -> void:
 	watch_signals(generator)
 	add_child_autofree(generator)
 	var stats: Dictionary = get_signal_parameters(generator, "generated")[0]
-	var folders: Array[String] = [AssetLibrary.ASSET_FOLDER]
+	var folders: Array[String] = [PlaygroundParams.ASSET_FOLDER]
 	var plan := WorldGenerator.plan_world(params, folders)
 	assert_eq(stats.voxels, WorldGenerator.build_grid(plan).voxel_count())
 	var asset_voxels := 0
@@ -144,7 +147,7 @@ func test_terrain_is_merged_into_regions() -> void:
 	var params := _small()
 	var generator := _generator(params, false)
 	add_child_autofree(generator)
-	var folders: Array[String] = [AssetLibrary.ASSET_FOLDER]
+	var folders: Array[String] = [PlaygroundParams.ASSET_FOLDER]
 	var plan := WorldGenerator.plan_world(params, folders)
 	var regions := {}
 	for key in WorldGenerator.build_grid(plan).chunk_keys():
@@ -331,7 +334,7 @@ func test_instances_are_split_into_tiles() -> void:
 	var params := _small()
 	var generator := _generator(params, false)
 	add_child_autofree(generator)
-	var folders: Array[String] = [AssetLibrary.ASSET_FOLDER]
+	var folders: Array[String] = [PlaygroundParams.ASSET_FOLDER]
 	var plan := WorldGenerator.plan_world(params, folders)
 	var expected := {}
 	for placement in plan.placements:
@@ -430,14 +433,14 @@ func test_set_leafless_swaps_oak_tiles_only() -> void:
 
 # Hütte behält eigene Schatten
 func test_cabin_keeps_its_own_shadow() -> void:
-	assert_true(WorldGenerator.OWN_SHADOW_ASSETS.has(&"cabin"))
+	assert_true(OverworldParams.new().full_shadow_assets.has(&"cabin"))
 
 
 ## An empty palette_path builds the default palette; a .tres path loads that resource into the
 ## plan; a path that is no VoxelPalette falls back to the default with an error.
 func test_palette_path_resolves_per_world() -> void:
 	var params := _small()
-	var folders: Array[String] = [AssetLibrary.ASSET_FOLDER]
+	var folders: Array[String] = [PlaygroundParams.ASSET_FOLDER]
 	var plan := WorldGenerator.plan_world(params, folders)
 	var default_variation: float = plan.palette.get_def(plan.palette.id_of(&"brick")).variation
 	assert_almost_eq(default_variation, 0.10, 0.0001, "empty palette_path keeps the default")
@@ -476,7 +479,7 @@ func test_palette_path_resolves_per_world() -> void:
 ## in the mesh (UV.x), while colours are read by the shader at runtime and must not rebuild.
 func test_terrain_cache_key_covers_palette_but_not_colours() -> void:
 	var params := _small()
-	var folders: Array[String] = [AssetLibrary.ASSET_FOLDER]
+	var folders: Array[String] = [PlaygroundParams.ASSET_FOLDER]
 	var assets := AssetLibrary.load_folders(folders, params.palette())
 	var asset_key := AssetLibrary.cache_key(folders, params.voxel_size, assets)
 	var key := WorldGenerator.cache_key_for(params, asset_key, params.palette())

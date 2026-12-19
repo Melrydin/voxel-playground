@@ -1,4 +1,4 @@
-#include "voxel_mesher_native.h"
+#include "overworld_columns.h"
 
 #include <godot_cpp/classes/fast_noise_lite.hpp>
 #include <godot_cpp/core/error_macros.hpp>
@@ -256,8 +256,8 @@ class ColumnBuilder {
 
 } // namespace
 
-Dictionary VoxelMesherNative::build_overworld_columns(const Rect2i &area, const Dictionary &options,
-                                                      const Dictionary &tables, const Dictionary &noises) {
+Dictionary OverworldColumnsNative::build_overworld_columns(const Rect2i &area, const Dictionary &options,
+                                                           const Dictionary &tables, const Dictionary &noises) {
     const TerrainSettings settings(options);
     const Materials materials(tables["ids"]);
     const RowTables rows{tables["river_centres"], tables["path_centres"], tables["path_half_widths"]};

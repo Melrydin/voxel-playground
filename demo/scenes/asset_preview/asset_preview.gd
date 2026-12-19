@@ -14,7 +14,7 @@ func _ready() -> void:
 	var palette := DefaultPalette.build()
 	WorldMaterials.apply_palette(palette)
 	var asset_name := String(options.get("asset", "pine_1"))
-	var pack := String(options.get("pack", AssetLibrary.ASSET_FOLDER))
+	var pack := String(options.get("pack", PlaygroundParams.ASSET_FOLDER))
 	var asset := _load_asset(pack, asset_name, palette)
 	if asset == null:
 		VoxelLog.error("no such asset: %s" % asset_name, "Preview")

@@ -40,7 +40,8 @@ func test_parallel_calls_equal_serial() -> void:
 func test_native_overworld_columns_build_region_chunks() -> void:
 	if not Support.require_native_build_arrays(self):
 		return
-	var has_columns := ClassDB.class_has_method(NATIVE_CLASS, &"build_overworld_columns")
+	assert_false(ClassDB.class_has_method(NATIVE_CLASS, &"build_overworld_columns"))
+	var has_columns := OverworldTerrain._has_native_columns
 	assert_true(has_columns, "The native extension must build Overworld columns.")
 	if not has_columns:
 		return

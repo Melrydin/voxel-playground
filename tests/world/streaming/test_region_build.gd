@@ -1,6 +1,6 @@
 extends GutTest
 
-const PACK_FOLDERS: Array[String] = [AssetLibrary.ASSET_FOLDER]
+const PACK_FOLDERS: Array[String] = [PlaygroundParams.ASSET_FOLDER]
 ## Streamed region builds must agree across worker threads.
 
 var params: OverworldParams

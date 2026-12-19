@@ -4,12 +4,9 @@ class_name AssetLibrary
 ## instances of it. Each asset becomes one mesh whose vertices are measured from its pivot;
 ## meshes are cached per asset, under <root>/<asset>/<key>/.
 
-## The playground's own pack; hosts point asset_folders at their own folders instead.
-const ASSET_FOLDER := "res://assets/voxel"
 const CACHE_ROOT := "user://voxel_cache_asset_meshes"
 ## Half-resolution shadow copies of the assets, written by the build tool next to them.
 const LOD_SUBFOLDER := "lod"
-const LOD_FOLDER := ASSET_FOLDER + "/" + LOD_SUBFOLDER
 ## The copies are meshed per asset too, under a root of their own.
 const LOD_CACHE_SUFFIX := "_lod"
 const VOXEL_CODE_FOLDER := AddonPaths.VOXEL

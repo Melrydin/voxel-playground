@@ -17,6 +17,7 @@ func before_all() -> void:
 	params.bush_count = 20
 	params.view_radius = 40.0
 	generator = WorldGenerator.new()
+	generator.asset_folders = [PlaygroundParams.ASSET_FOLDER]
 	generator.params = params
 	generator.use_cache = false
 	generator.asset_cache_root = ASSET_CACHE

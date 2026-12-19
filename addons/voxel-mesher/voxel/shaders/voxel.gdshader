@@ -7,7 +7,7 @@ shader_type spatial;
 
 uniform float emission_energy = 0.0;
 uniform float voxel_size = 0.05;
-// Metres the crown of a 5 m tree sways; 0 for the ground and the cabin.
+// Metres the crown of a 5 m tree sways; 0 for the ground and stationary assets.
 uniform float wind_sway = 0.0;
 
 const float WIND_REFERENCE_HEIGHT = 5.0;

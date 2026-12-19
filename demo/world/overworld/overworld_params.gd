@@ -1,6 +1,6 @@
 @tool
 class_name OverworldParams
-extends WorldParams
+extends PlaygroundParams
 ## The ref3 overworld's own knobs: a 100 × 100 m meadow with a river, oaks and a path.
 
 @export var map_size: int = 2000
@@ -22,9 +22,11 @@ extends WorldParams
 
 
 func _init() -> void:
+	super()
 	grass_tuft_density = 0.006
 	wind_sway = 0.07
 	streaming = true
+	initial_placement_size = 100.0
 	asset_tile_size = terrain_region_chunks * VoxelGrid.CHUNK_SIZE
 
 

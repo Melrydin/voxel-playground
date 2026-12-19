@@ -25,7 +25,7 @@ static func candidates(
 ) -> Array[OverworldPlacer.Candidate]:
 	var found: Array[OverworldPlacer.Candidate] = []
 	if (
-		OverworldPlacer.available(placing, AssetPlacer.BUSHES).is_empty()
+		OverworldPlacer.available(placing, PlaygroundParams.BUSHES).is_empty()
 		or placing.params.bush_count <= 0
 	):
 		return found
@@ -109,7 +109,7 @@ static func _add_first_fitting_bush(
 	area: Rect2i,
 	found: Array[OverworldPlacer.Candidate]
 ) -> void:
-	var bushes := OverworldPlacer.available(placing, AssetPlacer.BUSHES)
+	var bushes := OverworldPlacer.available(placing, PlaygroundParams.BUSHES)
 	for flat in spots:
 		var spot := Vector3i(roundi(flat.x), placing.params.ground_y, roundi(flat.y))
 		var asset := OverworldPlacer.pick(placing, bushes, spot)

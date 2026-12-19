@@ -55,3 +55,11 @@ func _rebuild_index() -> void:
 ## (streamed region builds) only ever read it.
 func index_names() -> void:
 	_rebuild_index()
+
+
+static func build_default() -> VoxelPalette:
+	var palette := VoxelPalette.new()
+	var solid := VoxelMaterialDef.new()
+	solid.name = &"solid"
+	palette.add(solid)
+	return palette

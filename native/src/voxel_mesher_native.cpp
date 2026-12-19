@@ -378,9 +378,6 @@ void fill_padded(const std::array<const uint8_t *, NEIGHBOUR_COUNT> &neighbours,
 String VoxelMesherNative::version() { return "4"; }
 
 void VoxelMesherNative::_bind_methods() {
-    ClassDB::bind_static_method("VoxelMesherNative",
-                                D_METHOD("build_overworld_columns", "area", "options", "tables", "noises"),
-                                &VoxelMesherNative::build_overworld_columns);
     ClassDB::bind_static_method("VoxelMesherNative", D_METHOD("version"), &VoxelMesherNative::version);
     ClassDB::bind_static_method("VoxelMesherNative",
                                 D_METHOD("build_arrays", "padded", "chunk", "palette", "faces", "voxel_size"),

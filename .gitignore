@@ -20,3 +20,4 @@ __pycache__/
 /native/bin/
 /native/.sconsign.dblite
 /native/src/*.os
+/native/overworld/*.os

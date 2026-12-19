@@ -5,26 +5,22 @@ extends RefCounted
 ## themselves: in winter every tile of a tree swaps its MultiMesh mesh for its twin's, so a
 ## season change rebuilds nothing.
 
-const VARIANTS: Dictionary[StringName, StringName] = {
-	&"oak_1": &"oak_1_bare",
-	&"oak_2": &"oak_2_bare",
-	&"oak_3": &"oak_3_bare",
-}
 ## Each tile instance remembers its asset under this meta key.
 const ASSET_META := &"asset"
 
+var variants: Dictionary[StringName, StringName] = {}
 var leafless := false
 var _full: Dictionary[StringName, ArrayMesh] = {}
 var _half: Dictionary[StringName, ArrayMesh] = {}
 
 
 ## The placed assets plus the twins of those that have one.
-static func with_variants(
+func with_variants(
 	placed: Dictionary[StringName, VoxelAsset], available: Dictionary[StringName, VoxelAsset]
 ) -> Dictionary[StringName, VoxelAsset]:
 	var result := placed.duplicate()
 	for asset_name in placed:
-		var variant: StringName = VARIANTS.get(asset_name, &"")
+		var variant: StringName = variants.get(asset_name, &"")
 		if available.has(variant):
 			result[variant] = available[variant]
 	return result
@@ -47,8 +43,8 @@ func apply(near: Node3D, shadows: Node3D, far: Node3D) -> void:
 func _swap_layer(layer: Node3D, meshes: Dictionary[StringName, ArrayMesh]) -> void:
 	for child in layer.get_children():
 		var asset_name: StringName = child.get_meta(ASSET_META, &"")
-		if not VARIANTS.has(asset_name):
+		if not variants.has(asset_name):
 			continue
-		var shown := VARIANTS[asset_name] if leafless else asset_name
+		var shown := variants[asset_name] if leafless else asset_name
 		if meshes.has(shown):
 			(child as MultiMeshInstance3D).multimesh.mesh = meshes[shown]

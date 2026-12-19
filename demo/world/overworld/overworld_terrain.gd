@@ -15,9 +15,10 @@ const STONE_DOME := 3
 const SALT_STONE := 14
 const BUILD_COLUMNS := &"build_overworld_columns"
 
-static var _has_native_columns := NativeExtension.has_native_method(
-	NativeExtension.MESHER_CLASS, BUILD_COLUMNS
-)
+const COLUMN_CLASS := &"OverworldColumnsNative"
+const DESCRIPTOR := "res://demo/native/bin/overworld.gdextension.cfg"
+
+static var _has_native_columns := _load_columns()
 
 
 class OverworldContext:
@@ -75,7 +76,7 @@ static func _write_column_chunk(grid: VoxelGrid, key: Vector3i, generated: Packe
 
 static func _build_native_columns(context: OverworldContext) -> Dictionary:
 	if not _has_native_columns:
-		NativeExtension.report_missing(BUILD_COLUMNS)
+		VoxelLog.error("Missing native Overworld columns", "Overworld")
 		return {}
 	var terrain := context.terrain
 	var layout := context.layout
@@ -100,7 +101,7 @@ static func _build_native_columns(context: OverworldContext) -> Dictionary:
 		"path_half_widths": context.path_half_widths,
 	}
 	return ClassDB.class_call_static(
-		NativeExtension.MESHER_CLASS, BUILD_COLUMNS, context.area, settings, tables, noises
+		COLUMN_CLASS, BUILD_COLUMNS, context.area, settings, tables, noises
 	)
 
 
@@ -201,3 +202,9 @@ static func _add_stone(context: OverworldContext, centre: Vector2i) -> void:
 			var column := sample_stone_column(terrain, point - centre, point, radius)
 			if column.y != 0:
 				terrain.grid.fill_box(Vector3i(x, bottom, z), Vector3i(x, column.x, z), column.y)
+
+
+static func _load_columns() -> bool:
+	if not ClassDB.class_exists(COLUMN_CLASS):
+		GDExtensionManager.load_extension(DESCRIPTOR)
+	return ClassDB.class_has_method(COLUMN_CLASS, BUILD_COLUMNS)

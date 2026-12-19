@@ -5,14 +5,14 @@ class_name TerrainBuilder
 
 class TerrainContext:
 	var grid: VoxelGrid
-	var params: WorldParams
+	var params: PlaygroundParams
 	var patches := FastNoiseLite.new()
 	var speckle := FastNoiseLite.new()
 	var ids: Dictionary[StringName, int] = {}
 
 
 static func make_context(
-	grid: VoxelGrid, palette: VoxelPalette, params: WorldParams
+	grid: VoxelGrid, palette: VoxelPalette, params: PlaygroundParams
 ) -> TerrainContext:
 	var context := TerrainContext.new()
 	context.grid = grid

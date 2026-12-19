@@ -5,7 +5,7 @@ extends WorldView
 ## your own WorldParams subclass. The root forwards its settings to the generator at runtime.
 
 @export var params: WorldParams
-## Your asset packs; empty leaves the generator's own default.
+## Your asset packs; empty starts without models.
 @export var asset_folders: Array[String] = []
 
 

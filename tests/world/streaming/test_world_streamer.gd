@@ -114,6 +114,7 @@ func test_spawn_budget_per_frame() -> void:
 
 func _generator(params: OverworldParams) -> WorldGenerator:
 	var generator := WorldGenerator.new()
+	generator.asset_folders = [PlaygroundParams.ASSET_FOLDER]
 	generator.params = params
 	generator.use_cache = false
 	generator.asset_cache_root = ASSET_CACHE
@@ -188,7 +189,7 @@ func test_leafless_reaches_loaded_and_new_regions() -> void:
 	assert_gt(oaks.size(), leafy, "more oaks appeared in winter")
 	for tile in oaks:
 		var asset: StringName = tile.get_meta(SeasonalAssets.ASSET_META)
-		var bare := SeasonalAssets.VARIANTS[asset]
+		var bare := PlaygroundParams.VARIANTS[asset]
 		var meshes := (
 			streamer.tiles.full if tile.get_parent().name == "Near" else streamer.tiles.half
 		)
@@ -216,7 +217,7 @@ func test_streamer_keeps_working_after_assets_are_released() -> void:
 	var oaks := _oak_tiles(streamer)
 	assert_gt(oaks.size(), 0, "oak tiles are loaded to check the swap on")
 	for tile in oaks:
-		var bare := SeasonalAssets.VARIANTS[tile.get_meta(SeasonalAssets.ASSET_META)]
+		var bare := PlaygroundParams.VARIANTS[tile.get_meta(SeasonalAssets.ASSET_META)]
 		var meshes := (
 			streamer.tiles.full if tile.get_parent().name == "Near" else streamer.tiles.half
 		)

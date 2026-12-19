@@ -199,7 +199,7 @@ func test_load_folders_merges_packs_first_pack_wins() -> void:
 ## The world plan must load every pack, not only the first; it remembers them for the mesh keys.
 func test_plan_world_merges_asset_packs() -> void:
 	_write("host_bush", [Vector3i.ZERO], Vector3i.ZERO, SECOND)
-	var folders: Array[String] = [AssetLibrary.ASSET_FOLDER, SECOND]
+	var folders: Array[String] = [PlaygroundParams.ASSET_FOLDER, SECOND]
 	var params: WorldParams = preload("res://tests/world/grove_params.gd").new()
 	var plan := WorldGenerator.plan_world(params, folders)
 	assert_eq(plan.asset_folders, folders)
@@ -296,14 +296,14 @@ func test_cache_key_ignores_palette_colours_but_not_variation() -> void:
 ## A renamed asset leaves its old file behind; the game would still load and mesh it.
 func test_every_asset_file_is_in_the_catalog() -> void:
 	var known := AssetCatalog.names()
-	for file in DirAccess.get_files_at(AssetLibrary.ASSET_FOLDER):
+	for file in DirAccess.get_files_at(PlaygroundParams.ASSET_FOLDER):
 		if file.get_extension() == "vxa":
 			assert_has(known, StringName(file.get_basename()), file)
 
 
 func test_every_lod_file_is_in_the_catalog() -> void:
 	var known := AssetCatalog.names()
-	var files := DirAccess.get_files_at(AssetLibrary.LOD_FOLDER)
+	var files := DirAccess.get_files_at(PlaygroundParams.LOD_FOLDER)
 	assert_eq(files.size(), known.size(), "one lod copy per asset")
 	for file in files:
 		assert_has(known, StringName(file.get_basename()), file)

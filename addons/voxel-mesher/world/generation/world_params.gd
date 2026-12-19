@@ -10,11 +10,14 @@ extends Resource
 ## placements. The terrain cache key hashes this script and every .gd in its folder tree, so
 ## editing map code invalidates cached terrain (WorldGenerator.host_code_sources()).
 
+@export var still_assets: Array[StringName] = []
+@export var full_shadow_assets: Array[StringName] = []
+@export var leafless_variants: Dictionary[StringName, StringName] = {}
+## Width in metres of the central placement plan for streaming. Zero includes the whole world.
+@export var initial_placement_size := 0.0
 @export var world_seed: int = 1
 @export var voxel_size: float = 0.05
 @export var ground_y: int = 40
-@export_range(0.0, 1.0) var grass_tuft_density: float = 0.04
-@export_range(0.0, 1.0) var flower_density: float = 0.004
 ## Asset instances are grouped into square tiles of this many voxels, so the camera can skip
 ## tiles outside the view and swap far tiles to the half-resolution copies.
 @export var asset_tile_size: int = 240
@@ -32,7 +35,7 @@ extends Resource
 ## Metres around the camera's focus in which a streaming world keeps its regions.
 @export var view_radius: float = 60.0
 ## Path to a VoxelPalette resource (.tres) whose material names the asset packs use; empty
-## builds DefaultPalette. `.vxa` files store materials by name, so only the names must match.
+## builds the world default. `.vxa` files store materials by name, so only the names must match.
 @export var palette_path: String = ""
 
 
@@ -53,15 +56,15 @@ func cache_suffix() -> String:
 	return ""
 
 
-## The world's palette: the resource at palette_path, or DefaultPalette when empty or broken.
+## The world's palette: the resource at palette_path, or the world default when empty or broken.
 ## The name index is built here, on the calling thread, so worker threads only read it.
 func palette() -> VoxelPalette:
 	if palette_path.is_empty():
-		return DefaultPalette.build()
+		return build_default_palette()
 	var loaded: Resource = ResourceLoader.load(palette_path)
 	if not loaded is VoxelPalette:
 		VoxelLog.error("palette_path is not a VoxelPalette: %s" % palette_path, "Generator")
-		return DefaultPalette.build()
+		return build_default_palette()
 	var palette := loaded as VoxelPalette
 	palette.index_names()
 	return palette
@@ -73,3 +76,7 @@ func cache_key() -> String:
 		if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
 			values[property.name] = get(property.name)
 	return "%x" % hash(var_to_str(values))
+
+
+func build_default_palette() -> VoxelPalette:
+	return VoxelPalette.build_default()

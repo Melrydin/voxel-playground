@@ -8,4 +8,5 @@ descriptor = env.Command(
     Copy("$TARGET", "$SOURCE"),
 )
 env.Depends(descriptor, library)
-Default(library, descriptor)
+overworld = env.SharedLibrary("bin/liboverworld" + env["suffix"] + env["SHLIBSUFFIX"], Glob("overworld/*.cpp"))
+Default(library, descriptor, overworld)

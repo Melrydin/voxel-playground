@@ -108,7 +108,7 @@ static func _make_placing(
 	placing.layout = layout
 	placing.footprints = footprints
 	placing.reach = 1
-	for asset in available(placing, AssetPlacer.OAKS + AssetPlacer.BUSHES):
+	for asset in available(placing, PlaygroundParams.OAKS + PlaygroundParams.BUSHES):
 		placing.reach = maxi(placing.reach, footprints[asset])
 	for landmark in _landmark_list(params):
 		var footprint: Rect2i = bounds.get(landmark.name, Rect2i())
@@ -197,7 +197,7 @@ static func _oak_candidates(placing: Placing, area: Rect2i) -> Array[Candidate]:
 static func _grid_oaks(
 	placing: Placing, grid: ScatterGrid, area: Rect2i, forest: bool
 ) -> Array[Candidate]:
-	var oaks := available(placing, AssetPlacer.OAKS)
+	var oaks := available(placing, PlaygroundParams.OAKS)
 	var found: Array[Candidate] = []
 	if oaks.is_empty():
 		return found

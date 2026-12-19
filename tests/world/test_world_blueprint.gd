@@ -8,7 +8,7 @@ class SlabBlueprint:
 	extends WorldBlueprint
 
 	func build_terrain(grid: VoxelGrid, palette: VoxelPalette) -> void:
-		grid.fill_box(Vector3i.ZERO, Vector3i(63, 0, 63), palette.id_of(&"meadow_mid"))
+		grid.fill_box(Vector3i.ZERO, Vector3i(63, 0, 63), palette.id_of(&"solid"))
 
 
 class SlabParams:
@@ -88,7 +88,7 @@ func test_cache_key_changes_with_params() -> void:
 ## a region; the overworld builds only the region.
 func test_region_build_falls_back_to_full_build() -> void:
 	var grid := VoxelGrid.new()
-	SlabBlueprint.new().build_terrain_region(grid, DefaultPalette.build(), Rect2i(0, 0, 8, 8))
+	SlabBlueprint.new().build_terrain_region(grid, VoxelPalette.build_default(), Rect2i(0, 0, 8, 8))
 	assert_eq(grid.voxel_count(), 64 * 64)
 
 
@@ -156,3 +156,16 @@ func test_terrain_ignores_placements() -> void:
 	assert_eq(with_placements.chunk_keys(), without.chunk_keys())
 	for key in without.chunk_keys():
 		assert_eq(hash(with_placements.get_chunk(key)), hash(without.get_chunk(key)), str(key))
+
+
+func test_host_defaults_do_not_inherit_playground_rules() -> void:
+	var params := SlabParams.new()
+	assert_true(params.still_assets.is_empty())
+	assert_true(params.full_shadow_assets.is_empty())
+	assert_true(params.leafless_variants.is_empty())
+	assert_eq(params.initial_placement_size, 0.0)
+	assert_eq(params.palette().materials.size(), 1)
+	assert_true(params.palette().has(&"solid"))
+	var scene := preload("res://addons/voxel-mesher/scenes/voxel_world.tscn").instantiate()
+	autofree(scene)
+	assert_true(scene.get_node("WorldGenerator").asset_folders.is_empty())

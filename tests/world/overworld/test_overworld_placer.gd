@@ -229,7 +229,7 @@ func test_bush_count_is_roughly_kept() -> void:
 
 static func _real_footprints() -> Dictionary[StringName, int]:
 	var footprints: Dictionary[StringName, int] = {}
-	var assets := AssetLibrary.load_folder(AssetLibrary.ASSET_FOLDER, DefaultPalette.build())
+	var assets := AssetLibrary.load_folder(PlaygroundParams.ASSET_FOLDER, DefaultPalette.build())
 	for asset_name in assets:
 		footprints[asset_name] = AssetPlacer.footprint_of(assets[asset_name])
 	return footprints
@@ -283,7 +283,7 @@ func test_every_placed_asset_is_placeable() -> void:
 	var scene_params := OverworldParams.new()
 	scene_params.factory_hall_offset = Vector2i(-145, -98)
 	scene_params.sheep_pen_offset = Vector2i(145, 0)
-	var assets := AssetLibrary.load_folder(AssetLibrary.ASSET_FOLDER, DefaultPalette.build())
+	var assets := AssetLibrary.load_folder(PlaygroundParams.ASSET_FOLDER, DefaultPalette.build())
 	var bounds: Dictionary[StringName, Rect2i] = {}
 	for asset_name in [OverworldPlacer.HALL_ASSET, OverworldPlacer.PEN_ASSET]:
 		bounds[asset_name] = AssetPlacer.footprint_rect_of(assets[asset_name])

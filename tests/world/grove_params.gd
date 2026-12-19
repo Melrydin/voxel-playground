@@ -1,4 +1,4 @@
-extends WorldParams
+extends PlaygroundParams
 ## A small world that does not stream, for the generator tests: a flat meadow with the cabin in
 ## the middle and a grid of trees and bushes around it, spread over several asset tiles.
 
@@ -23,10 +23,10 @@ const FAMILIES: Array = [
 class GroveBlueprint:
 	extends WorldBlueprint
 
-	var params: WorldParams
+	var params: PlaygroundParams
 	var size: int
 
-	func _init(grove: WorldParams, side: int) -> void:
+	func _init(grove: PlaygroundParams, side: int) -> void:
 		params = grove
 		size = side
 

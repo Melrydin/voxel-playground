@@ -2,7 +2,7 @@
 class_name WorldGenerator
 extends Node3D
 ## Builds a whole world from its WorldParams: the terrain as region meshes from the voxel grid,
-## and the voxel assets (cabin, trees, bushes) placed as instances. Generated children have no owner, so
+## and the voxel assets placed as instances. Generated children have no owner, so
 ## they are never saved into the scene.
 
 signal generated(stats: Dictionary)
@@ -14,19 +14,12 @@ const CODE_FOLDERS: Array[String] = [AddonPaths.VOXEL, AddonPaths.WORLD]
 const CODE_EXCLUDED: Array[String] = ["mesh_cache.gd"]
 ## Each terrain region mesh carries its voxel count, so a cached start still knows it.
 const VOXEL_COUNT_META := &"voxel_count"
-## One voxel thin details (window frames) vanish from a half-resolution shadow copy; placed
-## once, these assets cast their own shadow for little cost.
-const OWN_SHADOW_ASSETS: Array[StringName] = [&"cabin"]
-## Assets that keep still in the wind.
-const STILL_ASSETS: Array[StringName] = [&"cabin", &"factory_hall", &"workshop", &"sheep_pen"]
-## The village population stays within this square on a streaming map.
-const VILLAGE_SIZE_METRES := 100.0
 
 @export var params: WorldParams
 @export var use_cache: bool = true
 ## Asset packs to merge, in order: each a folder of .vxa files plus an optional lod/ subfolder.
 ## On a name collision the first pack wins (AssetLibrary warns).
-@export var asset_folders: Array[String] = [AssetLibrary.ASSET_FOLDER]
+@export var asset_folders: Array[String] = []
 @export var asset_cache_root: String = AssetLibrary.CACHE_ROOT
 @export_tool_button("Neu generieren") var regenerate_action: Callable = regenerate
 
@@ -145,10 +138,10 @@ static func plan_world(world: WorldParams, folders: Array[String]) -> WorldPlan:
 
 static func _place_for_plan(plan: WorldPlan, world: WorldParams) -> void:
 	var size := world.world_size()
-	var village_size := ceili(VILLAGE_SIZE_METRES / world.voxel_size)
-	if world.streaming and size > village_size:
-		var start := (size - village_size) / 2
-		plan.placement_area = Rect2i(start, start, village_size, village_size)
+	var plan_size := ceili(world.initial_placement_size / world.voxel_size)
+	if world.streaming and plan_size > 0 and size > plan_size:
+		var start := (size - plan_size) / 2
+		plan.placement_area = Rect2i(start, start, plan_size, plan_size)
 		plan.placements = plan.blueprint.place_assets_in(
 			plan.footprints, plan.bounds, plan.placement_area
 		)
@@ -300,6 +293,7 @@ func _spawn_assets(plan: WorldPlan) -> int:
 ## Meshes (or loads from the cache) the full and half-resolution copies of the named assets
 ## and their leafless twins; an empty selection means every asset.
 func load_asset_tiles(plan: WorldPlan, selection: Dictionary) -> AssetTiles:
+	_seasonal.variants = params.leafless_variants
 	var selected := _selected(plan.assets, selection)
 	var tiles := AssetTiles.new()
 	tiles.voxel_size = params.voxel_size
@@ -327,7 +321,7 @@ func load_asset_tiles(plan: WorldPlan, selection: Dictionary) -> AssetTiles:
 func _load_lod_meshes(
 	lod_assets: Dictionary[StringName, VoxelAsset]
 ) -> Dictionary[StringName, ArrayMesh]:
-	for asset_name in OWN_SHADOW_ASSETS:
+	for asset_name in params.full_shadow_assets:
 		lod_assets.erase(asset_name)
 	var meshes := AssetLibrary.load_meshes(
 		lod_assets,
@@ -354,7 +348,7 @@ func set_leafless(leafless: bool) -> void:
 
 
 ## Streaming worlds build no terrain here: a WorldStreamer builds the regions around the
-## camera. The plan keeps the village placements for the agents and their walk map.
+## camera. The initial plan can cover a smaller area than the streamed world.
 func _start_streaming(plan: WorldPlan, start: int) -> void:
 	for container in ["Chunks", "Assets", "AssetShadows", "AssetsFar", "WorldStreamer"]:
 		_remove_child_named(container)
@@ -376,7 +370,7 @@ func _start_streaming(plan: WorldPlan, start: int) -> void:
 	)
 
 
-## The decoded assets stay resident through last_plan; once the agents have started nothing reads them.
+## The decoded assets stay resident through last_plan; release them after consumers finish setup.
 func release_voxel_assets() -> void:
 	if last_plan != null:
 		last_plan.assets.clear()
@@ -400,13 +394,13 @@ func _remove_child_named(child_name: String) -> void:
 func _keep_still(
 	meshes: Dictionary[StringName, ArrayMesh], opaque: ShaderMaterial, emissive: ShaderMaterial
 ) -> void:
-	for asset_name in STILL_ASSETS:
+	for asset_name in params.still_assets:
 		if meshes.has(asset_name):
 			AssetLibrary.apply_materials(meshes[asset_name], opaque, emissive)
 
 
 ## The selected assets plus their leafless twins; all of them when nothing is selected.
-static func _selected(
+func _selected(
 	assets: Dictionary[StringName, VoxelAsset], selection: Dictionary
 ) -> Dictionary[StringName, VoxelAsset]:
 	if selection.is_empty():
@@ -415,4 +409,4 @@ static func _selected(
 	for asset_name in assets:
 		if selection.has(asset_name):
 			chosen[asset_name] = assets[asset_name]
-	return SeasonalAssets.with_variants(chosen, assets)
+	return _seasonal.with_variants(chosen, assets)

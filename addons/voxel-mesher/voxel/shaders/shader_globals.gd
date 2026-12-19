@@ -58,4 +58,4 @@ static func _default_sampler(global_name: StringName) -> Texture2D:
 ## The palette texture generate() sets through WorldMaterials.apply_palette as well; setting it
 ## here gives the editor preview the right colours before the first build.
 static func _palette_texture() -> ImageTexture:
-	return ImageTexture.create_from_image(SeasonPalette.build_image(DefaultPalette.build()))
+	return ImageTexture.create_from_image(SeasonPalette.build_image(VoxelPalette.build_default()))
