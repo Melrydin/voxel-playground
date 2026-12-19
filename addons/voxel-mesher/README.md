@@ -1,19 +1,64 @@
 # voxel-mesher — Voxel-Welt-Addon für Godot 4.8 (Forward+)
 
-Prozedurale Voxel-Welten in Godot 4.8: Terrain als Region-Meshes aus einem Voxel-Grid,
-platzierte Voxel-Assets (`.vxa`) als MultiMesh-Instanzen mit LOD, greedy Face-Merging im
-nativen C++-Mesher, gestreamte Welten ab `WorldParams.streaming` und Wind-Sway.
+Das Addon erzeugt und rendert Voxel-Welten. Für eine eigene Karte lieferst du die
+Kartengröße und den Terrain-Code. Modelle sind optional. Die mitgelieferte Szene
+`scenes/voxel_world.tscn` verbindet Generator, Kamera und Licht.
 
-Das Addon ist **minimal**: Engine + View + Plugin + native Library. Assets, die
-Overworld-Demo, Agenten, Wetter/Jahreszeiten, Perf-Tools, Build-Tools und Tests liegen nicht im
-Addon, sondern im Quell-Repo des Playgrounds.
+**Voraussetzungen** sind Godot 4.8 mit Forward+ und die native Bibliothek. Für Linux
+x86_64 liegen Debug- und Release-Bibliotheken bei.
+
+## Was steckt im Addon?
+
+| Pfad | Aufgabe |
+|---|---|
+| `voxel/data/` | Voxel-Gitter und Datenmodell für einzelne Assets |
+| `voxel/formats/` | `.vxa` lesen und schreiben, `.gox` für Goxel schreiben |
+| `voxel/materials/` | Materialdefinitionen, Standardpalette und saisonale Farben |
+| `voxel/meshing/` | Sichtbare Flächen zusammenfassen, Mesh-Daten erzeugen, Modelle aushöhlen und verkleinern |
+| `voxel/native_extension.gd`, `voxel/native/bin/` | Native C++-Bibliothek laden und verfügbare Methoden prüfen |
+| `voxel/shaders/` | Voxel, Wasserströmung, Wind, Schnee, Nässe und globale Shader-Parameter |
+| `world/assets/` | Asset-Packs laden, Platzierungen beschreiben und Modellgrößen berechnen |
+| `world/generation/` | Kartenparameter, Blaupausen, Terrain, MultiMesh-Kacheln, LOD, Schatten, Mesh-Caches und Generierungsstatistik |
+| `world/streaming/` | Regionen im Hintergrund vorbereiten, vorausladen und pro Frame mit begrenztem Aufwand einfügen |
+| `scenes/` | Fertige Welt-Szene, Orbit-Kamera, Beleuchtung, Kameraparameter und Steuerung des Streamings |
+| `plugin.cfg`, `plugin.gd`, `asset_export.gd` | Editor-Plugin, Shader-Registrierung und automatischer Export von Modellen und nativer Bibliothek |
+| `core/log.gd`, `voxel/addon_paths.gd` | Protokollierung über `VoxelLog` und zentrale Addon-Pfade |
+
+### Was bleibt im Playground?
+
+- Die Overworld-Karte, ihre Platzierungsregeln, Wettersteuerung und Jahreszeitenuhr liegen in `demo/`.
+- Schafe, Dorfbewohner, Tagesabläufe, Bewegung und Figuren-Shader liegen in `demo/world/agents/`.
+  Die Addon-Szene enthält keinen `AgentDirector`. Die frühere Option `run_agents` entfällt.
+- Modelle, Rezepte und gebackene Figuren liegen in `assets/`. Vorschau, Build-Werkzeuge,
+  Performance-Messungen, Tests und C++-Quellen gehören ebenfalls zum Quellprojekt.
+
+Die Demo bringt ihre eigene Palette, Vegetation, Modellgruppen und native
+Terrainberechnung mit. Das separate Editor-Plugin `addons/overworld_export/` verpackt
+die Terrainbibliothek der Demo. Für eigene Karten genügt `addons/voxel-mesher/`.
+
+### Vorgaben pro Karte
+
+Eine neue `WorldParams`-Unterklasse startet ohne Modellregeln. Die folgenden Felder
+lassen sich im Inspektor oder im Skript der Karte setzen.
+
+| Feld | Standard | Wirkung |
+|---|---|---|
+| `still_assets` | `[]` | Die genannten Modelle bleiben bei Wind unbewegt. |
+| `full_shadow_assets` | `[]` | Für diese Modelle entfällt die LOD-Kopie. Das volle Mesh bleibt auch für Schatten und Fernansicht erhalten. |
+| `leafless_variants` | `{}` | Ordnet Modellnamen ihre kahlen Varianten zu. `WorldGenerator.set_leafless(true)` aktiviert sie. |
+| `initial_placement_size` | `0.0` | Seitenlänge des zentralen Platzierungsplans in Metern. Null erfasst die ganze Karte. Bei Streaming bleiben die einzelnen Regionen unabhängig davon erreichbar. |
+| `palette_path` | leer | Verwendet die Standardpalette der Karte. Die Basisklasse liefert ein weißes Material namens `solid`. |
+
+Für eine Palette aus Code überschreibst du `build_default_palette() -> VoxelPalette`.
+Ein gültiger `palette_path` hat Vorrang. Beim Umstieg von der Playground-Version müssen
+Karten mit deren Materialnamen eine passende Palette mitbringen.
 
 ## Installation im Host-Projekt
 
 1. Diesen Ordner nach `res://addons/voxel-mesher/` kopieren (der Ordnername ist fest —
    die `preload`-Pfade sind literal).
-2. Editor neu starten und einmalig `--headless --editor --quit` ausführen, damit die
-   `class_name`s gescannt werden (sonst: „Identifier not declared").
+2. Das Projekt im Editor öffnen und den ersten Scan abwarten. Alternativ einmal
+   `godot --headless --path /pfad/zum/projekt --import` ausführen.
 3. Plugin aktivieren: Project Settings → Plugins → „voxel-mesher" (schreibt
    `res://addons/voxel-mesher/plugin.cfg` in den `[editor_plugins]`-Block der
    `project.godot`, das geht auch von Hand).
@@ -29,11 +74,9 @@ Absturz beim ersten Import mit Godot 4.8 zu vermeiden.
 
 ### Native Library bauen (nur im Quell-Repo nötig)
 
-Die C++-Quellen liegen im Quell-Repo unter `native/` (godot-cpp-Submodul, `SConstruct`) und
-bauen per SCons in das git-ignored `native/bin/`. Danach veröffentlicht
-`tools/native/publish_bin.sh` Descriptor + Libraries nach
-`addons/voxel-mesher/voxel/native/bin/` — dort liegen sie committed und shippen mit dem
-Addon:
+SCons baut den Mesher aus `native/src/` und die Demo-Bibliothek aus `native/overworld/`
+getrennt. Das Veröffentlichungsskript kopiert nur den Mesher mit dem Downsampler ins
+Addon. Die Bibliothek für die Overworld landet in `demo/native/bin/`.
 
 ```sh
 git submodule update --init native/godot-cpp
@@ -42,10 +85,12 @@ scons -C native platform=linux target=template_release
 tools/native/publish_bin.sh
 ```
 
-Nach einem Rebuild Godot neu starten; `VoxelMesherNative::version()` bei geänderter Ausgabe
-bumpen, damit die Cache-Keys wechseln.
+Nach dem Bauen Godot neu starten. Bei geänderter Mesh-Ausgabe die Versionsnummer in
+`VoxelMesherNative::version()` erhöhen, damit die Cache-Schlüssel wechseln.
 
-Es sind **keine** `project.godot`-Änderungen nötig: Die Shader-Globals (`voxel_palette`,
+## Shader-Parameter
+
+Die Shader-Globals (`voxel_palette`,
 `season`, `snow_cover`, `wind_strength`, `wetness`, `cloud_cover`, `cloud_noise`,
 `weather_wind_offset`) registriert das Addon selbst — `ShaderGlobals.ensure()` in
 `voxel/shaders/shader_globals.gd`, aufgerufen aus `WorldGenerator._ready()` und aus dem
@@ -58,10 +103,10 @@ Godot 4.8 sind Voraussetzung.
 1. Eigene Main-Scene anlegen und darin `res://addons/voxel-mesher/scenes/voxel_world.tscn`
    instanziieren (Kamera, Licht, View und Generator sind verdrahtet).
 2. Am Root der Instanz `params` setzen: eine eigene Resource,
-   `class_name MyMapParams extends WorldParams`, mit `world_size() -> int`,
-   `create_blueprint() -> WorldBlueprint` und `cache_suffix() -> String`.
+   `class_name MyMapParams extends WorldParams`, mit `world_size() -> int` und `create_blueprint() -> WorldBlueprint`.
+   `cache_suffix() -> String` ist optional.
    Die Blueprint-Subklasse implementiert mindestens `build_terrain(grid, palette)`; dazu
-   optional `placeable_assets()`, `place_assets()` / `place_assets_in()`, `ground_height()`,
+   optional `build_terrain_region()` für effizientes Streaming, `placeable_assets()`, `place_assets()` / `place_assets_in()`, `ground_height()`,
    `is_walkable_ground()`, `flow_map()`, `door_offset(asset)` und `path_points()` (ohne
    Überschreiben liefern sie nichts bzw. 0, `is_walkable_ground()` liefert `true`). Vertrag: Terrain hängt nie von den Placements ab.
 3. Optional am selben Root: `asset_folders` (Asset-Packs, siehe unten).
@@ -77,19 +122,21 @@ Skript direkt unter `res://`, wird jedes Skript des Projekts gehasht.
 
 ## Asset-Packs (extern, aufteilbar)
 
+Ohne `asset_folders` lädt der Generator keine Modelle. Für eine reine Terrain-Karte
+brauchst du keinen Asset-Ordner. Auch vorhandene Packs müssen explizit eingetragen werden.
+
 - Jeder Pack ist ein Ordner mit `*.vxa`-Dateien plus optionalem Unterordner `lod/`
   (Half-Resolution-Kopien für ferne Tiles und Schatten; ein Pack ohne `lod/` ist erlaubt,
   dann zeigt das Addon auch in der Ferne das volle Mesh). Eine Kopie gilt nur für das Asset
   desselben Packs.
 - Ein Generator liest eine Liste von Packs: `WorldGenerator.asset_folders =
   ["res://assets/packs/forest", "res://assets/packs/village"]`. Die Packs werden in
-  Reihenfolge gemergt; Namenskollision: der **erste** Pack gewinnt, `VoxelLog.warn`.
-  Pro Asset liegt der Mesh-Cache unter dem eigenen Root (`user://voxel_cache_asset_meshes/
-  <asset>/<key>/`), also kollidieren zwei Packs mit gleichem Namen nicht im Cache.
+  Reihenfolge gelesen. Bei gleichen Namen gewinnt das erste erfolgreich geladene
+  Modell. `VoxelLog` meldet die Kollision.
 - `.vxa` speichert Materialien **per Name** — die Palette muss alle Namen kennen, die die
   Packs verwenden. Umgekehrt brechen Palette-Edits die Dateien nicht.
 - Die Palette pro Welt: `WorldParams.palette_path` auf eine `VoxelPalette`-Resource (.tres)
-  setzen; leer (Default) baut das Addon `DefaultPalette.build()`. Generator und Streamer
+  setzen. Generator und Streamer
   lösen sie über `WorldParams.palette()` auf und setzen die `voxel_palette`-Textur zur
   Laufzeit (`WorldMaterials.apply_palette`). Die Textur ist ein Shader-Global: Pro laufendem
   Spiel gilt **eine** Palette, die der zuletzt gebauten Welt.
@@ -108,20 +155,3 @@ enthält die native Library nicht.
 Das Plugin packt alle `.vxa` unter `res://` einschließlich `lod/` ein, auch ungenutzte
 Packs. Ein zusätzlicher Exportfilter ist überflüssig. Versteckte Ordner, Verzeichnislinks
 und Ordner mit `.gdignore` werden übersprungen.
-
-## Inhalt des Addons
-
-| Pfad | Inhalt |
-|---|---|
-| `plugin.cfg` / `plugin.gd` | Editor-Plugin (registriert Shader-Globals und exportiert Voxel-Assets) |
-| `core/log.gd` | `VoxelLog` — leveled Logger (`VoxelLog.info(msg, "Kategorie")`) |
-| `voxel/` | Grid, Palette, Materialien, Formate (`.vxa`/`.gox`), Mesher (nativ), Hollower, Downsampler, Shader inkl. `shaders/shader_globals.gd`, `native/bin/` |
-| `world/` | `generation` (Generator, Blaupausen, Params, Caches), `streaming`, `assets` |
-| `scenes/` | `voxel_world.tscn` / `voxel_world.gd` (fertige Welt-Szene), `shared/` (`WorldView`, `OrbitCamera`, `CliOptions`, `lighting.tscn`) |
-
-Nicht enthalten: Assets/Rezepte, die Overworld-Demo, Agenten, Wetter/Jahreszeiten, Perf-/Benchmark-Tools,
-Tests, GUT. Die liegen im Quell-Repo (voxel-playground).
-
-## Lizenz / Quelle
-
-Quell-Repo: voxel-playground. Host-Nutzung: Ordner kopieren, siehe oben.

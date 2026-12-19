@@ -27,6 +27,13 @@ Only what applies here is repeated below; Dungeon-Factory's architecture rules (
 | Design and plan | `docs/superpowers/specs/`, `docs/superpowers/plans/` (git-ignored, as in Dungeon-Factory) |
 | Style references | `docs/references/` |
 
+The demo owns its palette, tree families, leafless variants and wind/shadow exceptions in
+`demo/world/overworld/` (`PlaygroundParams` and `DefaultPalette`). Only `OverworldParams`
+limits the initial streaming placement plan to 100 m. Generic worlds start with the
+`solid` material, empty asset folders and no model-specific rules. The separate
+`OverworldColumnsNative` library lives in `demo/native/bin/`. Its export plugin is
+`addons/overworld_export/`. Hosts only need `addons/voxel-mesher/`.
+
 Top-level folders are domains. `addons/voxel-mesher/` is the reusable addon: `voxel/`
 groups scripts into `data/`, `formats/`, `materials/`, `meshing/` and `shaders/` (incl.
 `shader_globals.gd`); `world/` keeps shared terrain and caching in `generation/`, asset
@@ -70,11 +77,11 @@ git submodule update --init native/godot-cpp
 pipx install scons
 scons -C native platform=linux target=template_debug
 scons -C native platform=linux target=template_release
-tools/native/publish_bin.sh   # copies cfg + .so from native/bin/ into the addon (committed there)
+tools/native/publish_bin.sh   # publishes the mesher to the addon and the column builder to the demo
 ```
 
-The built binaries ship inside the addon at
-`addons/voxel-mesher/voxel/native/bin/`; the git-ignored `/native/bin/` is only the
+The mesher ships in `addons/voxel-mesher/voxel/native/bin/` and the column builder in
+`demo/native/bin/`. The git-ignored `/native/bin/` is only the
 SCons output. The editor and debug runs use the debug build. The generator logs the native backend ID at startup.
 Build the extension before running the game or rebuilding assets.
 `NativeExtension` loads the library and checks which methods it exposes.
@@ -154,7 +161,7 @@ Placed assets are MultiMeshes per asset and tile. The overworld uses region-size
 that do not stream use `asset_tile_size` (240 voxels by default). Near the camera
 the full mesh shows and the half-resolution copy casts its shadow; beyond `lod_distance` (70 m,
 in `WorldParams`) the copy replaces both. The cabin keeps its own full shadow
-(`WorldGenerator.OWN_SHADOW_ASSETS`), because its one-voxel window frames vanish in the copy.
+(`WorldParams.full_shadow_assets`), because its one-voxel window frames vanish in the copy.
 The streaming overworld meshes only `WorldBlueprint.placeable_assets()` plus their bare twins.
 Vertex colours carry only face shade × AO as grey (white for glowing and water faces), `UV.x`
 the material's variation and `UV.y` its column in the season palette; `voxel.gdshader` gives
@@ -175,7 +182,7 @@ Materials marked `liquid` (`water`, `water_deep`) still cull their neighbours, a
 drawn opaque, but go into a third surface `water`, drawn by `addons/voxel-mesher/voxel/shaders/water.gdshader` with the
 flow map (RG direction, B speed, A foam). Wind is `wind_sway` in `voxel.gdshader` (metres at a
 5 m crown, from `WorldParams.wind_sway`, 0 by default); the cell hash reads the unswayed
-position, and `WorldGenerator.STILL_ASSETS` (cabin, factory hall, workshop, sheep pen) never sway.
+position, and `WorldParams.still_assets` (cabin, factory hall, workshop, sheep pen) never sway.
 The overworld's map edge hides behind dense `FogVolume` walls over a wide ground plane (`overworld_lighting.tscn`): mist
 shows only on geometry, never on the plain background colour.
 

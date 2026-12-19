@@ -25,6 +25,13 @@ Only what applies here is repeated below; Dungeon-Factory's architecture rules (
 | Design and plan | `docs/superpowers/specs/`, `docs/superpowers/plans/` (git-ignored, as in Dungeon-Factory) |
 | Style references | `docs/references/` |
 
+The demo owns its palette, tree families, leafless variants and wind/shadow exceptions in
+`demo/world/overworld/` (`PlaygroundParams` and `DefaultPalette`). Only `OverworldParams`
+limits the initial streaming placement plan to 100 m. Generic worlds start with the
+`solid` material, empty asset folders and no model-specific rules. The separate
+`OverworldColumnsNative` library lives in `demo/native/bin/`. Its export plugin is
+`addons/overworld_export/`. Hosts only need `addons/voxel-mesher/`.
+
 Top-level folders are domains. `addons/voxel-mesher/` is the reusable addon: `voxel/`
 (grid, palette, mesher with greedy face merging, shader, hollower, downsampler, `.vxa` reader
 and writer, `.gox` writer, `shaders/shader_globals.gd`, `native/bin/`), `world/` (generation,
@@ -102,7 +109,7 @@ Placed assets are MultiMeshes per asset and tile. The overworld uses region-size
 that do not stream use `asset_tile_size` (240 voxels by default). Near the camera the full mesh shows and
 the half-resolution copy casts its shadow; beyond `lod_distance` (70 m, in `WorldParams`) the
 copy replaces both, with no range margins, so the layers meet without a gap. The cabin keeps its
-own full shadow (`WorldGenerator.OWN_SHADOW_ASSETS`), because its one-voxel window frames vanish
+own full shadow (`WorldParams.full_shadow_assets`), because its one-voxel window frames vanish
 in the copy. The streaming overworld meshes only `WorldBlueprint.placeable_assets()` plus their
 bare twins. A streamed region's terrain casts no shadow itself; a shadow-only copy casts within
 `WorldParams.terrain_shadow_distance` (30 m by default, 0 turns terrain shadows off).
@@ -118,7 +125,7 @@ Materials marked `liquid` (`water`, `water_deep`) still cull their neighbours, a
 drawn opaque, but go into a third surface `water`, drawn by `addons/voxel-mesher/voxel/shaders/water.gdshader` with
 the flow map (RG direction, B speed, A foam). Wind is `wind_sway` in `voxel.gdshader` (metres at
 a 5 m crown, from `WorldParams.wind_sway`, 0 by default); the cell hash reads the unswayed
-position, and `WorldGenerator.STILL_ASSETS` (cabin, factory hall, workshop and sheep pen) never
+position, and `WorldParams.still_assets` (cabin, factory hall, workshop and sheep pen) never
 sway. The overworld's map edge hides behind dense `FogVolume` walls over a wide ground plane
 (`overworld_lighting.tscn`): mist shows only on geometry, never on the plain background colour.
 
